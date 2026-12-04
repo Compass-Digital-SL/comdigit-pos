@@ -16,7 +16,7 @@ Status values: `todo` · `in-progress` · `in-review` (PR open) · `done` (merge
 | T01 | Technology validation spike | done | TBD | #1 |
 | T02 | Monorepo scaffold and toolchain | done | TBD | #2 |
 | T03 | CI pipeline, quality gates and release automation | todo | TBD | |
-| T04 | Database foundation | todo | TBD | |
+| T04 | Database foundation | in-review | TBD | |
 | T05 | API skeleton and worker | todo | TBD | |
 | T06 | Hosting blueprint, Compass ops and agent v0 | todo | TBD | |
 | T07 | Staff identity and email | todo | TBD | |
@@ -66,6 +66,94 @@ Status values: `todo` · `in-progress` · `in-review` (PR open) · `done` (merge
 - **No native mobile app in R1** (product-owner directive, 2026-12-04). Mobile = the **PWA in a browser**; the owner logs in via his phone's browser. The native **Tauri Android app** + **Bluetooth Classic SPP** printing are deferred to a future release. Mobile printing in R1 = **HTML print preview**; device printing tested later (T44). Recorded as **[ADR-0013-A1](../adr/0013-A1-defer-native-mobile-app.md)** (**Accepted**, ratified 2026-12-04); ADR-0013/0012 bodies, MASTER-PLAN §2/§7 and tasks T28/T36 updated to match.
 
 ## Handoff log (newest first)
+
+### T04 — Database foundation — 2026-12-04
+- **Built:** `packages/db` (`@comdigit/db`) — the database foundation every later
+  tenant table inherits. Branched from `origin/main` (depends only on T02; T03
+  still in-review as PR #3).
+  - **Helpers** (`src/schema/_helpers.ts`): `tenantTable()` adds the standard
+    columns (`id` UUIDv7 via PG18 native `uuidv7()`, `tenant_id`, `created_at`,
+    `updated_at`, `row_version`) and **registers** the table; `money()` (`bigint`),
+    `currency()` (`char(3)` default LKR), `quantity()` (`numeric(14,3)`),
+    `ppmRate()` (`integer`).
+  - **RLS framework** (`src/schema/rls.ts`): `applyTenantPolicies()` applies, from
+    the registry, ENABLE+FORCE RLS, the policy
+    `tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid`
+    (USING + WITH CHECK), the `set_row_version` trigger (SECURITY DEFINER; also
+    bumps `updated_at`), and per-role grants — append-only tables get the app role
+    INSERT+SELECT only. A shared `row_version_seq` + trigger is the per-DB
+    monotonic version source.
+  - **Provisioning** (`src/provision.ts`): `createCustomerDatabase(slug)` creates
+    `migrator_/app_/readonly_<slug>`, `db_<slug>` (owner migrator), revokes CONNECT
+    from PUBLIC, grants CONNECT to the three roles, locks `public` (USAGE not
+    CREATE for app/readonly), sets default privileges. `dropCustomerDatabase`
+    (tests only, `DROP DATABASE … WITH FORCE`). Returns least-privilege role URLs.
+    Slugs validated `^[a-z][a-z0-9_]{1,30}$` (`src/names.ts`) — the one chokepoint
+    for safe identifier interpolation.
+  - **Migration runner** (`src/migrate.ts`): applies ordered plain-SQL files in
+    `migrations/` (source of truth for DDL), each in a transaction, checksummed in
+    `_db_migrations` (immutable once applied); then `applyTenantPolicies` from the
+    registry. Run as `migrator_<slug>`.
+  - **Expand/contract lint** (`src/lint/expand-contract.ts`): rejects
+    DROP TABLE/COLUMN/RENAME in an expand migration; a contract change must be in a
+    `*.contract.sql` file with an inline `--@contract-ok:` marker. Enforced by a
+    Vitest unit test (runs under `pnpm verify`); also a built CLI (`lint:migrations`).
+  - **Seed framework** (`src/seed/`): `defineSeeder`/`runSeeders` run each seeder in
+    a transaction with the tenant GUC set (RLS applies).
+  - **Synthetic generator** (`src/synthetic/`): fills a `synthetic` schema with
+    product-/barcode-like rows via chunked bulk insert; client-generated UUIDv7.
+  - **Test harness** (`src/testing/`): per-file throwaway customer DB
+    (`provisionTestCustomer` → `cleanup`), `asTenant()` tenant-scoped transactions,
+    and the **generated isolation suite** (`collectTenantTables`/`assertForceRls`/
+    `runCrudIsolation`) that introspects the live catalog.
+  - **Samples**: `example_items` (all helpers) and `example_ledger` (append-only),
+    with migrations `0001_init.sql` / `0002_example_ledger.sql`.
+- **Verified (Windows, Node 26.12.1, pnpm 11.5.0, Postgres 18.7 in Docker):**
+  - `pnpm verify` green (lint, boundaries, typecheck, test, build — 15 tasks).
+  - `pnpm --filter db test:integration` green: 3 files / 13 tests. Two customer DBs
+    provision+migrate+seed; FORCE RLS + policy on every tenant table; cross-tenant
+    select/update/delete = 0 rows and cross-tenant insert rejected; append-only app
+    role has no UPDATE/DELETE; a no-RLS table fails the suite; app role has no
+    BYPASSRLS/no DDL; **`app_a` cannot connect to `db_b`**; `row_version` monotonic
+    across insert/update; synthetic **10k products + 30k barcodes in ~1–2 s**
+    (< 30 s); expand/contract lint catches a destructive fixture.
+- **Decisions / deviations (reviewer's eye):**
+  1. **RLS policy uses `NULLIF(current_setting('app.tenant_id', true), '')::uuid`**,
+     not ADR-0005/data-model's bare `current_setting(...)::uuid`. Same decision
+     (tenant_id must equal the request tenant); the hardened form — an unset/empty
+     GUC yields NULL → 0 rows instead of a 42704 error. **Not** an ADR change;
+     data-model.md updated to confirm the form.
+  2. **DDL source of truth = plain SQL in `migrations/`**, not drizzle-kit output.
+     RLS/triggers/grants aren't expressible in the Drizzle schema, so they're applied
+     from the `tenantTable` registry by `migrate()`; the Drizzle schema +
+     `drizzle.config.ts` remain for typed access and optional diff authoring.
+  3. **Driver = postgres.js (`postgres` ^3); ORM pinned exact** `drizzle-orm@0.45.3`
+     / `drizzle-kit@0.31.10` (matrix: pin drizzle exact). Added `@types/node`,
+     `fast-check` (for property tests to come) and `uuidv7` to the package.
+  4. **`allowBuilds: esbuild: false`** added to `pnpm-workspace.yaml`: esbuild
+     arrives transitively via drizzle-kit and pnpm 11 errors on an un-decided install
+     script. It ships prebuilt platform binaries, so no build is needed — recorded
+     `false`, same pattern as `lefthook`. (pnpm had auto-written a broken placeholder
+     value there; corrected.)
+  5. **Admin/superuser connection is config-driven** (`DATABASE_ADMIN_URL` or `PG*`,
+     default `localhost:5432` `postgres`/`postgres`) and used **only** by
+     provisioning/tests. Matches a PG18 service container; the app only ever uses
+     `app_<slug>`.
+- **Out of scope → follow-ups:**
+  - Business tables (catalog T13, inventory T17, …) use `tenantTable()` + a
+    `CREATE TABLE` migration; RLS/triggers/grants come free from the registry.
+  - **Isolation-test CI gate:** wire the generated suite into CI on schema changes so
+    a missing-RLS table fails the build (mechanism exists; fold into the T03
+    `integration` job / a per-PR schema check — belongs with T05).
+  - **IDOR fuzzing per API route** (ADR-0005's "through the API" half) is T05.
+  - `pg_hba.conf` role+DB restriction and the Trivy image scan are T06.
+  - Synthetic generator repoints at real `products`/`barcodes` + the 100k/300k set in T42.
+- **How to test:**
+  - `docker compose -f docker-compose.dev.yml up -d pg` (or any PG18; set
+    `DATABASE_ADMIN_URL` if not on 5432).
+  - `pnpm verify` → green. `pnpm --filter db test:integration` → 13 tests green.
+  - To watch the suite fail on a missing policy: add a tenant table without
+    `tenantTable()`/RLS — `src/isolation.integration.test.ts` flags it.
 
 ### T02 — Monorepo scaffold and toolchain — 2026-12-04
 - **Built:** the pnpm + Turborepo monorepo. Root `package.json` (pinned `engines`

@@ -20,8 +20,13 @@ strictPeerDependencies: true
 #   - @swc/core: native parser used by the module-boundary lint — needs its binding.
 #   - lefthook:  ships a prebuilt binary; the git hooks are installed by the root
 #                `prepare` script (`lefthook install`), so its own script is skipped.
-# `@biomejs/biome` and `esbuild` deliver their binaries via platform packages and
-# need no install script, so they are intentionally not listed.
+# `@biomejs/biome` delivers its binary via platform packages and needs no install
+# script, so it is intentionally not listed.
+#   - esbuild: pulled in transitively by drizzle-kit (T04); ships prebuilt
+#              platform binaries, so its install script is not needed. Listed as
+#              `false` to acknowledge it and keep `pnpm install` from erroring on
+#              an un-decided build script.
 allowBuilds:
   "@swc/core": true
+  esbuild: false
   lefthook: false

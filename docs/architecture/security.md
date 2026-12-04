@@ -34,8 +34,8 @@ Every task updates the rows it touches: set **Status** (`todo` / `partial` / `do
 | Every route declares permission + module (CI check) | T05/T09 | todo | |
 | Deny by default; location scoping enforced in services | T09 | todo | |
 | Manager override tokens: single use, scoped to one action, 60 s TTL, audited | T09 | todo | |
-| RLS FORCE on every tenant table; generated isolation tests | T04 | todo | |
-| Separate DB + role per customer; cross-DB connection tests | T04/T06 | todo | |
+| RLS FORCE on every tenant table; generated isolation tests | T04 | done | `packages/db` `tenantTable()` + `applyTenantPolicies` (FORCE RLS, `NULLIF` policy); generated suite `src/isolation.integration.test.ts` (introspects every `tenant_id` table: cross-tenant select/update/delete = 0 rows, cross-tenant insert rejected, no-RLS table fails) |
+| Separate DB + role per customer; cross-DB connection tests | T04/T06 | partial | T04: `createCustomerDatabase` (DB + `migrator_`/`app_`/`readonly_` roles, CONNECT revoked from PUBLIC); tests prove `app_a` cannot connect to `db_b`, app role has no BYPASSRLS/DDL. `pg_hba.conf` role+DB restriction on a cell = T06 |
 | Support impersonation: consent, time-boxed, banner, audited | T12 | todo | |
 
 ## Validation, encoding, injection
