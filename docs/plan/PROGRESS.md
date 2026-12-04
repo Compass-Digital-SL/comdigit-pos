@@ -63,6 +63,7 @@ Status values: `todo` · `in-progress` · `in-review` (PR open) · `done` (merge
 ## Open decisions (management)
 - **Hosting-fee lapse policy.** Proposed: reminders at 30/7/1 days → 30-day grace → back office read-only (the POS keeps selling and syncing) → after a further 90 days with notice, hand over a full data export and archive the instance.
 - **Update eligibility.** Proposed: security fixes go to all instances; feature updates only to instances with active support.
+- **No native mobile app in R1** (product-owner directive, 2026-12-04). Mobile = the **PWA in a browser**; the owner logs in via his phone's browser. The native **Tauri Android app** + **Bluetooth Classic SPP** printing are deferred to a future release. Mobile printing in R1 = **HTML print preview**; device printing tested later (T44). Recorded as **[ADR-0013-A1](../adr/0013-A1-defer-native-mobile-app.md)** (Proposed) — team to ratify, then update ADR-0013/0012, MASTER-PLAN §2/§7 and T28/T36 bodies.
 
 ## Handoff log (newest first)
 
@@ -90,7 +91,14 @@ Status values: `todo` · `in-progress` · `in-review` (PR open) · `done` (merge
     present, `after` absent). See `spikes/prototype-d-server/results-2026-12-04.md`.
 - **Toolchains installed this session:** Rust 1.100.1 + cargo (winget) and the
   **MSVC C++ Build Tools** (VS 2022 BuildTools, VCTools workload) — the native
-  crate now compiles and its bench runs. Node **v26.14.0** downloaded and validated.
+  crate now compiles and its bench runs. **Node 24 removed, Node 26 installed as
+  the system runtime** (`OpenJS.NodeJS` 26.12.1 via winget, in-place MSI upgrade;
+  `node -v` → v26.12.1, npm 11.20.0); the Prototype A bench also validated on the
+  standalone Node v26.14.0 build earlier. Node 26 is now the machine default.
+- **Scope change (R1): no native mobile app** — mobile is the browser/PWA;
+  Bluetooth Classic printing + the Android app deferred; HTML print preview for
+  now. See ADR-0013-A1 (Proposed) and the Open-decisions note above. Spike
+  Prototype B is descoped for R1; Prototype C (PWA) is the R1 mobile path.
 - **Three real issues the spike caught and fixed:**
   1. **Postgres 18** images store data in a major-version subdir → the volume must
      mount `/var/lib/postgresql`, not `.../data` (else the container exits on boot). Fixed in compose.yml.

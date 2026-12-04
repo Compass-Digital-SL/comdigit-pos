@@ -1,5 +1,12 @@
 # Prototype B — Android (Tauri 2 + camera scan + Bluetooth Classic SPP print)
 
+> **DESCOPED FOR R1 — see [ADR-0013-A1](../../docs/adr/0013-A1-defer-native-mobile-app.md) (Proposed, 2026-12-04).**
+> R1 has **no native mobile app**; mobile = the PWA in a browser (Prototype C).
+> This prototype (native Android build + Bluetooth Classic SPP) is kept for the
+> future release that re-adds the app, and is **not an R1 deliverable**. The notes
+> below remain valid for that future work.
+
+
 Validates the two Android-only risks for ADR-0012 and ADR-0013:
 - the Tauri 2 Android build runs on a low-end phone (Android 9+, 3 GB);
 - the camera barcode-scanner plugin decodes ≤ 300 ms;

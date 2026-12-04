@@ -1,5 +1,5 @@
 # ADR-0013: Phone POS (Tauri Android + PWA), camera scanning, digital receipts
-- **Status:** Accepted
+- **Status:** Accepted — see **amendment [0013-A1](0013-A1-defer-native-mobile-app.md) (Proposed)**: R1 drops the native Android app; mobile is the browser/PWA only.
 - **Date:** 2026-12-04
 
 ## Context

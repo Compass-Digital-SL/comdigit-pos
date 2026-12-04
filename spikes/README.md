@@ -6,8 +6,8 @@ or archived at the end of T02** (CLAUDE.md / T01 scope). No production code here
 | Prototype | Risk it de-risks | Runnable now? |
 |---|---|---|
 | [`prototype-a-desktop/`](prototype-a-desktop/) | POS hot path (scan→lookup @ 100k/300k), SQLite crash durability, RAW print | **EXECUTED** — bench + power-pull on Node 24 & 26, rusqlite bench. Print needs a physical printer. |
-| [`prototype-b-android/`](prototype-b-android/) | Tauri Android build, camera decode, Bluetooth Classic SPP print | **Pending hardware** — needs an Android phone + BT printer. |
-| [`prototype-c-pwa/`](prototype-c-pwa/) | SQLite-WASM/OPFS persistence, BarcodeDetector + ZXing fallback | **Pending hardware** — needs an HTTPS host + real iOS/Android devices. |
+| [`prototype-b-android/`](prototype-b-android/) | Tauri Android build, camera decode, Bluetooth Classic SPP print | **Descoped for R1** (ADR-0013-A1): no native mobile app — kept for a future release. |
+| [`prototype-c-pwa/`](prototype-c-pwa/) | SQLite-WASM/OPFS persistence, BarcodeDetector + ZXing fallback | **The R1 mobile path.** Pending on-device test (HTTPS host + real iOS/Android). |
 | [`prototype-d-server/`](prototype-d-server/) | DB-per-customer isolation, RLS under pooling, WAL-G PITR | **EXECUTED** — all PASS on `postgres:18` (Docker). |
 
 ## Results captured in this session (dev machine, not reference hardware)

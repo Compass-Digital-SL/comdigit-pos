@@ -43,7 +43,7 @@ compatible with the chosen runtime + compiler.**
 | @tauri-apps/cli | 2.13.0 | Apache-2.0 OR MIT | Tauri 2 | **Keep.** Rust 1.100.1 + MSVC C++ Build Tools installed; the Prototype A native crate (rusqlite + Windows-spooler `raw_print`) **compiles**. |
 | @tauri-apps/api | 2.13.0 | Apache-2.0 OR MIT | — | **Keep.** |
 | @tauri-apps/plugin-sql | 2.7.0 | MIT OR Apache-2.0 | native SQLite | **Keep** (desktop + Android local DB). |
-| @tauri-apps/plugin-barcode-scanner | 2.5.3 | MIT OR Apache-2.0 | Android camera | **Keep** (Prototype B, pending hardware). |
+| @tauri-apps/plugin-barcode-scanner | 2.5.3 | MIT OR Apache-2.0 | Android camera | **Deferred from R1** (ADR-0013-A1: no native mobile app). PWA uses `BarcodeDetector`/ZXing. Kept for a future release. |
 
 ## PWA storage & scanning
 | Dependency | Latest | Licence | Notes | Decision |

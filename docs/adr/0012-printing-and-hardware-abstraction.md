@@ -1,5 +1,5 @@
 # ADR-0012: Printing and hardware abstraction
-- **Status:** Accepted
+- **Status:** Accepted — see **amendment [0013-A1](0013-A1-defer-native-mobile-app.md) (Proposed)**: with no native mobile app in R1, **Bluetooth Classic SPP** printing leaves R1 and mobile uses HTML print preview. Desktop printing is unchanged.
 - **Date:** 2026-12-04
 
 ## Context
