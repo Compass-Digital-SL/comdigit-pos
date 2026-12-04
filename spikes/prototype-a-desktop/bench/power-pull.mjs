@@ -74,7 +74,11 @@ async function runRound(round) {
         child.kill('SIGKILL');
       }
     };
+    // Arm the kill as soon as the worker signals ready; but never depend on
+    // that line arriving — a hard fallback guarantees the round always kills
+    // and resolves even if the child stalls before emitting 'ready'.
     child.stdout.once('data', () => setTimeout(doKill, killDelayMs()));
+    setTimeout(doKill, 2000);
     child.on('exit', () => {
       // Recovery check: reopen, quick_check, confirm no torn rows.
       const db = new DatabaseSync(DB_PATH);
