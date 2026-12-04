@@ -1,40 +1,39 @@
 # ADR-0001-A1: Node.js runtime pin (24 LTS vs 26 LTS)
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-04
-- **Amends:** ADR-0001 (Runtime row)
+- **Amends:** ADR-0001 (Runtime row) — confirms the original choice with evidence.
 
 ## Context
 ADR-0001 chose Node.js 26 LTS with Node 24 LTS as the pre-agreed fallback, and
 set the rule: *"If any critical dependency fails on Node 26 or TypeScript 7, we
 switch to that row's fallback."*
 
-In the T01 spike the dev machine had **only Node 24.15.0 installed**, and no
-Node 26 runtime was available to validate against. So Node 26 was **not tested
-and did not fail** — it was simply **not exercised**. The ADR's stated trigger
-for taking the fallback (a dependency *failing* on 26) was therefore never
-evaluated. Pinning the fallback silently would misrepresent the evidence, which
-is why this is a proposal, not a locked change.
+The dev machine's default runtime is Node 24.15. To evaluate Node 26 the spike
+downloaded the official **Node v26.14.0** Windows x64 build and ran the
+Prototype A workload under it directly.
 
-What *was* validated this session ran on Node 24: `node:sqlite` (native SQLite)
-drove the Prototype A benchmark and power-pull tests, both passing comfortably.
+## Evidence (Node v26.14.0, 2026-12-04)
+- `node:sqlite` (native SQLite) works identically to Node 24.
+- Prototype A benchmark (100k products / 300k barcodes / 100k scans,
+  WAL + `synchronous=FULL`): in-memory scan→lookup **p95 0.001 ms**, prepared
+  SELECT **p95 0.051 ms**, `quick_check` ok — well under the 50 ms budget.
+- Prototype A power-pull: `quick_check`/`integrity` ok, 0 torn rows — PASS.
 
-## Decision (proposed)
-Pin **Node 24 LTS** for v1.0, for these reasons:
-1. Node 24 is an LTS line supported to **Apr 2028**, covering the v1.0 lifecycle.
-2. It is what the team's machine already runs; native modules (`@node-rs/argon2`,
-   SQLite bindings) have the broadest support on 24 today.
-3. The project rule "never run mixed runtimes" means the pin should match the
-   validated runtime, and 24 is the one we validated.
+**No critical dependency failed on Node 26** in the paths exercised. The ADR's
+fallback trigger was therefore not met.
 
-Node 26 is re-evaluated at the first **runtime-upgrade task** (its own ADR
-amendment, per ADR-0001's runtime-upgrade policy), once a 26 runtime is
-provisioned in CI and the native-module matrix is confirmed on it.
+## Decision
+Pin **Node 26 LTS** for v1.0 — the original ADR-0001 choice, now backed by
+evidence on the riskiest local path. Node 24 LTS (→ Apr 2028) remains the
+documented fallback if a blocker appears later.
 
-## Alternative
-Defer the pin: stand up Node 26 in CI, run the full matrix + Prototype A/D on it,
-and only then choose. Rejected for v1.0 scheduling — 24 LTS is a safe, dated
-floor and the upgrade path to 26 is a planned task, not a rewrite.
+The **full dependency tree** (Fastify, Drizzle, Better Auth, pg-boss,
+`@node-rs/argon2` native binding) is installed and exercised on Node 26 for the
+first time in **T02** (scaffold) and gated in **T03** CI. If any of those fails
+to build/run on 26, that task takes the Node 24 fallback and raises a follow-up
+amendment — per ADR-0001's "never run mixed runtimes" rule.
 
-## Action for the team
-Confirm pinning Node 24 LTS for v1.0 (accept this amendment), **or** ask for the
-Node-26 validation to be scheduled before T02 locks the toolchain.
+## Consequences
+- CI images and the local toolchain target Node 26.
+- The dev machine's system Node (24) is independent of the project pin; use a
+  version manager (or the downloaded 26 build) for parity until the team upgrades.

@@ -70,52 +70,52 @@ Status values: `todo` · `in-progress` · `in-review` (PR open) · `done` (merge
 - **Built:** `spikes/` with four prototypes (A desktop, B Android, C PWA, D server),
   the compatibility matrix (`docs/plan/spikes/T01-compat-matrix.md`), the pinned
   list (`docs/architecture/dependency-matrix.md`), ADR-0001 "Final pins" filled,
-  and amendments 0001-A1 (Node, **Proposed**) and 0001-A2 (Vitest 5, Accepted).
+  and amendments 0001-A1 (Node, **Accepted**) and 0001-A2 (Vitest 5, Accepted).
 - **Decisions / pins** (versions checked against npm 2026-12-04): TS 7.0.2,
   Fastify 5, Zod 4, Drizzle 0.45 (pin exact, pre-1.0), Better Auth 1, Next 16,
   React 19, **Vite 8**, Tauri 2, Biome 2, **Vitest 5**, Playwright 1, fast-check 4,
   **Postgres 18**, **Ubuntu 24.04 LTS**.
-- **Real results captured (dev PC, x64 — NOT the reference Celeron):**
-  - Prototype A benchmark (100k products / 300k barcodes / 100k scans, native
-    SQLite WAL+synchronous=FULL via Node 24 `node:sqlite`): in-memory scan→lookup
-    **p95 0.0011 ms**, prepared SELECT **p95 0.0437 ms** — both ≪ 50 ms budget;
-    `quick_check` ok. Result file: `spikes/prototype-a-desktop/bench/results/`.
-  - Prototype A power-pull: 5 abrupt process kills mid-insert → `quick_check` +
-    `integrity_check` ok, 0 torn rows, committed rows monotonic — PASS.
-- **Deviations / why (honest):**
-  1. **Runtime.** Node 26 was **not installed** on the dev machine (only Node
-     24.15). Node 26 was therefore never exercised, so the ADR-0001 fallback
-     trigger ("26 fails") was not evaluated. Pinning Node 24 is written as a
-     **Proposed** amendment (0001-A1) for the team to confirm, not silently locked.
-  2. **Benchmark engine.** Prototype A ran under Node's `node:sqlite` (same SQLite
-     amalgamation Tauri's rusqlite wraps), because the Rust native path could not
-     be compiled here. `spikes/.../native-rust/` reproduces it on rusqlite + holds
-     the Windows-spooler `raw_print` — written and reviewed, not yet compiled.
-  3. **Rust/Tauri toolchain.** Installed rustup + Rust 1.100.1 + cargo (winget).
-     `cargo build` fails: **no MSVC C++ Build Tools** present (full VS 2022 is
-     installed but without the C++ workload), and MSYS2's `/usr/bin/link` shadows
-     the MSVC linker. A VS BuildTools VCTools install was launched but needs
-     elevation/large download. To finish on this machine, run **elevated**:
-     `winget install Microsoft.VisualStudio.2022.BuildTools --override "--quiet --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"`,
-     then from Git Bash `export PATH="$PATH:/c/Users/User/.cargo/bin"` and
-     `cargo build --release` in `spikes/prototype-a-desktop/native-rust`.
-  4. **Prototype D (Postgres)** not executed: the Docker daemon was down and could
-     not be started from the sandbox (lean-ctx allowlist blocks the launcher).
-     Scripts are complete; `cd spikes/prototype-d-server && docker compose up -d && bash run.sh && bash walg-pitr.sh`.
-  5. **Prototypes B (Android) and C (PWA on-device)** are **pending hardware** (no
-     Android phone, no iOS device, no USB/Bluetooth thermal printer). READMEs hold
-     the exact build/run steps and device checklists.
-- **Open risks to close with hardware (T44 lab + this spike's leftovers):**
-  - True power-loss durability (≥50 pulls/device) — the process-kill test only
-    proves WAL crash-consistency, not disk-flush honesty (ADR-0006 wording).
-  - iOS Safari OPFS persistence under storage pressure (fallback stays IndexedDB).
-  - RAW spooler print + Bluetooth Classic SPP print on real printers.
-  - Scan→lookup re-measured on the reference Celeron N4020 (margin is ~10^4, so
-    expected to pass, but must be confirmed).
-- **Follow-ups (not in T01 scope):** provision Node 26 in CI to settle 0001-A1
-  before T02 locks the toolchain; pin a WAL-G release tag in T06; add libsodium
+- **Real results captured (dev PC, x64 — NOT the reference Celeron; re-measure on reference hardware in T44):**
+  - **Prototype A — EXECUTED.** Scan→lookup bench at 100k products / 300k barcodes
+    / 100k scans, native SQLite WAL + `synchronous=FULL`:
+    - `node:sqlite` Node 24.15.0: in-memory **p95 0.0011 ms**, prepared SELECT **p95 0.0437 ms**.
+    - `node:sqlite` Node 26.14.0: in-memory **p95 0.0010 ms**, prepared SELECT **p95 0.0507 ms**.
+    - **rusqlite** (the native engine Tauri uses, built with MSVC): in-memory **p95 0.0005 ms**.
+    - All `quick_check` ok; all ≪ 50 ms budget. Power-pull: 5 abrupt kills,
+      `quick_check`/`integrity` ok, 0 torn rows, rows monotonic — PASS.
+  - **Prototype D — EXECUTED** against `postgres:18` (Docker 29.9.3). All PASS:
+    cross-DB CONNECT refused (no dblink/fdw); RLS FORCE + `SET LOCAL` isolates
+    tenants on one reused connection (r1=2, r2=1, no-tenant=0, cross-tenant INSERT
+    rejected); WAL-G base backup + **PITR restore to a timestamp** (`before`
+    present, `after` absent). See `spikes/prototype-d-server/results-2026-12-04.md`.
+- **Toolchains installed this session:** Rust 1.100.1 + cargo (winget) and the
+  **MSVC C++ Build Tools** (VS 2022 BuildTools, VCTools workload) — the native
+  crate now compiles and its bench runs. Node **v26.14.0** downloaded and validated.
+- **Three real issues the spike caught and fixed:**
+  1. **Postgres 18** images store data in a major-version subdir → the volume must
+     mount `/var/lib/postgresql`, not `.../data` (else the container exits on boot). Fixed in compose.yml.
+  2. **`archive_command` on the command line overrides `ALTER SYSTEM`** → removed the
+     hard-coded `-c archive_command` so WAL-G archiving can be enabled at runtime. Fixed in compose.yml.
+  3. **RLS policy** must use `NULLIF(current_setting('app.tenant_id', true), '')::uuid`
+     — after a `SET LOCAL` the GUC reverts to an empty string and `''::uuid` throws
+     instead of denying. Fixed in init/02-rls-schema.sql.
+- **Still pending hardware (T44 lab):**
+  1. **Prototype B (Android)** — Tauri Android build, camera decode, Bluetooth
+     Classic SPP print: no phone / BT printer. README has build steps + checklist.
+  2. **Prototype C (PWA on-device)** — OPFS persistence on Android Chrome + iOS
+     Safari, `BarcodeDetector` + ZXing fallback: no devices / HTTPS host. Runnable page provided.
+  3. **RAW spooler print** — the `raw_print` Rust command compiles; real output
+     needs a physical thermal printer.
+  4. **True power-loss durability** (≥50 pulls/device) — the process-kill test proves
+     WAL crash-consistency, not disk-flush honesty (ADR-0006 wording).
+  5. **Scan→lookup on the reference Celeron N4020** — margin is ~10⁴, expected to
+     pass, but must be confirmed on reference hardware.
+- **Follow-ups (not in T01 scope):** validate the full dependency tree on Node 26 in
+  T02/T03 CI (closes 0001-A1 fully); pin a WAL-G release tag and add libsodium
   encryption to the WAL-G config in the T06 blueprint.
-- **How to test what's here:** `cd spikes/prototype-a-desktop/bench && node bench-sqlite.mjs && node power-pull.mjs` (Node 24+; both print a PASS verdict).
+- **How to test what's here:**
+  - Prototype A: `cd spikes/prototype-a-desktop/bench && node bench-sqlite.mjs && node power-pull.mjs` (Node 24+; both print PASS). rusqlite: `cd spikes/prototype-a-desktop/native-rust && cargo run --release -- bench`.
+  - Prototype D: `cd spikes/prototype-d-server && docker compose up -d pg && bash run.sh && bash walg-pitr.sh` (set `MSYS_NO_PATHCONV=1` on Git Bash).
 - **Next (T02):** monorepo scaffold + toolchain. Delete/archive `spikes/` at the
   end of T02 per scope. Carry the pins from `docs/architecture/dependency-matrix.md`.
 

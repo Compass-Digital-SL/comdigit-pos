@@ -1,73 +1,63 @@
 #!/usr/bin/env bash
 # T01 Prototype D — WAL-G continuous archiving + PITR restore to a timestamp.
-# Proves the ADR-0014 backup path end to end against MinIO (R2 stand-in).
+# Proves the ADR-0014 backup path end to end. Uses WAL-G's local FILESYSTEM
+# backend (WALG_FILE_PREFIX); for production, swap it for the S3 backend:
+#   export WALG_S3_PREFIX=s3://<bucket>
+#   export AWS_ACCESS_KEY_ID=... AWS_SECRET_ACCESS_KEY=... AWS_ENDPOINT=https://<acct>.r2.cloudflarestorage.com AWS_S3_FORCE_PATH_STYLE=true
+# ...the backup-push / wal-push / backup-fetch / wal-fetch calls are identical.
 #
-# This drives everything inside the running `pg` container from compose.yml.
-# It is the least-automated of the Prototype D checks; read the echoed steps.
+# Validated 2026-12-04 against postgres:18 (see results-2026-12-04.md).
+# Run after: docker compose up -d pg
 set -euo pipefail
 PGC=comdigit-spike-pg
 WALG_VER=v3.0.5
-BUCKET=comdigit-walg
+PREFIX=/walg
+# On Git Bash set MSYS_NO_PATHCONV=1 so "/walg" is not rewritten to a Windows path.
 
-echo "== 0. Create the MinIO bucket =="
-docker run --rm --network container:comdigit-spike-minio --entrypoint sh minio/mc -c "
-  mc alias set m http://127.0.0.1:9000 minio minio12345 &&
-  mc mb -p m/${BUCKET} || true"
-
-echo "== 1. Install WAL-G in the pg container =="
-docker exec -u root $PGC bash -lc "
+echo "== 1. Install WAL-G + prepare the backend dir =="
+docker exec -u root "$PGC" bash -c "
   set -e
   apt-get update -qq && apt-get install -y -qq curl ca-certificates >/dev/null
-  curl -fsSL https://github.com/wal-g/wal-g/releases/download/${WALG_VER}/wal-g-pg-ubuntu-22.04-amd64.tar.gz \
-    | tar -xz -C /usr/local/bin && mv /usr/local/bin/wal-g-pg-ubuntu-22.04-amd64 /usr/local/bin/wal-g
+  curl -fsSL https://github.com/wal-g/wal-g/releases/download/${WALG_VER}/wal-g-pg-ubuntu-22.04-amd64.tar.gz -o /tmp/w.tgz
+  tar -xzf /tmp/w.tgz -C /usr/local/bin && mv /usr/local/bin/wal-g-pg-ubuntu-22.04-amd64 /usr/local/bin/wal-g
+  mkdir -p ${PREFIX} && chown postgres:postgres ${PREFIX}
   wal-g --version"
 
-# WAL-G env: point at MinIO, encrypt with libsodium (ADR-0014).
-WALG_ENV=$(cat <<ENV
-export AWS_ACCESS_KEY_ID=minio
-export AWS_SECRET_ACCESS_KEY=minio12345
-export AWS_ENDPOINT=http://comdigit-spike-minio:9000
-export AWS_S3_FORCE_PATH_STYLE=true
-export WALG_S3_PREFIX=s3://${BUCKET}
-export PGHOST=/var/run/postgresql
-ENV
-)
-
-echo "== 2. Point archive_command at WAL-G and reload =="
-docker exec -u root $PGC bash -lc "
-  echo \"archive_command = 'bash -lc \\\"${WALG_ENV//$'\n'/; }; wal-g wal-push %p\\\"'\" >> /var/lib/postgresql/data/postgresql.auto.conf"
-docker exec $PGC psql -U postgres -c "SELECT pg_reload_conf();"
+echo "== 2. archive_command via ALTER SYSTEM (NOT the command line — a -c setting would override it) =="
+docker exec "$PGC" psql -U postgres -c \
+  "ALTER SYSTEM SET archive_command = 'WALG_FILE_PREFIX=${PREFIX} wal-g wal-push %p';"
+docker exec "$PGC" psql -U postgres -c "SELECT pg_reload_conf();"
 
 echo "== 3. Base backup =="
-docker exec -u postgres $PGC bash -lc "${WALG_ENV//$'\n'/; }; wal-g backup-push /var/lib/postgresql/data"
+docker exec -u postgres "$PGC" bash -lc \
+  "export WALG_FILE_PREFIX=${PREFIX}; wal-g backup-push \"\$(psql -U postgres -tAc 'SHOW data_directory' | tr -d '[:space:]')\""
 
-echo "== 4. Write a marker row, note the timestamp, then write a row to NOT restore =="
-docker exec $PGC psql -U postgres -d cust_a -c \
+echo "== 4. Marker 'before', capture target, then 'after' (must NOT survive restore) =="
+docker exec "$PGC" psql -U postgres -d cust_a -c \
   "CREATE TABLE IF NOT EXISTS pitr_marker(id serial, note text, at timestamptz default now());"
-docker exec $PGC psql -U postgres -d cust_a -c "INSERT INTO pitr_marker(note) VALUES ('before');"
-TARGET=$(docker exec $PGC psql -U postgres -tAc "SELECT now()")
-echo "   recovery target time = $TARGET"
+docker exec "$PGC" psql -U postgres -d cust_a -c "INSERT INTO pitr_marker(note) VALUES ('before');"
+TARGET=$(docker exec "$PGC" psql -U postgres -tAc "SELECT now()")
+echo "   recovery_target_time = $TARGET"
 sleep 2
-docker exec $PGC psql -U postgres -d cust_a -c "INSERT INTO pitr_marker(note) VALUES ('after');"
-# Force the WAL holding 'after' to be archived.
-docker exec $PGC psql -U postgres -c "SELECT pg_switch_wal();"
-sleep 3
+docker exec "$PGC" psql -U postgres -d cust_a -c "INSERT INTO pitr_marker(note) VALUES ('after');"
+docker exec "$PGC" psql -U postgres -c "SELECT pg_switch_wal();" >/dev/null
+sleep 4
 
-echo "== 5. PITR restore into a scratch data dir =="
-docker exec -u postgres $PGC bash -lc "
+echo "== 5. Restore base into a scratch dir, replay to the target, promote on :5433 =="
+PGCTL=$(docker exec "$PGC" bash -lc 'ls /usr/lib/postgresql/*/bin/pg_ctl | head -1')
+docker exec -u postgres "$PGC" bash -lc "
   set -e
-  ${WALG_ENV//$'\n'/; }
-  rm -rf /tmp/restore && mkdir -p /tmp/restore
-  wal-g backup-fetch /tmp/restore LATEST
+  export WALG_FILE_PREFIX=${PREFIX}
+  rm -rf /tmp/restore && mkdir -p /tmp/restore && chmod 700 /tmp/restore
+  wal-g backup-fetch /tmp/restore LATEST >/dev/null
   cat > /tmp/restore/postgresql.auto.conf <<CONF
-restore_command = 'bash -lc \"${WALG_ENV//$'\n'/; }; wal-g wal-fetch %f %p\"'
+restore_command = 'WALG_FILE_PREFIX=${PREFIX} wal-g wal-fetch %f %p'
 recovery_target_time = '${TARGET}'
 recovery_target_action = 'promote'
 CONF
   touch /tmp/restore/recovery.signal
-  chmod 700 /tmp/restore
-  pg_ctl -D /tmp/restore -o '-p 5433' -w start"
+  ${PGCTL} -D /tmp/restore -o '-p 5433' -w -t 90 start || true"
 
-echo "== 6. Verify: the scratch cluster has 'before' but NOT 'after' =="
-docker exec $PGC psql -U postgres -p 5433 -d cust_a -c "SELECT note FROM pitr_marker ORDER BY id;"
-echo "   EXPECT: 'before' present, 'after' absent -> PITR to timestamp works."
+echo "== 6. Verify: scratch cluster has 'before' but NOT 'after' =="
+docker exec "$PGC" psql -U postgres -p 5433 -d cust_a -tAc "SELECT note FROM pitr_marker ORDER BY id"
+echo "   EXPECT: only 'before' -> PITR to the chosen timestamp works."

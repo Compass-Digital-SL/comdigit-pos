@@ -18,9 +18,13 @@ ALTER TABLE products ENABLE ROW LEVEL SECURITY;
 ALTER TABLE products FORCE ROW LEVEL SECURITY;  -- applies even to the table owner
 
 -- Policy: a row is visible/writable only when it matches the request's tenant.
+-- NULLIF(...,'') is required, not just current_setting(...,true): after a
+-- SET LOCAL in an earlier transaction the GUC reverts to an EMPTY STRING (not
+-- unset), and ''::uuid throws. NULLIF makes a missing/blank tenant deny by
+-- default (0 rows) instead of erroring. (Found in the T01 Prototype D run.)
 CREATE POLICY tenant_isolation ON products
-  USING      (tenant_id = current_setting('app.tenant_id', true)::uuid)
-  WITH CHECK (tenant_id = current_setting('app.tenant_id', true)::uuid);
+  USING      (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid)
+  WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid);
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON products TO app_a;
 

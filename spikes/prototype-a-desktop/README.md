@@ -10,39 +10,34 @@ RAW-print path over the Windows spooler (ADR-0012).
 | `bench/bench-sqlite.mjs` | Load 100k/300k, build the in-memory index, replay scans, report p50/p95/p99. | **Node 24+ only** (`node:sqlite`). Runnable today. |
 | `bench/power-pull.mjs` | 5 abrupt process kills during WAL+FULL inserts, then `quick_check`. | Node 24+. Runnable today. |
 | `bench/results/` | Captured results from this machine. | — |
-| `native-rust/` | The same bench on **rusqlite** + the `raw_print` Windows-spooler function. | Rust toolchain. |
+| `native-rust/` | The same bench on **rusqlite** + the `raw_print` Windows-spooler function. | Rust 1.100.1 + MSVC C++ tools (installed). **Compiles + bench runs.** |
 
 ## Results captured (this session)
-Machine: dev PC (x64), **not** the reference Celeron N4020 — see the caveat in
-`bench/results/2026-12-04-devpc.json`. Re-measure on reference hardware in T44.
+Machine: dev PC (x64), **not** the reference Celeron N4020. Re-measure on
+reference hardware in T44. Result files in `bench/results/` and `native-rust/`.
 
 ```
-node bench-sqlite.mjs          # 100k products / 300k barcodes / 100k scans
-  load: insert 2055ms, index 680ms (300000 entries)
-  in-memory lookup   p95 = 0.0011 ms   p99 = 0.0015 ms   max = 0.19 ms
-  sqlite prepared    p95 = 0.0437 ms   p99 = 0.0595 ms   max = 19.2 ms
-  quick_check: ok    -> budget scan->lookup <=50ms p95: PASS
+# node:sqlite, Node 24 and Node 26 (100k products / 300k barcodes / 100k scans)
+  Node 24.15.0: in-memory p95 0.0011ms · prepared SELECT p95 0.0437ms · quick_check ok
+  Node 26.14.0: in-memory p95 0.0010ms · prepared SELECT p95 0.0507ms · quick_check ok
+  power-pull  : 5 abrupt kills, quick_check/integrity ok, 0 torn rows -> PASS
 
-node power-pull.mjs            # 5 abrupt kills mid-insert
-  round 1..5: quick_check=ok integrity=ok torn=0, committed rows monotonic
-  -> VERDICT: PASS (process-crash consistency)
+# rusqlite (native, the engine Tauri uses) — cargo run --release -- bench
+  insert 1002ms · index 126ms · in-memory lookup p95 0.0005ms · quick_check ok -> PASS
 ```
 
-Even on fast hardware the margin on the in-memory path is ~4 orders of
-magnitude, so a 10–50× slower reference CPU still clears 50 ms comfortably.
+The in-memory margin is ~4 orders of magnitude, so a 10–50× slower reference
+CPU still clears 50 ms comfortably.
 
 ## Honest scope / what is NOT proven here
-- **Engine:** `node:sqlite` wraps the same SQLite amalgamation as Tauri's
-  rusqlite; `native-rust/` reproduces the bench on rusqlite for full fidelity
-  once a Rust toolchain + C compiler are installed. Neither was present in this
-  session (no `cl`/`gcc`/`clang`; see PROGRESS.md), so `native-rust/` is written
-  and reviewed but not yet compiled here.
+- **Engine fidelity:** validated on both `node:sqlite` **and** rusqlite (the real
+  Tauri engine) — the rusqlite crate now compiles with MSVC and its bench PASSes.
 - **True power loss:** `power-pull.mjs` kills the *process*, which proves WAL
   recovery is crash-consistent. Surviving a real power cut also needs the disk
   to honour FLUSH — that is the T44 hardware lab (≥50 pulls/device), exactly as
   ADR-0006 words it.
-- **RAW print:** `native-rust` contains the spooler call; verifying real output
-  needs a physical thermal printer (none available) → T44 hardware lab.
+- **RAW print:** `native-rust` contains the spooler call and compiles; verifying
+  real output needs a physical thermal printer (none available) → T44 lab.
 
 ## The real Tauri app
 The two functions in `native-rust/` map 1:1 onto Tauri commands

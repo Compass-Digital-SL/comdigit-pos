@@ -48,7 +48,7 @@ scoring: `docs/plan/spikes/T01-compat-matrix.md`. Full pinned table:
 
 | Package | Version | Notes |
 |---|---|---|
-| node | **24 LTS** (see A1) | Node 26 was **not validated this session** (not installed on the dev machine). Pinning the fallback (Node 24 LTS, → Apr 2028) is **proposed**, not locked — see amendment [0001-A1](0001-A1-node-runtime-pin.md), status **Proposed**. |
+| node | **26 LTS** (see A1) | Node v26.14.0 **validated** on the Prototype A path (native SQLite bench + power-pull, both PASS). Original ADR choice confirmed; full dependency-tree validation on 26 is T02/T03 CI. Node 24 LTS stays the fallback. Amendment [0001-A1](0001-A1-node-runtime-pin.md), status **Accepted**. |
 | typescript | 7.0.2 (pin `^7`) | native compiler, `strict` |
 | next | 16.5.0 (pin `^16`) | |
 | fastify | 5.12.8 (pin `^5`) | |
@@ -68,9 +68,9 @@ scoring: `docs/plan/spikes/T01-compat-matrix.md`. Full pinned table:
 | vitest | **5.1.2** (pin `^5`) | ADR said "Vitest 4"; 5 is current + Vite-8 aligned — amendment [0001-A2](0001-A2-vitest-5.md) |
 | @playwright/test | 1.65.2 (pin `^1`) | |
 | fast-check | 4.11.0 (pin `^4`) | |
-| postgres image | **18** | fallback 17; validated by Prototype D (pending Docker run) |
+| postgres image | **18** | fallback 17; **validated by Prototype D** (isolation + RLS + WAL-G PITR all PASS, 2026-12-04) |
 | Ubuntu (host) | **24.04 LTS** | `spikes/prototype-d-server/os-check.md` |
 
 ## Amendments
-- **[0001-A1](0001-A1-node-runtime-pin.md)** — Node runtime pin (Node 24 vs 26). **Proposed.**
+- **[0001-A1](0001-A1-node-runtime-pin.md)** — Node runtime pin (Node 24 vs 26). **Accepted** — Node 26 validated, original choice confirmed.
 - **[0001-A2](0001-A2-vitest-5.md)** — Vitest 4 → 5. **Accepted** (version pin within T01's mandate).

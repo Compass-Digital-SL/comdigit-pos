@@ -10,13 +10,13 @@ Last reviewed: **2026-12-04** (T01).
 
 | Area | Package | Pinned major | Licence | Notes |
 |---|---|---|---|---|
-| Runtime | node | **24 LTS** | MIT | Chosen over 26 (amendment ADR-0001-A1); LTS → Apr 2028 |
+| Runtime | node | **26 LTS** | MIT | v26.14.0 validated on Prototype A (ADR-0001-A1, Accepted); fallback 24 LTS → Apr 2028 |
 | Language | typescript | **7** | Apache-2.0 | `strict` |
 | Monorepo | turbo | 2 | MIT | |
 | API | fastify | 5 | MIT | |
 | Validation | zod | 4 | MIT | type provider + OpenAPI |
 | ORM | drizzle-orm / drizzle-kit | 0.45 / 0.31 | Apache-2.0 / MIT | pre-1.0 → pin exact, gate upgrades |
-| Database | postgres | **18** | PostgreSQL | fallback 17 |
+| Database | postgres | **18** | PostgreSQL | validated by Prototype D (isolation+RLS+PITR); fallback 17 |
 | Auth | better-auth | 1 | MIT | argon2id/sessions/TOTP |
 | Auth (hash) | @node-rs/argon2 | 2 | MIT | PIN + fallback auth |
 | Jobs | pg-boss | 12 | MIT | |
@@ -25,7 +25,7 @@ Last reviewed: **2026-12-04** (T01).
 | UI runtime | react / react-dom | 19 | MIT | |
 | POS bundler | vite | **8** | MIT | |
 | POS router | @tanstack/react-router | 1 | MIT | |
-| POS native | @tauri-apps/cli, /api | 2 | Apache-2.0 OR MIT | needs Rust + MSVC C++ build tools |
+| POS native | @tauri-apps/cli, /api | 2 | Apache-2.0 OR MIT | Rust 1.100.1 + MSVC C++ tools installed; native crate compiles |
 | POS SQLite | @tauri-apps/plugin-sql | 2 | MIT OR Apache-2.0 | |
 | POS scan | @tauri-apps/plugin-barcode-scanner | 2 | MIT OR Apache-2.0 | Android |
 | PWA SQLite | @sqlite.org/sqlite-wasm | 3 | Apache-2.0 | OPFS |

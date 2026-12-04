@@ -13,7 +13,7 @@ compatible with the chosen runtime + compiler.**
 ## Runtime & language
 | Dependency | Latest | Licence | LTS / dates | Maint. & security | Decision |
 |---|---|---|---|---|---|
-| Node.js | 24.15.0 *(installed)* / 26.x | MIT | 24 "Krypton" LTS → Apr 2028; 26 LTS since Oct 2026 *(verify)* | Mature (24) vs very new (26) | **Pin Node 24 LTS for v1.0.** Only Node 24 is installed on the dev machine, and 24 is LTS to Apr 2028 with the widest native-module support today. Node 26 is re-evaluated at the next runtime-upgrade task (ADR-0001 policy). Fallback *is* the choice here — recorded as an ADR-0001 amendment. |
+| Node.js | 26.14.0 *(validated)* | MIT | 26 LTS; 24 "Krypton" LTS → Apr 2028 | 26 validated on the Prototype A path | **Pin Node 26 LTS** (original ADR choice). Downloaded v26.14.0 and ran Prototype A under it: `node:sqlite` bench + power-pull both PASS, identical to Node 24. Full dependency-tree validation on 26 is T02/T03 CI; Node 24 LTS remains the fallback. ADR-0001-A1 (Accepted). |
 | TypeScript | 7.0.2 | Apache-2.0 | 7.0 GA Jul 2026 | Native (Go) compiler; active | **Keep TS 7**, `strict`. Works with the toolchain; all our tsconfig is first-party. Watch third-party `.d.ts` that assume tsc 6 behaviour during T02. |
 
 ## API & data
@@ -26,7 +26,7 @@ compatible with the chosen runtime + compiler.**
 | Better Auth | 1.7.29 | MIT | v1 stable; argon2id, sessions, TOTP | **Keep.** Fallback stays `@node-rs/argon2` custom auth if a blocker appears in T07. |
 | @node-rs/argon2 | 2.2.2 | MIT | native argon2id | **Keep** (fallback auth hash + PIN hashing). |
 | pg-boss | 12.41.0 | MIT | Postgres-backed jobs | **Keep.** |
-| PostgreSQL | 18 (image) | PostgreSQL (BSD-like) | current major | **Keep 18**; fallback 17. Validated in Prototype D (pending Docker run). |
+| PostgreSQL | 18 (image) | PostgreSQL (BSD-like) | current major | **Keep 18**; fallback 17. **Validated in Prototype D** — isolation, RLS-under-pooling and WAL-G PITR all PASS (2026-12-04). |
 
 ## Front end
 | Dependency | Latest | Licence | Notes | Decision |
@@ -40,7 +40,7 @@ compatible with the chosen runtime + compiler.**
 ## Tauri (POS native)
 | Dependency | Latest | Licence | Notes | Decision |
 |---|---|---|---|---|
-| @tauri-apps/cli | 2.13.0 | Apache-2.0 OR MIT | Tauri 2 | **Keep.** Build needs Rust + **MSVC C++ Build Tools** (see PROGRESS.md — the dev-machine blocker). |
+| @tauri-apps/cli | 2.13.0 | Apache-2.0 OR MIT | Tauri 2 | **Keep.** Rust 1.100.1 + MSVC C++ Build Tools installed; the Prototype A native crate (rusqlite + Windows-spooler `raw_print`) **compiles**. |
 | @tauri-apps/api | 2.13.0 | Apache-2.0 OR MIT | — | **Keep.** |
 | @tauri-apps/plugin-sql | 2.7.0 | MIT OR Apache-2.0 | native SQLite | **Keep** (desktop + Android local DB). |
 | @tauri-apps/plugin-barcode-scanner | 2.5.3 | MIT OR Apache-2.0 | Android camera | **Keep** (Prototype B, pending hardware). |
@@ -68,8 +68,9 @@ compatible with the chosen runtime + compiler.**
 | Caddy / Docker Compose | T06 blueprint | Keep. |
 
 ## Summary of decisions that change ADR-0001
-1. **Runtime → Node 24 LTS** (the pre-agreed fallback), because Node 26 is not
-   installed/validated here and 24 is LTS to Apr 2028. Recorded as an amendment.
-2. **Vitest 5** instead of "Vitest 4" (current major, Vite-8 aligned).
-3. **Vite pinned to 8.x**, **Ubuntu 24.04** chosen.
+1. **Runtime → Node 26 LTS confirmed** (original choice), now validated on the
+   Prototype A path with v26.14.0. Node 24 LTS stays the fallback. Amendment
+   0001-A1 (Accepted).
+2. **Vitest 5** instead of "Vitest 4" (current major, Vite-8 aligned). Amendment 0001-A2.
+3. **Vite pinned to 8.x**, **Postgres 18 validated**, **Ubuntu 24.04** chosen.
 All other rows: **kept** as ADR-0001 specified.

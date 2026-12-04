@@ -4,9 +4,13 @@
 #   - RLS FORCE with SET LOCAL isolates tenants under a connection pool;
 #   - WAL-G archives + base backup + PITR restore to a timestamp.
 #
-# Run:  docker compose -f compose.yml up -d
-#       ./run.sh            # executes the isolation + RLS checks
-#       ./walg-pitr.sh      # base backup, churn, PITR restore
+# Run:  docker compose -f compose.yml up -d pg
+#       bash run.sh         # isolation + RLS checks (via docker exec)
+#       bash walg-pitr.sh   # WAL-G base backup + PITR restore (local FS backend)
+#
+# WAL-G uses a local filesystem backend in the spike; production swaps it for R2
+# (S3) with no code change (see walg-pitr.sh). Validated 2026-12-04 against
+# postgres:18 — see results-2026-12-04.md.
 services:
   pg:
     image: postgres:18
@@ -22,30 +26,19 @@ services:
       - archive_mode=on
       - -c
       - archive_timeout=60s
-      - -c
-      - archive_command=/bin/true   # replaced by walg-pitr.sh when testing WAL-G
+      # archive_command is intentionally NOT set on the command line: a
+      # command-line setting overrides ALTER SYSTEM, so walg-pitr.sh sets it via
+      # ALTER SYSTEM once wal-g is installed. archive_mode=on still needs a
+      # restart, which is why it stays here.
       - -c
       - max_connections=100
     ports:
       - "55432:5432"
     volumes:
       - ./init:/docker-entrypoint-initdb.d:ro
-      - pgdata:/var/lib/postgresql/data
-
-  # MinIO stands in for Cloudflare R2 (S3-compatible) for the WAL-G test.
-  minio:
-    image: minio/minio:latest
-    container_name: comdigit-spike-minio
-    command: server /data --console-address ":9001"
-    environment:
-      MINIO_ROOT_USER: minio
-      MINIO_ROOT_PASSWORD: minio12345
-    ports:
-      - "59000:9000"
-      - "59001:9001"
-    volumes:
-      - miniodata:/data
+      # Postgres 18 images store data in a major-version subdir: mount the
+      # PARENT /var/lib/postgresql, not .../data (docker-library/postgres#1259).
+      - pgdata:/var/lib/postgresql
 
 volumes:
   pgdata:
-  miniodata:
