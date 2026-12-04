@@ -1,9 +1,16 @@
-import { expect, it, describe as itDescribe } from "vitest";
-import { packageName, describe as pkgDescribe } from "./index.js";
+import { describe, expect, it } from "vitest";
+import { endpoints, packageName } from "./index.js";
 
-itDescribe("@comdigit/sdk", () => {
+describe("@comdigit/sdk", () => {
   it("reports its package name", () => {
-    expect(pkgDescribe()).toBe(packageName);
     expect(packageName).toBe("@comdigit/sdk");
+  });
+
+  it("exposes the generated endpoint manifest", () => {
+    expect(endpoints.length).toBeGreaterThan(0);
+    for (const e of endpoints) {
+      expect(e.path.startsWith("/")).toBe(true);
+      expect(["GET", "POST", "PUT", "PATCH", "DELETE"]).toContain(e.method);
+    }
   });
 });

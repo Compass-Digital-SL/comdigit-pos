@@ -1,0 +1,125 @@
+# API, modules and routes (developer manual)
+
+How the `apps/api` Fastify modular monolith is built and how to add a module.
+Built in T05. See ADR-0002 (modular monolith), ADR-0005 (tenant isolation),
+ADR-0016 (security baseline), and `docs/architecture/overview.md` (request flow).
+
+## Running it
+
+```bash
+docker compose -f docker-compose.dev.yml up -d pg   # Postgres 18
+# App connects as the app role of a provisioned customer DB (see @comdigit/db).
+ROLE=api DATABASE_URL=postgres://app_<slug>:<pw>@localhost:5432/db_<slug> \
+  pnpm --filter @comdigit/api start
+```
+
+`ROLE` selects what the process runs (ADR-0002): `api`, `worker`, or `api,worker`
+for a small single-process instance. Config is validated at boot by Zod
+(`src/config.ts`); a bad environment fails fast.
+
+## The request pipeline (per route)
+
+Every registry route runs through, in order (`src/register-routes.ts`):
+
+1. **Request id** — `genReqId` mints a UUIDv7; echoed as `x-request-id`.
+2. **Security headers / CORS / CSRF** — `src/plugins/security.ts` (helmet, CORS
+   allowlist, cookie + CSRF for cookie routes).
+3. **Rate limit** — by the route's `rateClass` (`src/plugins/rate-limit.ts`).
+4. **Identity** — `resolveIdentity` (⚠️ **stub until T07**: reads `x-tenant-id` /
+   `x-user-id` / `x-location-id` headers).
+5. **Permission guard** — `stubPermissionGuard` (⚠️ **stub until T09**; real RBAC
+   replaces it. `x-deny-permissions` forces a 403 for testing).
+6. **Tenant transaction** — `TenantDatabase.runInTenantTx` opens a transaction,
+   runs `SET LOCAL app.tenant_id` (and `app.user_id` / `app.location_id`), and
+   hands the handler a branded `TenantTx`. **This is the only query handle** —
+   there is no un-scoped query path, so RLS always applies (ADR-0005).
+7. **Idempotency** — for `POST` with an `Idempotency-Key`, the lookup, side
+   effects and stored response share the transaction (`src/idempotency.ts`).
+8. **Handler** → module service → (optional) `enqueueOutbox` in the same tx.
+9. **Validation** — request and response are validated against the route's Zod
+   schemas; unknown response fields are stripped. Errors are RFC 9457
+   `application/problem+json` (`src/errors.ts`).
+
+## The route registry
+
+Declare every route with `defineRoute` (`src/registry/define-route.ts`):
+
+```ts
+import { z } from "zod";
+import { defineRoute } from "../../registry/define-route.js";
+
+export const getThing = defineRoute({
+  method: "GET",
+  url: "/things/:id",
+  module: "things",             // bounded context (ADR-0002)
+  permission: "thing.read",     // enforced by T09
+  rateClass: "read",            // auth | write | read | sync | public
+  summary: "Get a thing.",
+  schema: {
+    params: z.object({ id: z.string().uuid() }),
+    response: z.object({ thing: z.object({ id: z.string(), name: z.string() }) }),
+  },
+  handler: async (ctx, input) => ({ thing: await getById(ctx.tx, input.params.id) }),
+});
+```
+
+`pnpm --filter api routes:check` (CI, T03) **fails** when any route is missing
+its `module`, `permission`, `rateClass` or request/response schema, or when two
+routes collide. The same check runs as a unit test (`registry/check.test.ts`).
+
+### Rate-limit classes
+
+`src/registry/rate-classes.ts`: `auth` (10/min), `write` (120/min), `read`
+(600/min), `sync` (1200/min), `public` (60/min). Tuned in T42. The 429 body is
+an RFC 9457 problem document.
+
+## Adding a module
+
+A module owns its routes, services, schemas and tables (ADR-0002); it talks to
+other modules only through their exported service interface or via outbox
+events. The boundary is enforced by `dependency-cruiser` (`pnpm run boundaries`).
+
+1. `src/modules/<name>/schemas.ts` — Zod DTOs (real modules put shared ones in
+   `packages/contracts`).
+2. `src/modules/<name>/service.ts` — business logic; every function takes a
+   `TenantTx`. Use `packages/core` for domain calculations (money, tax, …).
+3. `src/modules/<name>/routes.ts` — `defineRoute(...)`; export `<name>Routes`.
+4. `src/modules/<name>/index.ts` — export the public service + routes only.
+5. Add `...<name>Routes` to `src/routes.ts`.
+
+See `src/modules/example/` for the reference implementation (list / get / create,
+with Idempotency-Key and an outbox event on create).
+
+## Outbox and the worker
+
+A state change and its outbox row commit together (`enqueueOutbox`). The worker
+role (`src/worker/`) drains each tenant's pending outbox under its tenant GUC
+with `FOR UPDATE SKIP LOCKED`, delivering through an **idempotent consumer**:
+at-least-once delivery, exactly-once effects. Background jobs run on pg-boss,
+which manages its own schema and so connects with a schema-creating role
+(`PGBOSS_DATABASE_URL`, the migrator in a real instance), never the app role.
+
+> **T05 stub:** tenant discovery for the dispatcher is injected. Wiring it to
+> enumerate the DB's tenants is a follow-up for the tenancy module (T08).
+
+## OpenAPI and the SDK
+
+`@fastify/swagger` + `fastify-type-provider-zod` generate an OpenAPI 3.1 document
+from the route schemas, served at `GET /openapi.json`. Emit it to disk with
+`pnpm --filter @comdigit/api openapi:emit` (→ `packages/sdk/openapi.json`), then
+`pnpm --filter @comdigit/sdk generate` regenerates the typed endpoint manifest.
+The full typed client grows as modules add routes.
+
+## Health and shutdown
+
+`GET /healthz` (liveness, no DB) and `GET /readyz` (checks the DB; 503 when down)
+are infrastructure routes — no tenant scope, no auth, excluded from OpenAPI. The
+process installs a graceful shutdown on SIGTERM/SIGINT that drains HTTP and the
+worker.
+
+## Container
+
+`apps/api/Dockerfile` is a multi-stage build on `node:26-bookworm-slim`, running
+as the non-root `node` user, designed for `--read-only` rootfs plus a tmpfs for
+`/tmp`. Scan with Trivy (`trivy image <tag>`); the image must have no high or
+critical findings (ADR-0016).

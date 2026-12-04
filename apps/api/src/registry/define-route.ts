@@ -1,0 +1,66 @@
+import type { FastifyReply, FastifyRequest } from "fastify";
+import type { ZodType, z } from "zod";
+import type { TenantTx } from "../db.js";
+import type { RateClass } from "./rate-classes.js";
+
+/**
+ * The route registry (ADR-0016, overview.md "route registry"). Every API route
+ * is declared with {@link defineRoute}, which forces each route to carry its
+ * `module`, `permission`, `rateClass` and Zod `body`/`query`/`params`/`response`
+ * schemas. `routes:check` (see check.ts) fails CI for any route missing one of
+ * these, so the contract is enforced mechanically, not by review.
+ */
+
+export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+
+export interface RouteSchemas {
+  body?: ZodType;
+  query?: ZodType;
+  params?: ZodType;
+  /** Response schema is mandatory — responses are validated (no data leaks). */
+  response: ZodType;
+}
+
+/** Everything a handler is given: the tenant-scoped tx plus request identity. */
+export interface RouteContext {
+  tx: TenantTx;
+  tenantId: string;
+  userId: string | undefined;
+  locationId: string | undefined;
+  request: FastifyRequest;
+  reply: FastifyReply;
+}
+
+type Infer<T> = T extends ZodType ? z.infer<T> : undefined;
+
+export interface RouteInput<S extends RouteSchemas> {
+  body: Infer<S["body"]>;
+  query: Infer<S["query"]>;
+  params: Infer<S["params"]>;
+}
+
+export interface RouteDef<S extends RouteSchemas = RouteSchemas> {
+  method: HttpMethod;
+  url: string;
+  /** Bounded context that owns this route (ADR-0002). */
+  module: string;
+  /** Permission string checked by the guard (T09 enforces; stub for now). */
+  permission: string;
+  rateClass: RateClass;
+  summary?: string;
+  description?: string;
+  schema: S;
+  handler: (ctx: RouteContext, input: RouteInput<S>) => Promise<z.infer<S["response"]>>;
+}
+
+/**
+ * Declare a route. This is purely a typed identity function — it returns the
+ * definition so a module can collect its routes into an array. The type
+ * parameters flow the Zod schemas into the handler's `input` and return type.
+ */
+export function defineRoute<S extends RouteSchemas>(def: RouteDef<S>): RouteDef<S> {
+  return def;
+}
+
+/** Erase the generic so heterogeneous routes can live in one array. */
+export type AnyRouteDef = RouteDef<RouteSchemas>;

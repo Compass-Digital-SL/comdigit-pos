@@ -6,6 +6,9 @@
   "description": "Fastify modular monolith (+ worker role).",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
+  "bin": {
+    "comdigit-api": "./dist/main.js"
+  },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -13,11 +16,33 @@
     }
   },
   "scripts": {
+    "dev": "node --watch dist/main.js",
+    "start": "node dist/main.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "build": "tsc -p tsconfig.json"
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "build": "tsc -p tsconfig.json",
+    "routes:check": "node dist/routes-check.js",
+    "openapi:emit": "node dist/openapi-emit.js"
+  },
+  "dependencies": {
+    "@comdigit/db": "workspace:*",
+    "@fastify/cookie": "^11",
+    "@fastify/cors": "^11",
+    "@fastify/csrf-protection": "^7",
+    "@fastify/helmet": "^13",
+    "@fastify/rate-limit": "^10",
+    "@fastify/swagger": "^9",
+    "fastify": "^5",
+    "fastify-plugin": "^5",
+    "fastify-type-provider-zod": "^5",
+    "pg-boss": "^12",
+    "uuidv7": "^1.0.2",
+    "zod": "^4"
   },
   "devDependencies": {
+    "@types/node": "^26",
+    "pino": "^9",
     "typescript": "^7",
     "vitest": "^5"
   }
