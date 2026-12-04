@@ -13,8 +13,8 @@ Status values: `todo` · `in-progress` · `in-review` (PR open) · `done` (merge
 | ID | Title | Status | Jira | PR |
 |---|---|---|---|---|
 | T00 | Planning bootstrap | done | TBD | initial commit |
-| T01 | Technology validation spike | in-review | TBD | PR pending |
-| T02 | Monorepo scaffold and toolchain | in-review | TBD | #2 |
+| T01 | Technology validation spike | done | TBD | #1 |
+| T02 | Monorepo scaffold and toolchain | done | TBD | #2 |
 | T03 | CI pipeline, quality gates and release automation | todo | TBD | |
 | T04 | Database foundation | todo | TBD | |
 | T05 | API skeleton and worker | todo | TBD | |
