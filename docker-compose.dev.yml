@@ -38,7 +38,9 @@ services:
     volumes:
       - minio_data:/data
     healthcheck:
-      test: ["CMD", "mc", "ready", "local"]
+      # Use MinIO's HTTP liveness endpoint; `mc ready local` needs an mc alias
+      # that the server image does not configure, so it would never pass.
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
       interval: 10s
       timeout: 5s
       retries: 5
