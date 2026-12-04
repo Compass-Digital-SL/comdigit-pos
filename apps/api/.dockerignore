@@ -5,3 +5,8 @@
 **/*.spec.ts
 **/coverage
 .git
+.github
+.claude
+docs
+**/*.log
+**/*.tsbuildinfo

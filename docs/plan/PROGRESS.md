@@ -140,6 +140,9 @@ Status values: `todo` · `in-progress` · `in-review` (PR open) · `done` (merge
     id; plus the **hello-route ≤ 5 ms p95** baseline (`/healthz`, 3000 samples).
   - `pnpm --filter db test:integration` → 13 tests still green with the two new
     tenant tables.
+  - **Docker image** builds (`docker build -f apps/api/Dockerfile`) and runs:
+    `whoami` = `node` (non-root), `GET /healthz` → `{"status":"ok"}` with an
+    `x-request-id`. Trivy not installed locally → image scan is T06.
 - **Decisions / deviations (reviewer's eye):**
   1. **Identity + permissions are stubs (in scope).** `resolveIdentity`
      (`src/context.ts`) reads `x-tenant-id`/`x-user-id`/`x-location-id` headers;

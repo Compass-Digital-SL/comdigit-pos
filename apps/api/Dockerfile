@@ -9,31 +9,37 @@
 #   5. runtime — a slim, non-root image carrying just dist + prod node_modules.
 
 ARG NODE_VERSION=26-bookworm-slim
+# Keep in step with package.json `packageManager`.
+ARG PNPM_VERSION=11.5.0
 
 FROM node:${NODE_VERSION} AS base
 ENV PNPM_HOME=/pnpm \
     PATH=/pnpm:$PATH \
-    CI=true
-RUN corepack enable
+    CI=true \
+    # No git in the image; skip pnpm's pre-run node_modules verification.
+    npm_config_verify_deps_before_run=false
+# Node 26 no longer bundles corepack, so install the pinned pnpm with npm.
+ARG PNPM_VERSION
+RUN npm install -g pnpm@${PNPM_VERSION}
 WORKDIR /repo
 
 FROM base AS deps
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json .npmrc ./
 COPY packages ./packages
 COPY apps/api/package.json ./apps/api/package.json
+# --ignore-scripts: skip the root `prepare` (lefthook, needs git) and dependency
+# build scripts — none are needed to build or run the API in the image.
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
-    pnpm install --frozen-lockfile
+    pnpm install --frozen-lockfile --ignore-scripts
 
 FROM deps AS build
 COPY . .
-RUN pnpm --filter @comdigit/api build
-
-FROM base AS prod
-COPY pnpm-lock.yaml pnpm-workspace.yaml package.json .npmrc ./
-COPY packages ./packages
-COPY apps/api/package.json ./apps/api/package.json
-RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
-    pnpm install --frozen-lockfile --prod
+# Build the API's workspace dependencies first, then the API, with tsc directly
+# (bypassing pnpm/turbo, which run a git-backed deps check the image lacks). The
+# API imports `@comdigit/db` by its package.json `main` (`./dist/index.js`), so
+# db must be built before the API compiles against it.
+RUN node_modules/.bin/tsc -p packages/db/tsconfig.json \
+    && node_modules/.bin/tsc -p apps/api/tsconfig.json
 
 FROM node:${NODE_VERSION} AS runtime
 ENV NODE_ENV=production \
@@ -41,10 +47,15 @@ ENV NODE_ENV=production \
     ROLE=api
 WORKDIR /app
 
-# Copy the production dependency tree and the built output. Ownership is set to
-# the image's built-in unprivileged `node` user.
-COPY --from=prod --chown=node:node /repo/node_modules ./node_modules
-COPY --from=prod --chown=node:node /repo/packages ./packages
+# Copy the installed dependency tree, the built workspace packages (with their
+# dist/) and the API's build output from the `build` stage, preserving the
+# `/repo`→`/app` relative layout so pnpm's relative node_modules symlinks still
+# resolve. Ownership is the image's built-in unprivileged `node` user.
+# NOTE: this carries dev dependencies; T06 prunes to prod-only (`pnpm deploy` /
+# distroless) and runs the Trivy scan that must show no high/critical findings.
+COPY --from=build --chown=node:node /repo/node_modules ./node_modules
+COPY --from=build --chown=node:node /repo/packages ./packages
+COPY --from=build --chown=node:node /repo/apps/api/node_modules ./apps/api/node_modules
 COPY --from=build --chown=node:node /repo/apps/api/dist ./apps/api/dist
 COPY --from=build --chown=node:node /repo/apps/api/package.json ./apps/api/package.json
 
