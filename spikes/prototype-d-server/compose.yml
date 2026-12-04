@@ -1,0 +1,51 @@
+# T01 Prototype D — Postgres 18 isolation + RLS + PITR spike.
+# One cluster, two databases, two app roles. Proves:
+#   - cross-database access is refused (no dblink/fdw, CONNECT revoked);
+#   - RLS FORCE with SET LOCAL isolates tenants under a connection pool;
+#   - WAL-G archives + base backup + PITR restore to a timestamp.
+#
+# Run:  docker compose -f compose.yml up -d
+#       ./run.sh            # executes the isolation + RLS checks
+#       ./walg-pitr.sh      # base backup, churn, PITR restore
+services:
+  pg:
+    image: postgres:18
+    container_name: comdigit-spike-pg
+    environment:
+      POSTGRES_PASSWORD: supersecret
+      POSTGRES_DB: postgres
+    command:
+      - postgres
+      - -c
+      - wal_level=replica
+      - -c
+      - archive_mode=on
+      - -c
+      - archive_timeout=60s
+      - -c
+      - archive_command=/bin/true   # replaced by walg-pitr.sh when testing WAL-G
+      - -c
+      - max_connections=100
+    ports:
+      - "55432:5432"
+    volumes:
+      - ./init:/docker-entrypoint-initdb.d:ro
+      - pgdata:/var/lib/postgresql/data
+
+  # MinIO stands in for Cloudflare R2 (S3-compatible) for the WAL-G test.
+  minio:
+    image: minio/minio:latest
+    container_name: comdigit-spike-minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: minio
+      MINIO_ROOT_PASSWORD: minio12345
+    ports:
+      - "59000:9000"
+      - "59001:9001"
+    volumes:
+      - miniodata:/data
+
+volumes:
+  pgdata:
+  miniodata:

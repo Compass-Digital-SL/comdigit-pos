@@ -13,7 +13,7 @@ Status values: `todo` · `in-progress` · `in-review` (PR open) · `done` (merge
 | ID | Title | Status | Jira | PR |
 |---|---|---|---|---|
 | T00 | Planning bootstrap | done | TBD | initial commit |
-| T01 | Technology validation spike | todo | TBD | |
+| T01 | Technology validation spike | in-review | TBD | PR pending |
 | T02 | Monorepo scaffold and toolchain | todo | TBD | |
 | T03 | CI pipeline, quality gates and release automation | todo | TBD | |
 | T04 | Database foundation | todo | TBD | |
@@ -65,6 +65,59 @@ Status values: `todo` · `in-progress` · `in-review` (PR open) · `done` (merge
 - **Update eligibility.** Proposed: security fixes go to all instances; feature updates only to instances with active support.
 
 ## Handoff log (newest first)
+
+### T01 — Technology validation spike — 2026-12-04
+- **Built:** `spikes/` with four prototypes (A desktop, B Android, C PWA, D server),
+  the compatibility matrix (`docs/plan/spikes/T01-compat-matrix.md`), the pinned
+  list (`docs/architecture/dependency-matrix.md`), ADR-0001 "Final pins" filled,
+  and amendments 0001-A1 (Node, **Proposed**) and 0001-A2 (Vitest 5, Accepted).
+- **Decisions / pins** (versions checked against npm 2026-12-04): TS 7.0.2,
+  Fastify 5, Zod 4, Drizzle 0.45 (pin exact, pre-1.0), Better Auth 1, Next 16,
+  React 19, **Vite 8**, Tauri 2, Biome 2, **Vitest 5**, Playwright 1, fast-check 4,
+  **Postgres 18**, **Ubuntu 24.04 LTS**.
+- **Real results captured (dev PC, x64 — NOT the reference Celeron):**
+  - Prototype A benchmark (100k products / 300k barcodes / 100k scans, native
+    SQLite WAL+synchronous=FULL via Node 24 `node:sqlite`): in-memory scan→lookup
+    **p95 0.0011 ms**, prepared SELECT **p95 0.0437 ms** — both ≪ 50 ms budget;
+    `quick_check` ok. Result file: `spikes/prototype-a-desktop/bench/results/`.
+  - Prototype A power-pull: 5 abrupt process kills mid-insert → `quick_check` +
+    `integrity_check` ok, 0 torn rows, committed rows monotonic — PASS.
+- **Deviations / why (honest):**
+  1. **Runtime.** Node 26 was **not installed** on the dev machine (only Node
+     24.15). Node 26 was therefore never exercised, so the ADR-0001 fallback
+     trigger ("26 fails") was not evaluated. Pinning Node 24 is written as a
+     **Proposed** amendment (0001-A1) for the team to confirm, not silently locked.
+  2. **Benchmark engine.** Prototype A ran under Node's `node:sqlite` (same SQLite
+     amalgamation Tauri's rusqlite wraps), because the Rust native path could not
+     be compiled here. `spikes/.../native-rust/` reproduces it on rusqlite + holds
+     the Windows-spooler `raw_print` — written and reviewed, not yet compiled.
+  3. **Rust/Tauri toolchain.** Installed rustup + Rust 1.100.1 + cargo (winget).
+     `cargo build` fails: **no MSVC C++ Build Tools** present (full VS 2022 is
+     installed but without the C++ workload), and MSYS2's `/usr/bin/link` shadows
+     the MSVC linker. A VS BuildTools VCTools install was launched but needs
+     elevation/large download. To finish on this machine, run **elevated**:
+     `winget install Microsoft.VisualStudio.2022.BuildTools --override "--quiet --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"`,
+     then from Git Bash `export PATH="$PATH:/c/Users/User/.cargo/bin"` and
+     `cargo build --release` in `spikes/prototype-a-desktop/native-rust`.
+  4. **Prototype D (Postgres)** not executed: the Docker daemon was down and could
+     not be started from the sandbox (lean-ctx allowlist blocks the launcher).
+     Scripts are complete; `cd spikes/prototype-d-server && docker compose up -d && bash run.sh && bash walg-pitr.sh`.
+  5. **Prototypes B (Android) and C (PWA on-device)** are **pending hardware** (no
+     Android phone, no iOS device, no USB/Bluetooth thermal printer). READMEs hold
+     the exact build/run steps and device checklists.
+- **Open risks to close with hardware (T44 lab + this spike's leftovers):**
+  - True power-loss durability (≥50 pulls/device) — the process-kill test only
+    proves WAL crash-consistency, not disk-flush honesty (ADR-0006 wording).
+  - iOS Safari OPFS persistence under storage pressure (fallback stays IndexedDB).
+  - RAW spooler print + Bluetooth Classic SPP print on real printers.
+  - Scan→lookup re-measured on the reference Celeron N4020 (margin is ~10^4, so
+    expected to pass, but must be confirmed).
+- **Follow-ups (not in T01 scope):** provision Node 26 in CI to settle 0001-A1
+  before T02 locks the toolchain; pin a WAL-G release tag in T06; add libsodium
+  encryption to the WAL-G config in the T06 blueprint.
+- **How to test what's here:** `cd spikes/prototype-a-desktop/bench && node bench-sqlite.mjs && node power-pull.mjs` (Node 24+; both print a PASS verdict).
+- **Next (T02):** monorepo scaffold + toolchain. Delete/archive `spikes/` at the
+  end of T02 per scope. Carry the pins from `docs/architecture/dependency-matrix.md`.
 
 ### T00 — Planning bootstrap — 2026-12-04
 - **Built:**
