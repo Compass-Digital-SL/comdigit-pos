@@ -1,0 +1,9 @@
+{
+  "note": "rusqlite (bundled SQLite) = the engine Tauri's SQL plugin uses. Built with MSVC on the dev PC (x64), NOT the reference Celeron. Re-measure on reference hardware in T44.",
+  "engine": "rusqlite(bundled)",
+  "products": 100000, "barcodes": 300000, "scans": 100000,
+  "insert_ms": 1002.1, "index_build_ms": 126.2,
+  "lookup_p50_ms": 0.0002, "lookup_p95_ms": 0.0005, "lookup_p99_ms": 0.0007,
+  "quick_check": "ok",
+  "budget": { "metric": "scan->lookup p95", "budget_ms": 50, "verdict": "PASS" }
+}

@@ -1,0 +1,12 @@
+{
+  "note": "Node v26.14.0 (official win-x64 build, downloaded and run directly) on the dev PC (x64), NOT the reference Celeron. Confirms Node 26 for ADR-0001-A1.",
+  "machine": { "node": "v26.14.0", "platform": "win32", "arch": "x64" },
+  "dataset": { "products": 100000, "barcodes": 300000, "scans": 100000 },
+  "lookup": [
+    { "label": "in_memory_index", "p95_ms": 0.001, "p99_ms": 0.0015, "max_ms": 0.0525 },
+    { "label": "sqlite_prepared_select", "p95_ms": 0.0507 }
+  ],
+  "quick_check": "ok",
+  "power_pull": "PASS (5 abrupt kills, quick_check/integrity ok, 0 torn rows)",
+  "budget": { "metric": "scan->lookup p95", "budget_ms": 50, "verdict": "PASS" }
+}

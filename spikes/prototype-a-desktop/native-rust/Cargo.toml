@@ -1,0 +1,25 @@
+[package]
+name = "comdigit-spike-native"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+# T01 Prototype A — the native (Tauri Rust-side) pieces as a standalone CLI so
+# they can be built and benchmarked without WebView2. The same two functions
+# become Tauri `#[tauri::command]`s in the real POS (see ../README.md).
+
+[[bin]]
+name = "spike"
+path = "src/main.rs"
+
+[dependencies]
+# Same SQLite engine Tauri's SQL plugin uses; "bundled" compiles the amalgamation.
+rusqlite = { version = "0.32", features = ["bundled"] }
+
+[target.'cfg(windows)'.dependencies]
+# Windows spooler RAW printing (ADR-0012): OpenPrinter/StartDocPrinter/WritePrinter.
+windows = { version = "0.58", features = [
+  "Win32_Foundation",
+  "Win32_Graphics_Printing",
+  "Win32_Graphics_Gdi",
+] }

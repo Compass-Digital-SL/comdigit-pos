@@ -17,7 +17,7 @@ The team wants modern LTS technology, speed (the top priority alongside usabilit
 | Staff auth | Better Auth | Custom auth on `@node-rs/argon2` + sessions |
 | Jobs | pg-boss | — |
 | Back office | Next.js 16 (App Router), React 19, Tailwind CSS v4, shadcn/ui, TanStack Query/Table, next-intl | — |
-| POS | Vite + React 19 + TanStack Router; Tauri 2 (Windows desktop, Android); PWA | Electron (desktop) / Capacitor (Android) |
+| POS | Vite + React 19 + TanStack Router; Tauri 2 (Windows desktop); PWA for mobile (R1). Native Tauri 2 Android deferred — ADR-0013-A1 | Electron (desktop) / Capacitor (Android) |
 | POS local DB | SQLite (native in Tauri; SQLite-WASM/OPFS in PWA) | IndexedDB, PWA only |
 | Lint / format | Biome 2 | ESLint + Prettier |
 | Tests | Vitest 4, Playwright, fast-check, k6 | — |
@@ -41,14 +41,36 @@ The team wants modern LTS technology, speed (the top priority alongside usabilit
 - **Supabase Auth/Realtime:** ties every customer instance to Supabase. Its one-global-user-per-email model doesn't suit per-tenant shoppers later.
 - **Electron:** about 150 MB installer and high RAM on low-end POS PCs.
 
-## Final pins (filled in by T01)
+## Final pins (filled in by T01 — 2026-12-04)
+Latest versions verified against the npm registry on 2026-12-04. Evidence and
+scoring: `docs/plan/spikes/T01-compat-matrix.md`. Full pinned table:
+`docs/architecture/dependency-matrix.md`.
+
 | Package | Version | Notes |
 |---|---|---|
-| node | _tbd_ | |
-| typescript | _tbd_ | |
-| next | _tbd_ | |
-| fastify | _tbd_ | |
-| drizzle-orm | _tbd_ | |
-| better-auth | _tbd_ | |
-| @tauri-apps/cli | _tbd_ | |
-| postgres image | _tbd_ | |
+| node | **26 LTS** (see A1) | Node v26.14.0 **validated** on the Prototype A path (native SQLite bench + power-pull, both PASS). Original ADR choice confirmed; full dependency-tree validation on 26 is T02/T03 CI. Node 24 LTS stays the fallback. Amendment [0001-A1](0001-A1-node-runtime-pin.md), status **Accepted**. |
+| typescript | 7.0.2 (pin `^7`) | native compiler, `strict` |
+| next | 16.5.0 (pin `^16`) | |
+| fastify | 5.12.8 (pin `^5`) | |
+| zod | 4.6.7 (pin `^4`) | |
+| drizzle-orm | 0.45.4 (pin exact) | pre-1.0 → pin exact, gate upgrades behind tests |
+| better-auth | 1.7.29 (pin `^1`) | |
+| pg-boss | 12.41.0 (pin `^12`) | |
+| react / react-dom | 19.3.1 (pin `^19`) | |
+| vite | 8.4.1 (pin `^8`) | ADR named "Vite" without a major |
+| @tanstack/react-router | 1.170.46 (pin `^1`) | |
+| @tauri-apps/cli / api | 2.13.0 (pin `^2`) | build needs Rust + MSVC C++ build tools (see T01 PROGRESS) |
+| @tauri-apps/plugin-sql | 2.7.0 (pin `^2`) | |
+| @tauri-apps/plugin-barcode-scanner | 2.5.3 (pin `^2`) | |
+| @sqlite.org/sqlite-wasm | 3.54.1-build1 (pin exact) | |
+| zxing-wasm | 3.1.8 (pin `^3`) | |
+| @biomejs/biome | 2.6.10 (pin `^2`) | |
+| vitest | **5.1.2** (pin `^5`) | ADR said "Vitest 4"; 5 is current + Vite-8 aligned — amendment [0001-A2](0001-A2-vitest-5.md) |
+| @playwright/test | 1.65.2 (pin `^1`) | |
+| fast-check | 4.11.0 (pin `^4`) | |
+| postgres image | **18** | fallback 17; **validated by Prototype D** (isolation + RLS + WAL-G PITR all PASS, 2026-12-04) |
+| Ubuntu (host) | **24.04 LTS** | `spikes/prototype-d-server/os-check.md` |
+
+## Amendments
+- **[0001-A1](0001-A1-node-runtime-pin.md)** — Node runtime pin (Node 24 vs 26). **Accepted** — Node 26 validated, original choice confirmed.
+- **[0001-A2](0001-A2-vitest-5.md)** — Vitest 4 → 5. **Accepted** (version pin within T01's mandate).

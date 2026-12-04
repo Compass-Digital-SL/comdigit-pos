@@ -41,7 +41,7 @@ Compass Digital keeps receiving POS orders (offline billing is a must; online is
 1. **Desk setup:** a UPS for the PC, printer and router (we give customers the advice).
 2. **Phone billing:**
    - The owner or cashier switches to the **phone POS**, which is an enrolled terminal with its own receipt series. It holds the same products, prices and customers locally and bills fully offline.
-   - **Printing:** to a battery-powered **Bluetooth thermal printer**. Classic Bluetooth works on the Android app; on iPhone only BLE printers work.
+   - **Printing:** desktop prints to thermal printers (USB/LAN/serial/Bluetooth-COM). On phones in **R1 the PWA shows an HTML print preview** (BLE where the browser supports it); battery-powered Bluetooth Classic thermal printing returns with the native Android app (deferred, ADR-0013-A1).
    - **Digital receipt instead of printing:**
      - WhatsApp share of a receipt image/PDF generated on the phone (works offline-first).
      - **SMS through the phone's own SMS app** (needs only a signal, no data).
@@ -87,10 +87,10 @@ T01 is a **validation spike**. It scores maturity, maintenance, security history
 | POS auth | Device enrolment + cashier PIN, verified offline | — |
 | Jobs / realtime | pg-boss · SSE fed by LISTEN/NOTIFY | — |
 | Back office | Next.js 16, React 19, Tailwind v4, shadcn/ui, TanStack Query/Table, next-intl, PWA | — |
-| POS app | Vite + React 19 + TanStack Router · **Tauri 2 desktop (Windows) and Tauri 2 Android** · PWA | Electron (desktop) / Capacitor (Android) |
-| POS local DB | SQLite: native in Tauri (WAL/FULL); SQLite-WASM/OPFS in the PWA | IndexedDB, PWA only |
-| Camera scanning | Tauri barcode-scanner plugin (Android) · `BarcodeDetector` + ZXing-WASM (PWA) | — |
-| Printing | Own Rust plugin: Windows spooler RAW, TCP 9100, serial/COM (includes Bluetooth COM), Android Bluetooth Classic SPP · Web Bluetooth (BLE) / WebUSB in the PWA | Community `tauri-plugin-thermal-printer` |
+| POS app | Vite + React 19 + TanStack Router · **Tauri 2 desktop (Windows)** · **PWA for mobile** (R1). Native **Tauri 2 Android** app deferred to a later release (ADR-0013-A1) | Electron (desktop) / Capacitor (Android) |
+| POS local DB | SQLite: native in Tauri desktop (WAL/FULL); SQLite-WASM/OPFS in the PWA | IndexedDB, PWA only |
+| Camera scanning | `BarcodeDetector` + ZXing-WASM (PWA) · Tauri barcode-scanner plugin returns with the Android app | — |
+| Printing | Own Rust plugin (desktop): Windows spooler RAW, TCP 9100, serial/COM (includes Bluetooth COM) · PWA: **HTML print preview** (R1), Web Bluetooth (BLE)/WebUSB where supported. Android Bluetooth Classic SPP deferred (ADR-0013-A1) | Community `tauri-plugin-thermal-printer` |
 | Sync | Custom outbox + delta pull (§6) | — |
 | Shared logic | `packages/core`: pure TypeScript for money, tax, pricing, discounts, loyalty, numbering, barcodes | — |
 | Files | S3-compatible: Cloudflare R2 (no egress fees) / MinIO / local disk | — |
@@ -230,6 +230,11 @@ COMPASS OPS: release store (R2, signed bundles) · fleet console · demo/trainin
 
 ## 7. POS UX, mobile, hardware and certification
 
+> **R1: mobile is the PWA in a browser — no native app (ADR-0013-A1).** The
+> phone/tablet UX below is delivered by the PWA; the native Tauri Android app,
+> Bluetooth Classic SPP printing and the native camera plugin are deferred to a
+> later release. Mobile printing in R1 is HTML print preview.
+
 **Desktop (keyboard-first):**
 - Scan/search always has focus; cart in the middle; totals on the right; on-screen shortcut hints.
 - **Default keymap** (configurable; **programmable POS keyboards** are mapped through the same registry):
@@ -259,7 +264,7 @@ COMPASS OPS: release store (R2, signed bundles) · fleet console · demo/trainin
 - **Barcode scanners:** USB HID keyboard-wedge scanners (detected by inter-key timing), serial scanners, phone camera.
 - **Receipt printers:**
   - Desktop ESC/POS 58/80 mm over USB (spooler RAW), LAN (TCP 9100), serial, or Bluetooth (COM port).
-  - Phone: Bluetooth printers (Classic SPP on Android, BLE).
+  - Phone (R1): HTML print preview; BLE via Web Bluetooth where supported. Bluetooth Classic SPP returns with the native Android app (ADR-0013-A1).
   - **Raster mode** for logos and Sinhala/Tamil text.
   - Fallback: HTML print.
 - **Cash drawer:** opened through the printer's RJ11 port; every opening audited.

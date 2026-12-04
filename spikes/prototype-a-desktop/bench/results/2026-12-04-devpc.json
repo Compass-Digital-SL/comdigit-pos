@@ -1,0 +1,12 @@
+{
+  "note": "Captured on the DEV machine (fast x64), NOT the reference Celeron N4020/4GB. Re-measure on reference hardware in T44. Headroom is ~4 orders of magnitude on the in-memory path, so a 10-50x slower CPU still clears the 50ms budget comfortably.",
+  "machine": { "node": "v24.15.0", "platform": "win32", "arch": "x64" },
+  "dataset": { "products": 100000, "barcodes": 300000, "scans": 100000 },
+  "load": { "insert_ms": 2055.4, "index_build_ms": 680.5, "index_entries": 300000 },
+  "lookup": [
+    { "label": "in_memory_index", "n": 100000, "p50_ms": 0.0006, "p95_ms": 0.0011, "p99_ms": 0.0015, "max_ms": 0.1864 },
+    { "label": "sqlite_prepared_select", "n": 50000, "p50_ms": 0.0262, "p95_ms": 0.0437, "p99_ms": 0.0595, "max_ms": 19.2071 }
+  ],
+  "quick_check": "ok",
+  "budget": { "metric": "scan->lookup p95", "budget_ms": 50, "verdict": "PASS (in-memory and prepared-select paths)" }
+}

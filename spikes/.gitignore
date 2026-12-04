@@ -1,0 +1,7 @@
+# Spike build artifacts — never committed.
+**/target/
+**/node_modules/
+*.db
+*.db-wal
+*.db-shm
+_pull-worker.mjs

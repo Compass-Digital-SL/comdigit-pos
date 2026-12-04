@@ -1,0 +1,44 @@
+# T01 Prototype D — Postgres 18 isolation + RLS + PITR spike.
+# One cluster, two databases, two app roles. Proves:
+#   - cross-database access is refused (no dblink/fdw, CONNECT revoked);
+#   - RLS FORCE with SET LOCAL isolates tenants under a connection pool;
+#   - WAL-G archives + base backup + PITR restore to a timestamp.
+#
+# Run:  docker compose -f compose.yml up -d pg
+#       bash run.sh         # isolation + RLS checks (via docker exec)
+#       bash walg-pitr.sh   # WAL-G base backup + PITR restore (local FS backend)
+#
+# WAL-G uses a local filesystem backend in the spike; production swaps it for R2
+# (S3) with no code change (see walg-pitr.sh). Validated 2026-12-04 against
+# postgres:18 — see results-2026-12-04.md.
+services:
+  pg:
+    image: postgres:18
+    container_name: comdigit-spike-pg
+    environment:
+      POSTGRES_PASSWORD: supersecret
+      POSTGRES_DB: postgres
+    command:
+      - postgres
+      - -c
+      - wal_level=replica
+      - -c
+      - archive_mode=on
+      - -c
+      - archive_timeout=60s
+      # archive_command is intentionally NOT set on the command line: a
+      # command-line setting overrides ALTER SYSTEM, so walg-pitr.sh sets it via
+      # ALTER SYSTEM once wal-g is installed. archive_mode=on still needs a
+      # restart, which is why it stays here.
+      - -c
+      - max_connections=100
+    ports:
+      - "55432:5432"
+    volumes:
+      - ./init:/docker-entrypoint-initdb.d:ro
+      # Postgres 18 images store data in a major-version subdir: mount the
+      # PARENT /var/lib/postgresql, not .../data (docker-library/postgres#1259).
+      - pgdata:/var/lib/postgresql
+
+volumes:
+  pgdata:

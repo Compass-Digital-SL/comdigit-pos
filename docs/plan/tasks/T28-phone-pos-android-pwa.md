@@ -15,6 +15,14 @@ branch: feature/<jira>-phone-pos
 ---
 # T28 — Phone POS (Android app + PWA)
 
+> **R1 SCOPE CHANGE — see [ADR-0013-A1](../../adr/0013-A1-defer-native-mobile-app.md) (Accepted, 2026-12-04).**
+> For R1 there is **no native mobile app**: phone access is the **PWA in a browser**.
+> The **Tauri Android app**, native camera plugin and **Bluetooth Classic SPP
+> printing** are **deferred** out of R1. R1 delivers only the PWA path below
+> (camera via `BarcodeDetector`/ZXing, offline SQLite-WASM/OPFS, enrolment, digital
+> receipts, **HTML print preview** — device printing tested later). The Android /
+> Bluetooth parts of the scope below stay for the future release that re-adds the app.
+
 ## Goal
 The shop owner can bill from a phone during a power cut: a **Tauri Android app** and an **iPhone/browser PWA**. Both have a touch-first layout, continuous camera scanning, full offline selling, phone enrolment, and **Bluetooth receipt printing**.
 

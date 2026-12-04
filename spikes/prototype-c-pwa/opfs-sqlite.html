@@ -1,0 +1,104 @@
+<!doctype html>
+<!--
+  T01 Prototype C — PWA storage + scanning.
+  Proves SQLite-WASM persists in OPFS across reloads, and that BarcodeDetector
+  works with a ZXing-WASM fallback. Serve over HTTPS (OPFS + camera need a
+  secure context) with COOP/COEP headers, then open on Android Chrome and iOS
+  Safari. See README.md for the exact serve command and the device checklist.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>COMDIGIT PWA storage/scan spike</title>
+    <style>
+      body { font: 16px/1.4 system-ui; margin: 1rem; max-width: 40rem; }
+      button { font-size: 1rem; padding: 0.6rem 1rem; margin: 0.25rem 0; }
+      #log { white-space: pre-wrap; background: #f4f4f4; padding: 0.75rem; border-radius: 6px; }
+      video { width: 100%; max-width: 20rem; background: #000; }
+    </style>
+  </head>
+  <body>
+    <h1>PWA storage + scan spike</h1>
+    <p>Secure context: <b id="secure"></b> · OPFS: <b id="opfs"></b> · BarcodeDetector: <b id="bd"></b></p>
+    <button id="insert">Insert 1000 rows into OPFS SQLite</button>
+    <button id="count">Count rows (reload first to prove persistence)</button>
+    <button id="scan">Start camera scan</button>
+    <video id="video" playsinline></video>
+    <div id="log"></div>
+
+    <script type="module">
+      const log = (m) => (document.getElementById('log').textContent += m + '\n');
+      const sel = (id) => document.getElementById(id);
+
+      sel('secure').textContent = window.isSecureContext ? 'yes' : 'NO (needs HTTPS)';
+      sel('opfs').textContent =
+        'storage' in navigator && 'getDirectory' in (navigator.storage || {}) ? 'available' : 'MISSING';
+      sel('bd').textContent = 'BarcodeDetector' in window ? 'native' : 'fallback (ZXing-WASM)';
+
+      // ---- SQLite-WASM on OPFS (opfs-sahpool VFS), ADR-0006 ----
+      let db;
+      async function openDb() {
+        if (db) return db;
+        const { default: sqlite3InitModule } = await import(
+          'https://esm.sh/@sqlite.org/sqlite-wasm@3.54.1-build1'
+        );
+        const sqlite3 = await sqlite3InitModule();
+        const poolUtil = await sqlite3.installOpfsSAHPoolVfs({});
+        db = new poolUtil.OpfsSAHPoolDb('/comdigit-spike.sqlite3');
+        db.exec('CREATE TABLE IF NOT EXISTS sales(id INTEGER PRIMARY KEY, total_minor INTEGER)');
+        return db;
+      }
+
+      sel('insert').onclick = async () => {
+        const d = await openDb();
+        d.exec('BEGIN');
+        const stmt = d.prepare('INSERT INTO sales(total_minor) VALUES(?)');
+        for (let i = 0; i < 1000; i++) { stmt.bind([100 + i]).stepReset(); }
+        stmt.finalize();
+        d.exec('COMMIT');
+        log('inserted 1000 rows. Now RELOAD the page, then press Count.');
+      };
+
+      sel('count').onclick = async () => {
+        const d = await openDb();
+        const n = d.selectValue('SELECT COUNT(*) FROM sales');
+        log('row count after reload = ' + n + (n > 0 ? '  -> OPFS PERSISTENCE OK' : '  -> NOT persisted'));
+      };
+
+      // ---- Camera scan: BarcodeDetector, ZXing-WASM fallback ----
+      sel('scan').onclick = async () => {
+        const video = sel('video');
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+        video.srcObject = stream;
+        await video.play();
+        let detect;
+        if ('BarcodeDetector' in window) {
+          const det = new window.BarcodeDetector();
+          detect = () => det.detect(video);
+          log('using native BarcodeDetector');
+        } else {
+          const z = await import('https://esm.sh/zxing-wasm@3.1.8/reader');
+          detect = async () => {
+            const c = document.createElement('canvas');
+            c.width = video.videoWidth; c.height = video.videoHeight;
+            c.getContext('2d').drawImage(video, 0, 0);
+            const res = await z.readBarcodes(c.getContext('2d').getImageData(0, 0, c.width, c.height), {
+              tryHarder: true, formats: ['EAN-13', 'Code128', 'QRCode'],
+            });
+            return res.map((r) => ({ rawValue: r.text }));
+          };
+          log('using ZXing-WASM fallback');
+        }
+        const tick = async () => {
+          const t0 = performance.now();
+          const codes = await detect();
+          const dt = performance.now() - t0;
+          if (codes.length) log(`decoded "${codes[0].rawValue}" in ${dt.toFixed(0)}ms (target <=300ms)`);
+          requestAnimationFrame(tick);
+        };
+        tick();
+      };
+    </script>
+  </body>
+</html>
