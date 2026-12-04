@@ -1,0 +1,838 @@
+"Issue Id","Issue Type","Summary","Epic Name","Parent Id","Fix Version","Component","Component","Component","Component","Component","Component","Component","Labels","Labels","Labels","Labels","Labels","Labels","Story Points","Description"
+"1000","Epic","M1 Foundation","M1 Foundation","","v0.1","","","","","","","","comdigit-pos","","","","","","","Repo, tech validation, toolchain, CI, database and API foundations, hosting blueprint and agent v0."
+"1001","Epic","M2 Platform Core","M2 Platform Core","","v0.2","","","","","","","","comdigit-pos","","","","","","","Identity, tenancy, RBAC and audit, modules/licence/settings, design system, user management."
+"1002","Epic","M3 Catalog & Stock","M3 Catalog & Stock","","v0.3","","","","","","","","comdigit-pos","","","","","","","Catalogue, pricing/tax/MRP engine, catalogue UI, import/export, inventory ledger, serials, batches, transfers and counts."
+"1003","Epic","M4 POS (desktop and phone)","M4 POS (desktop and phone)","","v0.4","","","","","","","","comdigit-pos","","","","","","","Sync server, desktop POS, selling, checkout and card flows, returns, shifts, printing, labels, phone POS, digital receipts."
+"1004","Epic","M5 Back Office, Customers & Purchasing","M5 Back Office, Customers & Purchasing","","v0.5","","","","","","","","comdigit-pos","","","","","","","Sales back office and VAT invoices, customers and credit, loyalty, purchasing/GRN, pharmacy compliance, reports, owner dashboard."
+"1005","Epic","M6 Delivery Engine & Fleet","M6 Delivery Engine & Fleet","","v0.6","","","","","","","","comdigit-pos","","","","","","","Branding and document designer, templates and provisioning tests, fleet agent and console, support tooling."
+"1006","Epic","M7 Hardening & Pilot","M7 Hardening & Pilot","","v0.7","","","","","","","","comdigit-pos","","","","","","","Observability, performance, security and compliance, resilience and hardware certification, manuals, v1.0 and pilots."
+"1007","Epic","R2 Retail Plus","R2 Retail Plus","","v1.1","","","","","","","","comdigit-pos","","","","","","","Promotions, gift cards, Store Hub (LAN sync), integrated card payments, WhatsApp Business API, RAMIS e-invoicing, repairs, public API, customer display, Sinhala/Tamil."
+"1008","Epic","R3 Grocery & Supermarket","R3 Grocery & Supermarket","","v1.2","","","","","","","","comdigit-pos","","","","","","","Weighed items and scale barcodes, scale integration, high-volume lanes, grocery template."
+"1009","Epic","R4 Hospitality","R4 Hospitality","","v1.3","","","","","","","","comdigit-pos","","","","","","","Menus, modifiers, recipes, tables, kitchen tickets, KDS, waiter phones, restaurant templates."
+"1010","Epic","R5 Commerce","R5 Commerce","","v1.4","","","","","","","","comdigit-pos","","","","","","","Commerce backend, PayHere/COD/bank slip with reconciliation, storefront, fulfilment, headless kit."
+"2000","Story","T00 Planning bootstrap","","1000","v0.1","docs","","","","","","","planning","comdigit-pos","task-T00","","","","3","Task file: docs/plan/tasks/T00-planning-bootstrap.md
+
+Branch: main (initial commit)
+
+Depends on: none
+
+h3. Goal
+Create the repository and the complete, locked planning set so every later task can run in a fresh session using only the repo as memory.
+
+h3. Acceptance criteria
+* Private repo exists with all docs on {{main}}.
+* Each task file T00–T46 has front matter, goal, scope, deliverables, acceptance criteria, tests, docs to update.
+* ADRs 0001–0018 exist and are indexed.
+* {{docs/plan/jira/jira-import.csv}} is generated from the task files (or Jira issues exist and keys are written back).
+* PROGRESS.md has the T00 handoff entry."
+"2001","Story","T01 Technology validation spike","","1000","v0.1","infra","pos-desktop","pos-mobile","db","","","","spike","performance","offline","hardware","comdigit-pos","task-T01","5","Task file: docs/plan/tasks/T01-technology-validation-spike.md
+
+Branch: chore/<jira>-tech-validation-spike
+
+Depends on: T00
+
+Prerequisites (human):
+* Rust toolchain, Android Studio + SDK/NDK and Docker installed on the dev machine
+* One Android phone (Android 9+) with USB debugging
+* At least one USB thermal printer and one Bluetooth Classic thermal printer (if not yet bought, run those checks later and mark them pending)
+* Run `lean-ctx allow playwright-cli`
+
+h3. Goal
+Prove the riskiest technology choices work together on our target hardware *before* anything is built, and lock exact versions in ADR-0001. Each choice is kept or switched to its pre-agreed fallback based on evidence.
+
+h3. Acceptance criteria
+* Compatibility matrix complete; every major dependency has a decision with evidence.
+* Desktop prototype: scan → lookup ≤ 50 ms p95 with 100k/300k on the reference PC (or the nearest available machine, noted); RAW print works.
+* Power-pull smoke test: 5 hard power-offs during inserts leave the SQLite DB passing {{quick_check}}, with the journal consistent.
+* Android prototype builds, scans with the camera at ≤ 300 ms, and prints to a Bluetooth Classic printer (or marked pending hardware, with a follow-up in PROGRESS.md).
+* PWA prototype persists SQLite in OPFS on Android Chrome and iOS Safari.
+* Cross-database access is refused; RLS isolation works under pooling.
+* WAL-G PITR restore to a chosen timestamp succeeds, and the steps are documented.
+* ADR-0001 final pins are filled in; any fallback is recorded as an ADR amendment."
+"2002","Story","T02 Monorepo scaffold and toolchain","","1000","v0.1","infra","","","","","","","tooling","security","comdigit-pos","task-T02","","","5","Task file: docs/plan/tasks/T02-monorepo-scaffold.md
+
+Branch: chore/<jira>-monorepo-scaffold
+
+Depends on: T01
+
+h3. Goal
+Create the pnpm + Turborepo monorepo with the exact versions locked in T01, shared configs, and the developer guard rails, so every later task starts from {{pnpm install && pnpm verify}}.
+
+h3. Acceptance criteria
+* Fresh clone: {{pnpm install && pnpm verify}} succeeds on Windows (PowerShell) and Linux.
+* Each app and package has a placeholder test that runs in Vitest.
+* A commit without a Jira key or task id is rejected by commit-msg.
+* A staged fake secret is blocked by gitleaks pre-commit.
+* A package with an install script not on the allowlist doesn't run its script.
+* Importing {{apps/*}} from {{packages/*}}, or a Node IO module in {{packages/core}}, fails the boundary lint.
+* {{docker compose -f docker-compose.dev.yml up}} starts Postgres 18, MinIO and Mailpit."
+"2003","Story","T03 CI pipeline, quality gates and release automation","","1000","v0.1","infra","","","","","","","ci","security","comdigit-pos","task-T03","","","5","Task file: docs/plan/tasks/T03-ci-quality-gates-release.md
+
+Branch: chore/<jira>-ci-pipeline
+
+Depends on: T02
+
+Prerequisites (human):
+* Repo admin access to set repository secrets and the RELEASE_MANAGERS variable
+
+h3. Goal
+Set up GitHub Actions CI, the security scanners, the repo hygiene files and release-please, with the compensating controls GitHub Free needs (ADR-0015).
+
+h3. Acceptance criteria
+* A PR runs CI and all jobs pass on the scaffold; total CI time ≤ 10 min.
+* A PR introducing a fake secret, a vulnerable dependency, or raw string SQL fails the relevant scanner.
+* A branch named outside the convention fails the check.
+* release-please opens a Release PR after a {{feat:}} merge (validated on a test branch or by dry run).
+* {{release.yml}} aborts for an actor not in RELEASE_MANAGERS (demonstrated with a dry-run input).
+* Repo settings documented: squash-only, delete branch on merge, Dependabot alerts on."
+"2004","Story","T04 Database foundation","","1000","v0.1","db","","","","","","","security","performance","comdigit-pos","task-T04","","","5","Task file: docs/plan/tasks/T04-database-foundation.md
+
+Branch: feature/<jira>-database-foundation
+
+Depends on: T02
+
+h3. Goal
+Build {{packages/db}}: Drizzle setup, the migration workflow (expand/contract), the RLS framework, *per-customer database and role provisioning*, seeds, the synthetic data generator and the generated isolation tests every later table inherits.
+
+h3. Acceptance criteria
+* {{pnpm --filter db test:integration}} provisions two customer DBs, migrates, seeds and runs the isolation suites green.
+* Adding a tenant table without the helper (no RLS) makes the suite fail.
+* The app role has no BYPASSRLS, no DDL rights, and no UPDATE/DELETE on tables flagged append-only.
+* {{row_version}} increases monotonically on insert/update per DB.
+* The synthetic generator creates 10k products + 30k barcodes in under 30 s (it scales to 100k/300k for T42).
+* Expand/contract lint catches a destructive migration fixture."
+"2005","Story","T05 API skeleton and worker","","1000","v0.1","api","","","","","","","security","performance","comdigit-pos","task-T05","","","5","Task file: docs/plan/tasks/T05-api-skeleton-and-worker.md
+
+Branch: feature/<jira>-api-skeleton
+
+Depends on: T04
+
+h3. Goal
+Build the Fastify modular-monolith skeleton that every module plugs into, with security, validation, the tenant transaction plugin, the *route registry* (CI-checked), idempotency, the outbox and the worker role.
+
+h3. Acceptance criteria
+* A route without a permission or response schema fails {{routes:check}} in CI.
+* Responses are validated; a handler returning an extra field strips or fails it (test).
+* Every request runs inside a transaction with {{app.tenant_id}} set; a query outside it is impossible through the provided DB accessor (test).
+* Repeating a POST with the same Idempotency-Key returns the stored response without re-executing.
+* Outbox events written in a transaction are dispatched by the worker exactly once (at-least-once delivery + idempotent consumer test).
+* Logs redact {{authorization}}, cookies, passwords, PINs, tokens, phone and email fields (test).
+* Container runs as non-root; Trivy shows no high or critical findings.
+* Hello-route latency ≤ 5 ms p95 locally (baseline for budgets)."
+"2006","Story","T06 Hosting blueprint, Compass ops and agent v0","","1000","v0.1","infra","agent","","","","","","security","ops","comdigit-pos","task-T06","","","8","Task file: docs/plan/tasks/T06-hosting-blueprint-ops-agent-v0.md
+
+Branch: feature/<jira>-hosting-blueprint-agent
+
+Depends on: T03, T05
+
+Prerequisites (human):
+* Cloudflare account (DNS for the product domain, R2 buckets, API token)
+* DigitalOcean (or chosen VPS provider) account for the Compass staging/demo cell
+* A product domain
+* An offline place (password manager or hardware key) for the release signing key
+
+h3. Goal
+Make one server blueprint that runs a *cell* (1..N customers, each with its own DB), a signed release store, and *agent v0*, which updates the Compass staging cell automatically on every merge.
+
+h3. Acceptance criteria
+* Fresh VPS + cloud-init + agent bootstrap → a working cell in ≤ 30 min (timed, documented).
+* Two demo customers on the staging cell with separate DBs and roles; cross-DB access refused in production config.
+* A merge to {{main}} updates staging automatically through the agent; the version is visible on {{/health}}.
+* A deliberately failing migration/health check triggers *automatic rollback*; the previous version keeps serving.
+* A tampered manifest or bundle (bad signature) is refused.
+* WAL-G PITR restore of one customer and a dump restore are both performed and timed (≤ 1 h single customer).
+* No secrets in the repo; per-customer secrets generated at provisioning and stored root-only.
+* Origin accepts traffic only from Cloudflare; TLS Full (strict)."
+"2007","Story","T07 Staff identity and email","","1001","v0.2","api","","","","","","","security","module-identity","comdigit-pos","task-T07","","","5","Task file: docs/plan/tasks/T07-staff-identity-and-email.md
+
+Branch: feature/<jira>-staff-identity
+
+Depends on: T05
+
+h3. Goal
+Back-office staff can sign up by invitation, sign in, verify email, reset passwords and use TOTP 2FA through Better Auth inside the API. Email goes out through an adapter that uses the *customer's own* provider credentials.
+
+h3. Acceptance criteria
+* Sign-in, sign-out, verify email, reset password and 2FA enrol/verify/recovery work end to end against Postgres (integration tests).
+* Reset and verify tokens are single-use, expire in ≤ 30 min and are stored hashed.
+* 10 failed logins trigger a progressive delay or lockout; responses don't reveal whether an account exists.
+* A password change revokes the user's other sessions.
+* Email is sent through the configured adapter; credentials are never logged (redaction test).
+* All identity routes are registered with rate class {{auth}}."
+"2008","Story","T08 Tenancy and organisation","","1001","v0.2","api","db","","","","","","security","module-tenancy","comdigit-pos","task-T08","","","5","Task file: docs/plan/tasks/T08-tenancy-and-organisation.md
+
+Branch: feature/<jira>-tenancy-organisation
+
+Depends on: T04, T07
+
+h3. Goal
+Model tenants, locations, terminals (desktop and phone) and memberships, so every request knows its tenant, user and location, and isolation is proven.
+
+h3. Acceptance criteria
+* Every tenancy table uses {{tenantTable()}}, and the generated isolation suite passes.
+* In a multi-tenant DB, a user of tenant A gets 404 (not 403) on tenant B's location ids.
+* A user without an active membership can't access tenant routes.
+* A terminal is always tied to exactly one location; its receipt prefix is unique per tenant.
+* TIN format is validated (9 digits) when the VAT flag is on."
+"2009","Story","T09 RBAC, manager override and audit log","","1001","v0.2","api","db","","","","","","security","module-access","comdigit-pos","task-T09","","","8","Task file: docs/plan/tasks/T09-rbac-override-audit.md
+
+Branch: feature/<jira>-rbac-override-audit
+
+Depends on: T08
+
+h3. Goal
+Granular permissions, system and custom roles scoped to locations, manager override tokens for the POS, and an append-only audit log for every sensitive action.
+
+h3. Acceptance criteria
+* Every registered route enforces its permission; deny by default (tests enumerate the registry).
+* Location-scoped roles can't read or write other locations' data (tests).
+* Override token: reuse fails, a different action fails, expiry after 60 s fails, a successful use is audited with both identities.
+* The app role can't UPDATE or DELETE {{audit_log}}; a broken hash chain is detected by a verification job.
+* Discount limit exceeded → requires an override (core rule hook ready for T14).
+* Permission check overhead ≤ 1 ms p95 (cached per request)."
+"2010","Story","T10 Modules, licence and settings","","1001","v0.2","api","core","","","","","","security","module-licensing","comdigit-pos","task-T10","","","5","Task file: docs/plan/tasks/T10-modules-licence-settings.md
+
+Branch: feature/<jira>-modules-licence-settings
+
+Depends on: T09
+
+Prerequisites (human):
+* Generate the Compass licence signing key pair offline (procedure in this task); keep the private key off the repo and out of CI
+
+h3. Goal
+Feature availability comes from the module registry and an *Ed25519-signed licence file*. Settings are hierarchical (platform → tenant → location → terminal) and schema-validated. Clients learn what they can do from {{/me/capabilities}}.
+
+h3. Acceptance criteria
+* A tampered licence (any byte) is rejected; a missing licence → demo mode limits.
+* Disabling a module returns 404/403 on its routes and removes it from capabilities.
+* Enabling a module whose dependency is off fails with a clear error.
+* Terminal, location and user limits are enforced; phones count as terminals.
+* Settings resolve correctly across 4 levels (property tests); invalid values are rejected by schema.
+* Expired service period → POS selling and sync still work (test); the back office shows a banner."
+"2011","Story","T11 Design system and admin shell","","1001","v0.2","admin","","","","","","","mobile","performance","security","comdigit-pos","task-T11","","8","Task file: docs/plan/tasks/T11-design-system-admin-shell.md
+
+Branch: feature/<jira>-design-system-admin-shell
+
+Depends on: T07, T10
+
+h3. Goal
+A responsive, keyboard-friendly design system ({{packages/ui}}) and the Next.js admin shell: auth screens, navigation driven by capabilities, {{Ctrl+K}}, a camera-scan component, PWA, i18n and the typed SDK, all within the performance budgets.
+
+h3. Acceptance criteria
+* Every shell screen works at 360 px, tablet and desktop (Playwright screenshots in the PR).
+* The whole shell is usable by keyboard only; {{Ctrl+K}} finds every navigable page.
+* Navigation hides modules or pages the user lacks capability for.
+* Camera scanning works on Android Chrome and iOS Safari (manual check noted) with ≤ 300 ms decode on the reference phone.
+* Lighthouse mobile: LCP ≤ 2.0 s, INP ≤ 200 ms; ≤ 200 KB gzipped JS per route (CI check).
+* CSP blocks inline scripts without a nonce (test); no hard-coded user-facing strings (lint)."
+"2012","Story","T12 User management and platform tools","","1001","v0.2","admin","api","","","","","","security","module-access","comdigit-pos","task-T12","","","5","Task file: docs/plan/tasks/T12-user-management-platform-tools.md
+
+Branch: feature/<jira>-user-management
+
+Depends on: T09, T11
+
+h3. Goal
+Admins invite and manage users, roles, locations and POS PINs. Compass platform staff can provide *consented, time-boxed, audited* support impersonation.
+
+h3. Acceptance criteria
+* An invited user can sign up only through the invite link; the link expires (7 days).
+* Deactivating a user revokes sessions and POS PINs at the next terminal sync.
+* Owner/Admin can't use the app until 2FA is set up.
+* Impersonation without consent is impossible; with consent it auto-expires and every action shows both identities in the audit log.
+* Every page passes at 360 px, tablet and desktop; keyboard-only operation works.
+* Privilege escalation tests: a Manager can't grant permissions they don't hold."
+"2013","Story","T13 Catalog model and API","","1002","v0.3","api","db","","","","","","module-catalog","compliance","performance","comdigit-pos","task-T13","","8","Task file: docs/plan/tasks/T13-catalog-model-and-api.md
+
+Branch: feature/<jira>-catalog-model
+
+Depends on: T08, T10
+
+h3. Goal
+A catalogue that serves every R1 template: categories, brands, units with conversions (decimal qty), products and variants, many barcodes, internal barcode generation, serial/warranty terms, *pharmacy attributes incl. MRP*, custom fields, images and fast search.
+
+h3. Acceptance criteria
+* CRUD + archive for all entities; master data archived, never deleted.
+* Barcode uniqueness per tenant enforced; a variant can have several barcodes and unit barcodes (box vs piece).
+* Unit conversions validated (no cycles; factors as integers in milli units).
+* Pharmacy attributes required when the pharmacy module is on and the product is in a medicine category; MRP stored in minor units.
+* Search ≤ 50 ms p95 over 100k products (EXPLAIN shows index use).
+* Image upload rejects SVG and non-image payloads; max size enforced.
+* Isolation suite green for all catalogue tables."
+"2014","Story","T14 Pricing, tax, MRP, discount and loyalty-earn engine","","1002","v0.3","core","api","","","","","","compliance","offline","module-pricing","comdigit-pos","task-T14","","8","Task file: docs/plan/tasks/T14-pricing-tax-discount-loyalty-engine.md
+
+Branch: feature/<jira>-pricing-tax-engine
+
+Depends on: T13
+
+h3. Goal
+One pure-TypeScript engine in {{packages/core}} calculates every price, discount, tax and loyalty earn, identically on the POS (offline) and the server. It is property-tested and enforces VAT and NMRA MRP rules.
+
+h3. Acceptance criteria
+* Property tests (fast-check): totals equal the sum of lines; allocation never loses or creates a cent; inclusive ↔ exclusive round-trip within the documented rounding; MRP never exceeded.
+* Golden test cases reviewed against hand-calculated VAT invoices (18% inclusive and exclusive, mixed exempt).
+* Engine runs ≤ 1 ms for a 50-line cart on the reference PC (benchmark).
+* No floating-point arithmetic for money anywhere in core (lint rule bans {{Number}} ops on Money type).
+* Discounts above role limit return {{requires_override}}.
+* The same inputs give identical results in Node and in the browser/Tauri webview (test runs in both)."
+"2015","Story","T15 Catalog admin UI","","1002","v0.3","admin","","","","","","","mobile","module-catalog","comdigit-pos","task-T15","","","8","Task file: docs/plan/tasks/T15-catalog-admin-ui.md
+
+Branch: feature/<jira>-catalog-admin-ui
+
+Depends on: T11, T13, T14
+
+h3. Goal
+Fast, responsive back-office screens to manage the catalogue and prices, including *camera barcode capture on phones*, so an owner can add a product from the shop floor.
+
+h3. Acceptance criteria
+* All screens verified at 360 px, tablet and desktop (screenshots in PR).
+* Quick add product on a phone with camera scan in ≤ 30 s (timed walkthrough).
+* The products list stays smooth with 100k products (virtualised; ≤ 200 ms filter response).
+* Fields appear only for enabled modules (e.g. pharmacy fields hidden for retail).
+* Keyboard-only create/edit flow works.
+* Validation errors from the API are shown inline (problem+json mapping)."
+"2016","Story","T16 Import/export and data migration tooling","","1002","v0.3","api","admin","","","","","","onboarding","security","comdigit-pos","task-T16","","","5","Task file: docs/plan/tasks/T16-import-export-migration-tooling.md
+
+Branch: feature/<jira>-import-export
+
+Depends on: T11, T13
+
+h3. Goal
+Move a new customer's data in within hours: an import wizard with templates, a dry run and a validation report for every R1 entity, plus exports. Includes the documented *stock cut-over procedure*.
+
+h3. Acceptance criteria
+* 100k products + 300k barcodes import in ≤ 10 min on the staging cell with a validation report.
+* A dry run makes no changes; a re-run doesn't duplicate.
+* Bad rows are reported with row number, column and reason; good rows can be committed separately.
+* Exported cells starting with {{= + - @}} are escaped (test).
+* Opening balances create ledger entries, never edited balances.
+* Wizard usable at 360 px (upload from phone) and on desktop."
+"2017","Story","T17 Inventory ledger, serials/IMEI and warranty","","1002","v0.3","api","db","core","","","","","module-inventory","module-serials-warranty","performance","comdigit-pos","task-T17","","8","Task file: docs/plan/tasks/T17-inventory-ledger-serials-warranty.md
+
+Branch: feature/<jira>-inventory-ledger
+
+Depends on: T13
+
+h3. Goal
+An append-only stock ledger with derived levels, weighted-average cost, the oversell policy, adjustments, reorder points, and the full *serial/IMEI lifecycle with warranty lookup*.
+
+h3. Acceptance criteria
+* The app role can't UPDATE or DELETE movements; levels always equal the ledger sum (property test with random movement sequences).
+* Concurrent sales of the same variant don't lose updates (concurrency test with 50 parallel transactions).
+* Weighted-average cost matches hand-calculated fixtures.
+* A serial can't be sold twice online; offline double-sale produces a conflict queue item (simulated).
+* Warranty lookup by serial returns the sale, customer and warranty end date.
+* Stock level query for one location ≤ 20 ms p95 at 100k variants."
+"2018","Story","T18 Batches and expiry","","1002","v0.3","api","core","","","","","","module-batches-expiry","compliance","offline","comdigit-pos","task-T18","","5","Task file: docs/plan/tasks/T18-batches-and-expiry.md
+
+Branch: feature/<jira>-batches-expiry
+
+Depends on: T17
+
+h3. Goal
+Batch-level stock with expiry dates, *FEFO* allocation, a block on expired stock (online and offline), near-expiry alerts and *batch recall traceability*, for pharmacy and cosmetics.
+
+h3. Acceptance criteria
+* FEFO property tests: allocation is always earliest-expiry first and never allocates expired stock (pharmacy).
+* An expired batch can't be sold or transferred (API test); terminals block it offline (contract test of the core rule).
+* Recall trace for a batch returns all sales and stock within 1 s on the synthetic data set.
+* Near-expiry alerts are generated once per batch per threshold (idempotent job).
+* Batch MRP overrides product MRP in the MRP cap check."
+"2019","Story","T19 Transfers and stock-takes","","1002","v0.3","api","admin","","","","","","module-transfers","module-stock-take","mobile","comdigit-pos","task-T19","","5","Task file: docs/plan/tasks/T19-transfers-and-stock-takes.md
+
+Branch: feature/<jira>-transfers-stock-takes
+
+Depends on: T11, T17
+
+h3. Goal
+Move stock between locations with an in-transit state, and count stock with a scanner *or a phone camera*, with variance approval. Includes the inventory UI.
+
+h3. Acceptance criteria
+* A transfer never loses stock: out + in-transit + in always balance (property test).
+* Partial receipt records a discrepancy and requires a reason.
+* A count by phone camera of 200 items works at 360 px with ≤ 300 ms per scan.
+* Sales during a count are handled (snapshot-based variance) and documented.
+* Variance approval creates ledger movements and an audit entry.
+* All screens pass at 360 px, tablet and desktop; keyboard flow on desktop."
+"2020","Story","T20 Sync server and device enrolment","","1003","v0.4","api","core","","","","","","offline","security","module-sync","comdigit-pos","task-T20","","8","Task file: docs/plan/tasks/T20-sync-server-device-enrolment.md
+
+Branch: feature/<jira>-sync-server
+
+Depends on: T08, T14, T17
+
+h3. Goal
+Implement the server side of the normative sync protocol: enrolment and pairing for PCs and phones, device credentials with revoke and wipe, snapshot/pull/push, idempotent command processing, the *conflict rules C1–C15*, quarantine, protocol versioning and terminal health.
+
+h3. Acceptance criteria
+* Every row of the sync-protocol §8 matrix that applies to this task passes; the rest exist as pending tests with an owner.
+* Replaying a push batch → {{duplicate}} for all commands, no side effects.
+* A seq gap is held, then applied after the window with a {{sequence_gap}} record; filling the gap within the window clears it.
+* A revoked device can push pending commands once, then receives wipe; further calls → 410.
+* N-1 protocol clients are served; N-2 → 426.
+* Pull of 10k rows ≤ 3 s; push of 200 commands ≤ 2 s on the staging cell.
+* Device tokens are hashed at rest; rotation invalidates the previous refresh token."
+"2021","Story","T21 Desktop POS shell (Tauri + PWA)","","1003","v0.4","pos-desktop","","","","","","","offline","security","performance","comdigit-pos","task-T21","","8","Task file: docs/plan/tasks/T21-desktop-pos-shell.md
+
+Branch: feature/<jira>-desktop-pos-shell
+
+Depends on: T11, T20
+
+Prerequisites (human):
+* Windows code-signing certificate ordered (needed by T46; use self-signed for internal builds until then)
+
+h3. Goal
+The POS application shell: Tauri 2 desktop app (Windows) and PWA build from one codebase, with a durable local SQLite store, a sale journal, a startup self-check, pre-update backup, safe mode, the sync client, PIN login and lock, and the *keymap registry*.
+
+h3. Acceptance criteria
+* Cold start ≤ 2.5 s on the reference PC with 100k products loaded.
+* Enrol, pull snapshot (100k products), go offline, log in with PIN: all works without network.
+* Kill the process during a write 50 times (automated): DB passes {{quick_check}}, journal and DB are consistent after self-check.
+* A corrupted DB file triggers safe mode; selling continues into a fresh DB; the old file is preserved for support.
+* Every shell action is in the keymap registry; {{F1}} shows the live map; a conflicting remap is refused.
+* A revoked terminal wipes local data after pushing pending commands.
+* The updater refuses an unsigned or tampered update."
+"2022","Story","T22 Desktop selling screen","","1003","v0.4","pos-desktop","core","","","","","","performance","offline","compliance","comdigit-pos","task-T22","","8","Task file: docs/plan/tasks/T22-desktop-selling-screen.md
+
+Branch: feature/<jira>-selling-screen
+
+Depends on: T14, T18, T21
+
+Prerequisites (human):
+* At least one USB HID barcode scanner (1D) on the dev machine
+
+h3. Goal
+A keyboard-first selling screen that adds a scanned item and updates totals within *50 ms p95 at 100k SKUs*. It supports decimal quantities, price levels, serial capture, FEFO batch selection, Rx capture, overrides, holds, and customer/loyalty/credit attach, fully offline.
+
+h3. Acceptance criteria
+* Scan → line + totals ≤ 50 ms p95 and search ≤ 30 ms p95 with 100k SKUs / 300k barcodes on the reference PC (automated replay benchmark in the PR).
+* A full sale build-up is possible keyboard-only (Playwright keyboard test).
+* Decimal quantities (e.g. 2.75 m cable) price correctly with units conversion.
+* Expired batch can't be added offline (pharmacy); MRP can't be exceeded even with override.
+* Rx-only item without an Rx record or permission is blocked.
+* Discount above role limit requires a manager override, and the override is recorded.
+* All actions work with the network disconnected."
+"2023","Story","T23 Checkout, payments and sale ingestion","","1003","v0.4","pos-desktop","api","core","","","","","offline","module-sales","module-payments","comdigit-pos","task-T23","","8","Task file: docs/plan/tasks/T23-checkout-payments-sale-ingestion.md
+
+Branch: feature/<jira>-checkout-payments
+
+Depends on: T22
+
+h3. Goal
+Complete sales offline with multiple tenders (cash, standalone card, QR, bank, account, loyalty points). Enforce the *standalone card terminal safeguards*, recover from crashes after payment, number receipts per terminal, and ingest sales on the server idempotently, recomputing with core.
+
+h3. Acceptance criteria
+* Card tender without approval code + last 4 is impossible without an audited manager override.
+* Killing the app after a card tender is recorded → on restart the recovery screen appears and the sale can't be silently lost.
+* Sale commit (local) ≤ 50 ms; the whole pay → done flow is keyboard-only.
+* Server ingestion is idempotent (re-push 3× → one sale, one set of movements); ≤ 100 ms p95 per command.
+* A total mismatch between terminal and server recompute is flagged, never silently changed.
+* The sync matrix rows for C2, C3, C4, C8, C9 and C15 pass.
+* Receipt numbers are unique per terminal and gaps are detected server-side."
+"2024","Story","T24 Void, reverse sale, returns and refunds","","1003","v0.4","pos-desktop","api","","","","","","offline","security","module-sales","comdigit-pos","task-T24","","5","Task file: docs/plan/tasks/T24-void-reverse-returns-refunds.md
+
+Branch: feature/<jira>-void-reverse-returns
+
+Depends on: T23
+
+h3. Goal
+Every way to undo or partly undo a sale. Each is a *new linked transaction*, permission-checked and audited, with stock, serials, batches, loyalty and credit reversed correctly, online and offline.
+
+h3. Acceptance criteria
+* Returned qty can never exceed sold qty across all returns (property test).
+* A reversal restores stock to the exact batches and serials, and reverses loyalty and credit ledgers (integration).
+* Reversal/return without the permission requires an audited manager override.
+* Reversing another terminal's sale offline follows C11 (blocked or override with manual reference).
+* Card refunds require a reference; cash refunds create a cash movement.
+* All flows are keyboard-only on desktop."
+"2025","Story","T25 Shifts, cash and card reconciliation","","1003","v0.4","pos-desktop","api","","","","","","offline","security","module-shifts","comdigit-pos","task-T25","","5","Task file: docs/plan/tasks/T25-shifts-cash-card-reconciliation.md
+
+Branch: feature/<jira>-shifts-cash-card
+
+Depends on: T23
+
+h3. Goal
+Cashier shifts with an opening float, paid in/out, no-sale tracking, X/Z reports, *blind close*, and *end-of-day card reconciliation* against the bank machine's settlement report, with variance alerts.
+
+h3. Acceptance criteria
+* Expected cash = float + cash sales − change − refunds + paid in − paid out (property test on the ledger).
+* Blind close never shows the expected amount before submission.
+* Card reconciliation matches fixtures with 100% of matched pairs, lists every unmatched item, and resolution is audited.
+* No-sale requires permission and appears in loss-prevention data.
+* Business date comes from the shift (C12 test with a skewed clock).
+* Z report prints (once T26 lands; PDF now) and is immutable after close."
+"2026","Story","T26 Printing engine","","1003","v0.4","pos-desktop","core","","","","","","hardware","performance","comdigit-pos","task-T26","","","8","Task file: docs/plan/tasks/T26-printing-engine.md
+
+Branch: feature/<jira>-printing-engine
+
+Depends on: T21
+
+Prerequisites (human):
+* Lab printers from docs/architecture/hardware-certification.md (desk receipt printers at minimum) and an RJ11 cash drawer
+
+h3. Goal
+{{packages/printing}} plus our own Tauri Rust plugin print receipts fast and reliably on cheap thermal printers: ESC/POS text and *raster (logos, Sinhala/Tamil)*, HTML and PDF output, drawer kick, and spooler RAW, TCP 9100 and serial/Bluetooth COM transports, with WebUSB/HTML fallback in the PWA.
+
+h3. Acceptance criteria
+* Pay → print start ≤ 300 ms on the reference PC (USB and LAN).
+* Sinhala and Tamil text print legibly in raster mode on at least 2 lab printers (photos in PR).
+* 100-receipt burst prints all receipts in order (P7).
+* Printer power-cycle mid-shift: the next job succeeds without restarting the POS (P9).
+* Drawer opens 20/20 via RJ11 on the lab drawer (P6).
+* Paper-out shows a clear error, and reprint works after the roll change (P8).
+* The Rust plugin has unit tests and passes {{cargo clippy -D warnings}} and {{cargo audit}}."
+"2027","Story","T27 Labels, device profiles and diagnostics","","1003","v0.4","pos-desktop","admin","","","","","","hardware","compliance","comdigit-pos","task-T27","","","5","Task file: docs/plan/tasks/T27-labels-device-profiles-diagnostics.md
+
+Branch: feature/<jira>-labels-device-profiles
+
+Depends on: T26
+
+Prerequisites (human):
+* Lab label printers (Xprinter XP-365B, TSC TE200) and label stock
+
+h3. Goal
+Print barcode and shelf labels (incl. *MRP and expiry* for pharmacy and cosmetics). Configure each terminal's devices through *device profiles*, and give shops a *diagnostics page* to test everything.
+
+h3. Acceptance criteria
+* Labels print correctly on both lab label printers (ZPL and TSPL) and as an A4 PDF sheet; barcodes scan with 2 scanners.
+* Pharmacy/cosmetics labels show MRP and expiry when those modules are on.
+* Changing a device profile in the back office applies on the terminal at the next sync without restart.
+* The diagnostics page tests every configured device and shows a clear pass/fail.
+* Profile and diagnostics screens work keyboard-only on desktop and at tablet size in the back office."
+"2028","Story","T28 Phone POS (Android app + PWA)","","1003","v0.4","pos-mobile","","","","","","","mobile","offline","hardware","security","comdigit-pos","task-T28","8","Task file: docs/plan/tasks/T28-phone-pos-android-pwa.md
+
+Branch: feature/<jira>-phone-pos
+
+Depends on: T22, T26
+
+Prerequisites (human):
+* Google Play Console account ($25 one-time) and an Android upload/signing key stored securely (not in the repo, not in CI secrets in plain form)
+* 2 reference low-end Android phones, 1 iPhone, 2 Bluetooth portable printers (Classic SPP + BLE)
+
+h3. Goal
+The shop owner can bill from a phone during a power cut: a *Tauri Android app* and an *iPhone/browser PWA*. Both have a touch-first layout, continuous camera scanning, full offline selling, phone enrolment, and *Bluetooth receipt printing*.
+
+h3. Acceptance criteria
+* Reference phone: cold start ≤ 3.5 s, camera decode ≤ 300 ms, tap → line ≤ 100 ms, RAM ≤ 250 MB with the full catalogue (100k products).
+* Airplane mode: a complete sale with camera scanning and a Bluetooth print works; it syncs when back online.
+* Prints on both lab Bluetooth printers (Classic + BLE) incl. Sinhala raster; reconnects after out-of-range (B1–B4).
+* Battery pull mid-sale (10 runs): the sale is fully present or absent after restart.
+* A revoked phone wipes its local data after pushing pending sales.
+* PWA on iPhone: offline selling works from SQLite-WASM/OPFS; data persists across restarts.
+* AAB is signed and uploaded to the internal track by the release workflow (dry run acceptable before T46)."
+"2029","Story","T29 Digital receipts (WhatsApp/SMS/link)","","1003","v0.4","pos-mobile","pos-desktop","api","","","","","mobile","offline","module-digital-receipts","comdigit-pos","task-T29","","5","Task file: docs/plan/tasks/T29-digital-receipts.md
+
+Branch: feature/<jira>-digital-receipts
+
+Depends on: T23, T26
+
+Prerequisites (human):
+* A Sri Lankan SMS gateway test account (customer-owned credentials model) for gateway SMS tests
+
+h3. Goal
+Send a receipt without paper, *even offline*: a receipt image/PDF rendered on the device and shared to WhatsApp, a {{wa.me}} link, the *phone's own SMS app*, a gateway SMS once online, or a hosted receipt link.
+
+h3. Acceptance criteria
+* In airplane mode on Android: a receipt image is generated and shared to WhatsApp (queued by WhatsApp), and an SMS intent opens with the summary.
+* A gateway SMS queued offline is sent exactly once after sync (idempotent).
+* Receipt link codes are unguessable; the public page leaks no personal data; rate limit applies.
+* Customer preference is applied automatically on the next sale.
+* Works on desktop (link/SMS/email) and phone (all options)."
+"2030","Story","T30 Sales back office, quotations and A4 VAT invoices","","1004","v0.5","admin","api","","","","","","compliance","module-quotations-invoices","mobile","comdigit-pos","task-T30","","8","Task file: docs/plan/tasks/T30-sales-backoffice-quotations-vat-invoices.md
+
+Branch: feature/<jira>-sales-backoffice-invoices
+
+Depends on: T11, T23
+
+Prerequisites (human):
+* An accountant available to review sample tax invoices and the VAT split rules (sign-off gate)
+
+h3. Goal
+Managers can see and act on every sale. Staff can create quotations and convert them to sales. Registered businesses issue *A4 tax invoices in the IRD gazette format*, with structured data ready for RAMIS.
+
+h3. Acceptance criteria
+* A tax invoice contains every VAT-4 field; mixed carts split automatically (golden tests).
+* Invoice numbers are sequential per series with no reuse, even under concurrency (test).
+* Structured invoice JSON validates against the stored RAMIS-ready schema.
+* Quotation → sale conversion keeps prices (or re-prices by setting) and is traceable.
+* Quarantine items can be fixed and replayed once, or voided with a reason (audited).
+* Every screen passes at 360 px, tablet and desktop; keyboard flows on desktop.
+* *Accountant sign-off* of sample invoices recorded in PROGRESS.md (or flagged as a blocker for T46)."
+"2031","Story","T31 Customers and customer credit","","1004","v0.5","admin","api","pos-desktop","pos-mobile","","","","compliance","offline","module-customers","module-customer-credit","comdigit-pos","task-T31","8","Task file: docs/plan/tasks/T31-customers-and-credit.md
+
+Branch: feature/<jira>-customers-credit
+
+Depends on: T11, T23
+
+h3. Goal
+Phone-first customer profiles, quick add on POS and phone, credit limits and on-account sales (offline-safe), debtor payments, statements and aging, plus the *PDPA data-subject tools*.
+
+h3. Acceptance criteria
+* Offline credit sale beyond {{last_synced_available − unsynced}} is blocked without override (C8 test row green).
+* Duplicate phone from two offline terminals merges automatically, with ledgers re-pointed (C7 row green).
+* Balance always equals the ledger sum; statements reconcile to the ledger (property test).
+* Anonymisation removes personal data from customer rows, receipts links and search, but keeps transaction totals intact.
+* Data export contains all personal data held for the subject (checked against the schema list).
+* Screens pass at 360 px, tablet and desktop; POS quick add is keyboard-only on desktop and ≤ 3 taps on phone."
+"2032","Story","T32 Loyalty programme","","1004","v0.5","api","admin","pos-desktop","pos-mobile","core","","","offline","module-loyalty","comdigit-pos","task-T32","","","5","Task file: docs/plan/tasks/T32-loyalty-programme.md
+
+Branch: feature/<jira>-loyalty
+
+Depends on: T14, T31
+
+h3. Goal
+A simple, configurable points programme. Customers earn on purchases, move through tiers, and redeem points as a tender. It follows the offline rules (earn always, redeem with care), with expiry, notifications and an accurate liability figure.
+
+h3. Acceptance criteria
+* Earn calculation matches core golden tests incl. multipliers and exclusions.
+* Offline redemption above the allowance is blocked; over-redemption after sync is flagged (C9 row green).
+* Reversal of a sale reverses earn and redeem exactly (integration).
+* The expiry job is idempotent and expires only eligible points (FIFO by earn date).
+* Balance = ledger sum (property test); liability report reconciles to the ledger.
+* Notifications respect consent flags."
+"2033","Story","T33 Purchasing, GRN and supplier returns","","1004","v0.5","api","admin","","","","","","module-purchasing","module-grn","module-supplier-returns","mobile","comdigit-pos","task-T33","8","Task file: docs/plan/tasks/T33-purchasing-grn-supplier-returns.md
+
+Branch: feature/<jira>-purchasing-grn
+
+Depends on: T11, T17, T18
+
+h3. Goal
+Order from suppliers, receive goods with *serial and batch/expiry capture*, update costs and prices, print labels after receiving, return goods (incl. expired stock), and track basic payables.
+
+h3. Acceptance criteria
+* GRN posting is atomic: stock, cost, serials, batches and payable all succeed or none do.
+* Batch-tracked products can't be received without lot + expiry; pharmacy also requires MRP.
+* Serial count must equal the received quantity for serial-tracked items.
+* Expired stock can be returned to the supplier (allowed path) but not sold or transferred.
+* Weighted-average cost and payables match hand-calculated fixtures.
+* Screens pass at 360 px, tablet and desktop; camera receiving works on a phone."
+"2034","Story","T34 Pharmacy compliance","","1004","v0.5","api","admin","pos-desktop","","","","","compliance","module-pharmacy","comdigit-pos","task-T34","","","5","Task file: docs/plan/tasks/T34-pharmacy-compliance.md
+
+Branch: feature/<jira>-pharmacy-compliance
+
+Depends on: T18, T22
+
+Prerequisites (human):
+* A pharmacist or regulatory adviser available to review the compliance checklist (sign-off gate)
+
+h3. Goal
+A pharmacy can operate within NMRA rules: prescriptions are recorded at dispense, controlled drugs have a register, MRP is enforced and reported, recalls are traceable, and a pharmacist role exists, with a sign-off checklist for go-live.
+
+h3. Acceptance criteria
+* An Rx-only item can't be sold without an Rx record, online or offline.
+* Controlled register balances equal the stock ledger for those items (property test).
+* The MRP violation report lists every attempted violation (from audit) and import rejection.
+* Recall report for a batch lists all dispenses with patient/customer details per access rules (audited view).
+* The checklist shows all required settings and blocks ""ready for go-live"" until each passes.
+* *Pharmacist/adviser sign-off* recorded in PROGRESS.md (or flagged as a blocker for T46)."
+"2035","Story","T35 Reporting engine and standard reports","","1004","v0.5","api","admin","db","","","","","performance","module-advanced-reports","compliance","comdigit-pos","task-T35","","8","Task file: docs/plan/tasks/T35-reporting-engine-standard-reports.md
+
+Branch: feature/<jira>-reporting
+
+Depends on: T30, T33
+
+h3. Goal
+A reporting engine (parameterised queries, saved filters, exports, scheduling) and the standard R1 reports owners, accountants and pharmacists need, fast on 10M sale lines.
+
+h3. Acceptance criteria
+* Each standard report matches hand-checked fixtures (golden tests).
+* Standard reports over 10M sale lines return ≤ 5 s, or run async with progress (k6 + EXPLAIN evidence).
+* Reports respect permissions, module enablement and location scope.
+* Exports escape formula injection; PDF exports use tenant branding.
+* Scheduled reports are sent once per schedule (idempotent job).
+* Report screens pass at 360 px (summary cards + scrollable tables), tablet and desktop."
+"2036","Story","T36 Owner mobile dashboard and alerts","","1004","v0.5","admin","api","","","","","","mobile","performance","comdigit-pos","task-T36","","","5","Task file: docs/plan/tasks/T36-owner-mobile-dashboard-alerts.md
+
+Branch: feature/<jira>-owner-dashboard
+
+Depends on: T11, T23
+
+h3. Goal
+The owner can watch the business live from a phone: sales by location and terminal (incl. phone terminals), open shifts and drawer cash, terminal health, and push alerts for things that need attention.
+
+h3. Acceptance criteria
+* A sale synced from any terminal appears on the dashboard within 5 s (SSE).
+* Mobile LCP ≤ 2.0 s and INP ≤ 200 ms on the reference phone (Lighthouse CI).
+* Web push works on Android Chrome and installed iOS PWA (manual check noted).
+* Alerts are deduplicated (one alert per condition per window) and respect quiet hours.
+* Location-scoped managers see only their locations.
+* SSE connections are cheap: 100 concurrent dashboard clients on the 2 GB server stay within API budgets."
+"2037","Story","T37 Branding and document designer","","1005","v0.6","admin","core","","","","","","delivery","compliance","comdigit-pos","task-T37","","","8","Task file: docs/plan/tasks/T37-branding-document-designer.md
+
+Branch: feature/<jira>-branding-designer
+
+Depends on: T26, T30
+
+h3. Goal
+Each customer's brand is applied by configuration: logo, colours, receipt/invoice/quotation/label/digital-receipt/email/SMS templates, with live preview, document numbering formats and per-location overrides. *No code changes per customer.*
+
+h3. Acceptance criteria
+* A new brand (logo + colours + footer) is applied to receipt, A4 invoice, quotation, label and digital receipt in ≤ 15 min without code (timed walkthrough).
+* Tax invoice templates can't drop mandatory fields (validation test).
+* Previews match printed output (snapshot tests for ESC/POS and PDF).
+* Location overrides apply only to that location's documents.
+* Designer is fully keyboard-operable; preview works at tablet size."
+"2038","Story","T38 Business templates, provisioning and provisioning tests","","1005","v0.6","api","admin","infra","db","","","","delivery","security","comdigit-pos","task-T38","","","8","Task file: docs/plan/tasks/T38-templates-provisioning-tests.md
+
+Branch: feature/<jira>-templates-provisioning
+
+Depends on: T34, T37
+
+h3. Goal
+Deliver a new shop by configuration in *under one day*: 9 business templates, a provisioning wizard, tenant configuration as YAML, and *automated provisioning tests* that prove every template works from scratch with zero code. A lint rule stops customer-specific code.
+
+h3. Acceptance criteria
+* All 9 templates provision and pass the journey suite in CI (nightly full; PR runs a subset).
+* Config YAML round-trip (export → import into an empty tenant) gives identical effective settings.
+* A new customer on a Compass cell and on a fresh self-owned VPS is provisioned and selling in < 1 day with zero code changes (timed rehearsal recorded).
+* The lint rule fails a fixture with a tenant-specific branch.
+* Isolation suite passes on top of every template."
+"2039","Story","T39 Fleet: agent v1 and fleet console","","1005","v0.6","agent","infra","admin","","","","","ops","security","comdigit-pos","task-T39","","","8","Task file: docs/plan/tasks/T39-fleet-agent-v1-console.md
+
+Branch: feature/<jira>-fleet-agent-console
+
+Depends on: T06, T10
+
+h3. Goal
+Compass can run many customers safely: *agent v1* handles multi-customer cells, channels, maintenance windows, per-customer backups, rollback, restore tests and heartbeat. The *fleet console* manages cells, customers, versions, health, backups, *licences, service periods and hosting renewals*. Desktop and Android update channels are controlled from the same place.
+
+h3. Acceptance criteria
+* A cell with 3 customers on different channels and windows updates each only inside its window; one failing customer rolls back without affecting the others.
+* Weekly restore tests run and report; a deliberately corrupted backup raises an alert.
+* Heartbeat contains no business data (schema test) and is signature-verified.
+* Channel freeze stops all agents from moving past the frozen version within one poll interval.
+* Licence issuing produces a file the API accepts; reminders fire at 30/7/1 days (time-travel test).
+* Fleet console requires 2FA and is reachable only from allowed networks or behind Cloudflare Access."
+"2040","Story","T40 Support tooling and procedures","","1005","v0.6","pos-desktop","pos-mobile","admin","docs","","","","support","security","comdigit-pos","task-T40","","","5","Task file: docs/plan/tasks/T40-support-tooling-procedures.md
+
+Branch: feature/<jira>-support-tooling
+
+Depends on: T39
+
+Prerequisites (human):
+* Jira Service Management Free site (3 agents) or decision to use an alternative
+* Decision on remote desktop tool (self-hosted RustDesk recommended, or AnyDesk)
+
+h3. Goal
+Support can solve problems quickly and safely: an in-app diagnostics bundle, consented remote support, update recovery tools, plus the written onboarding, migration and troubleshooting procedures and the ticketing setup.
+
+h3. Acceptance criteria
+* A diagnostics bundle contains no personal data or secrets (automated scan of a generated bundle).
+* Bundle upload requires explicit consent and is audited.
+* A support engineer can recover a terminal from safe mode and replay its unsynced sales on a test machine using only the manual (dry run recorded).
+* Desktop rollback to the previous version works offline.
+* Each troubleshooting guide is tested by someone other than the author (recorded in PROGRESS.md).
+* JSM request types and SLAs configured (or alternative documented)."
+"2041","Story","T41 Observability","","1006","v0.7","api","admin","pos-desktop","pos-mobile","agent","infra","","ops","security","performance","comdigit-pos","task-T41","","5","Task file: docs/plan/tasks/T41-observability.md
+
+Branch: feature/<jira>-observability
+
+Depends on: T39
+
+Prerequisites (human):
+* Sentry organisation (free/team plan) and DSNs per app
+
+h3. Goal
+Problems are seen before customers call: error tracking across every app (PII scrubbed), uptime checks, structured logs, terminal fleet health and alerting to Compass ops.
+
+h3. Acceptance criteria
+* A thrown test error in each app appears in Sentry with release and environment, and *without* personal data (test payload with phone/email/name is scrubbed).
+* Taking an instance down raises an alert within 2 minutes.
+* Backup age and restore test failures alert (simulated).
+* Terminal unsynced > 24 h alerts and shows in the fleet console.
+* Observability overhead keeps all performance budgets (measured)."
+"2042","Story","T42 Realistic performance and load testing","","1006","v0.7","api","pos-desktop","pos-mobile","db","infra","","","performance","comdigit-pos","task-T42","","","","8","Task file: docs/plan/tasks/T42-performance-load-testing.md
+
+Branch: feature/<jira>-performance-load-tests
+
+Depends on: T38
+
+Prerequisites (human):
+* A temporary 8 GB load-test VPS and a 2 GB VPS (destroy after the run)
+* Reference PC and reference phones available
+
+h3. Goal
+Prove every performance budget under realistic data and load, fix what fails, and leave a repeatable suite: reduced nightly in CI, full before each release.
+
+h3. Acceptance criteria
+* Every budget in performance-budgets.md is measured and met; results table in the PR and in the doc.
+* Scenario 1: all offline sales accepted with zero errors and zero duplicates; other traffic stays within budget.
+* Scenario 3: 25 customers on 8 GB meet API budgets; capacity guide in hosting-and-cells.md confirmed or corrected.
+* 8 h soak shows no memory growth trend on the POS or API.
+* The nightly reduced suite runs in CI and fails on regression."
+"2043","Story","T43 Security, compliance and incident response","","1006","v0.7","api","admin","pos-desktop","pos-mobile","agent","infra","docs","security","compliance","comdigit-pos","task-T43","","","8","Task file: docs/plan/tasks/T43-security-compliance-incident-response.md
+
+Branch: feature/<jira>-security-compliance
+
+Depends on: T38
+
+Prerequisites (human):
+* A lawyer for the PDPA review and the hosting-location (cross-border transfer) opinion
+* Time from management for the incident tabletop exercise
+
+h3. Goal
+Reach the ASVS L2 baseline with evidence, fix all high and critical findings, finish the incident response plan and rehearse it, and complete the *PDPA compliance pack* and *legal review of hosting location* (a go-live gate).
+
+h3. Acceptance criteria
+* Threat model written; every high risk has a mitigation or an accepted risk signed by management.
+* security.md: every ASVS L2 row is {{done}} with evidence or has an approved exception.
+* claude-security scan: zero open high/critical findings.
+* Tabletop exercise done; actions logged in Jira.
+* PDPA pack documents exist in {{docs/compliance/}} and are reviewed by the lawyer.
+* Hosting-location legal opinion recorded; the hosting default adjusted if needed (ADR amendment)."
+"2044","Story","T44 Resilience and hardware certification","","1006","v0.7","pos-desktop","pos-mobile","api","infra","","","","offline","hardware","performance","comdigit-pos","task-T44","","8","Task file: docs/plan/tasks/T44-resilience-hardware-certification.md
+
+Branch: feature/<jira>-resilience-hardware-cert
+
+Depends on: T28, T29, T39
+
+Prerequisites (human):
+* Full hardware lab from docs/architecture/hardware-certification.md, including UPS and switched power strip
+* Reference PCs (HDD, SSD, NVMe) and reference phones
+
+h3. Goal
+Prove the offline and durability claims with honest evidence: chaos tests, *≥ 50 power pulls* per reference PC, phone battery death, long offline periods, version skew and restores. Run the *hardware certification lab*, publish the *Supported Hardware List*, and complete the full Playwright E2E suite (desktop and mobile).
+
+h3. Acceptance criteria
+* Chaos suite green; the sync matrix (§8) fully green.
+* Power-pull results: no lost committed sale on SSD/NVMe; HDD results documented honestly (with the UPS recommendation if needed); no unrecoverable DB.
+* Reconciliation after chaos: zero unexplained missing or duplicate sales.
+* SHL published with Certified/Compatible/Not supported per device.
+* Full E2E suite green in CI at desktop and mobile viewports; keyboard-only flows pass."
+"2045","Story","T45 Documentation site and manuals","","1006","v0.7","docs","","","","","","","documentation","comdigit-pos","task-T45","","","","8","Task file: docs/plan/tasks/T45-documentation-site-manuals.md
+
+Branch: feature/<jira>-docs-site-manuals
+
+Depends on: T38
+
+h3. Goal
+Publish complete, accurate manuals: the *Customer User Manual*, the *Developer & Delivery Manual* and the *Support Manual*. They are built with Astro Starlight from {{docs/manuals/**}}, include up-to-date screenshots generated by Playwright, and are also available as PDFs.
+
+h3. Acceptance criteria
+* All three manuals are complete with no ""TBD"" sections; every R1 feature is documented.
+* Screenshots regenerate automatically and match the current UI.
+* PDFs build in the release workflow.
+* A non-developer completes a sale, return, shift close and phone billing using only the customer manual (usability check recorded).
+* A new developer sets up locally and provisions a test customer using only the developer manual (recorded)."
+"2046","Story","T46 v1.0 release and pilot","","1006","v1.0","infra","pos-desktop","pos-mobile","docs","","","","release","comdigit-pos","task-T46","","","","5","Task file: docs/plan/tasks/T46-v1-release-and-pilot.md
+
+Branch: chore/<jira>-v1-release-pilot
+
+Depends on: T41, T42, T43, T44, T45
+
+Prerequisites (human):
+* Windows code-signing certificate (OV/EV) issued
+* Android release signing key and Play Console production access
+* 2 pilot shops signed (one retail; one pharmacy or cosmetics)
+* Accountant sign-off (T30) and pharmacist sign-off (T34) completed
+* Management decisions on the hosting-fee lapse policy and update eligibility
+
+h3. Goal
+Ship v1.0: signed builds, promotion beta → stable, the go-live checklist, two pilot shops live with four weeks of hypercare, and an exit report proving the R1 exit criteria.
+
+h3. Acceptance criteria
+* v1.0.0 tagged; signed installer and AAB published; agents on pilot instances updated through the channel.
+* Both pilots live 4 weeks; reconciliation shows *zero unexplained missing or duplicate sales*.
+* At least one power-cut day handled with phone billing (documented).
+* A new shop provisioned in < 1 day with zero code changes on *both* hosting options (rehearsal or real).
+* Restore drill completed within RTO.
+* Accountant and pharmacist sign-offs, PDPA pack and hosting legal review referenced in the exit report.
+* Exit report committed to {{docs/plan/R1-EXIT-REPORT.md}}."

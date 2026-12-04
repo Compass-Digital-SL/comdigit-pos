@@ -1,0 +1,61 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build output
+dist/
+build/
+out/
+.next/
+.turbo/
+.astro/
+coverage/
+*.tsbuildinfo
+
+# Tauri / Rust
+apps/pos/src-tauri/target/
+apps/pos/src-tauri/gen/
+target/
+
+# Android
+*.keystore
+*.jks
+local.properties
+.gradle/
+
+# Environment and secrets (never commit)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+licence-signing.*
+release-signing.*
+
+# Local databases and test artefacts
+*.sqlite
+*.sqlite-journal
+*.db
+*.db-wal
+*.db-shm
+playwright-report/
+test-results/
+blob-report/
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+
+# Claude Code local settings
+.claude/settings.local.json

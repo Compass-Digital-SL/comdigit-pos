@@ -1,0 +1,99 @@
+# Security baseline: OWASP ASVS 5 Level 2 checklist
+
+Every task updates the rows it touches: set **Status** (`todo` / `partial` / `done`) and **Evidence** (test name, file or PR). T43 audits the whole list. See ADR-0016.
+
+## V1–V2 Architecture, design, threat model
+| Item | Owner task | Status | Evidence |
+|---|---|---|---|
+| Threat model (STRIDE) for API, POS sync, agent, fleet, printing plugin | T43 | todo | |
+| Trust boundaries documented (overview.md) | T05 | todo | |
+| Module boundary lint (no cross-module table access) | T02/T05 | todo | |
+
+## Authentication
+| Item | Owner | Status | Evidence |
+|---|---|---|---|
+| argon2id password hashing (memory ≥ 19 MiB, t ≥ 2) | T07 | todo | |
+| Password policy: length ≥ 10, breached-password check (k-anonymity, optional offline list) | T07 | todo | |
+| TOTP 2FA, **required** for Owner/Admin/Platform | T07/T12 | todo | |
+| Email verification and reset tokens: single use, ≤ 30 min, hashed at rest | T07 | todo | |
+| Login rate limit + progressive lockout; no user enumeration | T07 | todo | |
+| Device credentials: rotating refresh, 15-min access tokens, revocable | T20 | todo | |
+| POS PIN: per-device salted argon2id, lockout after 5 tries, PIN never synced in clear | T20/T21 | todo | |
+
+## Session management
+| Item | Owner | Status | Evidence |
+|---|---|---|---|
+| Cookies `HttpOnly; Secure; SameSite=Lax` (Strict for platform) | T07 | todo | |
+| Idle timeout and absolute timeout; logout revokes server-side | T07 | todo | |
+| Session list + "sign out everywhere"; revoke on password change | T07/T12 | todo | |
+| CSRF protection on cookie-authenticated mutations | T05/T07 | todo | |
+
+## Access control
+| Item | Owner | Status | Evidence |
+|---|---|---|---|
+| Every route declares permission + module (CI check) | T05/T09 | todo | |
+| Deny by default; location scoping enforced in services | T09 | todo | |
+| Manager override tokens: single use, scoped to one action, 60 s TTL, audited | T09 | todo | |
+| RLS FORCE on every tenant table; generated isolation tests | T04 | todo | |
+| Separate DB + role per customer; cross-DB connection tests | T04/T06 | todo | |
+| Support impersonation: consent, time-boxed, banner, audited | T12 | todo | |
+
+## Validation, encoding, injection
+| Item | Owner | Status | Evidence |
+|---|---|---|---|
+| Zod validation on all inputs (body, query, params, headers used) | T05 | todo | |
+| Response schema validation (no data leaks) | T05 | todo | |
+| Parameterised SQL only (Drizzle / `sql` template); Semgrep rule bans raw string SQL | T03/T05 | todo | |
+| File uploads: type sniffing, size limits, image re-encode, no SVG execution | T13 | todo | |
+| Import files (CSV/XLSX): formula-injection safe on export | T16/T35 | todo | |
+
+## Web and API hardening
+| Item | Owner | Status | Evidence |
+|---|---|---|---|
+| Strict CSP (nonce-based) for admin, fleet, PWA; Tauri CSP | T11/T21 | todo | |
+| CORS allowlist per instance | T05 | todo | |
+| Security headers (HSTS, XCTO, Referrer-Policy, Permissions-Policy, frame-ancestors) | T05/T11 | todo | |
+| Rate-limit classes (auth, write, read, sync, public) | T05 | todo | |
+| RFC 9457 errors with no stack traces in production | T05 | todo | |
+| Cloudflare WAF managed rules; TLS Full (strict); origin locked to Cloudflare IPs | T06 | todo | |
+
+## Data protection and privacy
+| Item | Owner | Status | Evidence |
+|---|---|---|---|
+| pino redaction paths for secrets and personal data | T05 | todo | |
+| Sentry PII scrubbing (server + client + Tauri) | T41 | todo | |
+| Backups encrypted (WAL-G libsodium, dumps) | T06 | todo | |
+| PDPA tools: export, rectify, delete-or-anonymise, consent flags, retention | T31/T43 | todo | |
+| Diagnostics bundle redacts personal data; uploaded with consent | T40 | todo | |
+| Phone POS: OS lock required where detectable; remote wipe | T28 | todo | |
+
+## Logging and audit
+| Item | Owner | Status | Evidence |
+|---|---|---|---|
+| Append-only audit log (UPDATE/DELETE revoked) for sensitive actions | T09 | todo | |
+| Audit coverage: overrides, voids, reversals, refunds, discount over limit, no-sale, price override, permission/licence changes, impersonation, data export | T09+ | todo | |
+| Security events alert (lockouts, override spikes, revoked device contact) | T41 | todo | |
+
+## Secrets and configuration
+| Item | Owner | Status | Evidence |
+|---|---|---|---|
+| No secrets in repo; gitleaks pre-commit + CI | T02/T03 | todo | |
+| Per-customer secrets generated at provisioning; stored root-only on the server | T06 | todo | |
+| Licence and release signing keys offline; never in CI | T06/T10 | todo | |
+| Containers run as non-root, read-only rootfs where possible | T05/T06 | todo | |
+
+## Supply chain
+| Item | Owner | Status | Evidence |
+|---|---|---|---|
+| pnpm `minimumReleaseAge`, `onlyBuiltDependencies`, frozen lockfile | T02 | todo | |
+| osv-scanner, Semgrep CE, Trivy in CI; fail on high/critical | T03 | todo | |
+| Renovate grouping; majors reviewed manually | T03 | todo | |
+| Signed release bundles verified by the agent | T06 | todo | |
+| Signed Windows installer and Android AAB | T21/T28/T46 | todo | |
+
+## Assurance
+| Item | Owner | Status | Evidence |
+|---|---|---|---|
+| claude-security scan at each milestone end; findings triaged | each milestone | todo | |
+| Incident response plan + tabletop | T43 | todo | |
+| External review of findings before v1.0 (optional, if budget) | T43 | todo | |
