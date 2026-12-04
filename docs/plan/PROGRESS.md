@@ -15,7 +15,7 @@ Status values: `todo` · `in-progress` · `in-review` (PR open) · `done` (merge
 | T00 | Planning bootstrap | done | TBD | initial commit |
 | T01 | Technology validation spike | done | TBD | #1 |
 | T02 | Monorepo scaffold and toolchain | done | TBD | #2 |
-| T03 | CI pipeline, quality gates and release automation | in-review | TBD | |
+| T03 | CI pipeline, quality gates and release automation | in-review | TBD | #3 |
 | T04 | Database foundation | todo | TBD | |
 | T05 | API skeleton and worker | todo | TBD | |
 | T06 | Hosting blueprint, Compass ops and agent v0 | todo | TBD | |
