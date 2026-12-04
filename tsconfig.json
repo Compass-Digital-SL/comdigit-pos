@@ -1,0 +1,9 @@
+{
+  "//": "Editor/solution root. Each app and package compiles via its own tsconfig.json (extends packages/config/tsconfig.base.json). Nothing is emitted from here.",
+  "extends": "./packages/config/tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true
+  },
+  "files": [],
+  "include": []
+}

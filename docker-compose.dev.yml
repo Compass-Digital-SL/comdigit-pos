@@ -1,0 +1,57 @@
+# Local development services. Not for production (see ADR-0003 / T06 for hosting).
+#   docker compose -f docker-compose.dev.yml up -d
+#
+# Postgres 18 note (caught in T01): the v18 image stores data in a major-version
+# subdirectory, so the volume must mount /var/lib/postgresql — NOT
+# /var/lib/postgresql/data — or the container exits on boot.
+
+name: comdigit-dev
+
+services:
+  pg:
+    image: postgres:18
+    container_name: comdigit-pg
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: comdigit_dev
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d comdigit_dev"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  minio:
+    image: minio/minio:latest
+    container_name: comdigit-minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: comdigit-dev
+      MINIO_ROOT_PASSWORD: comdigit-dev-secret
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: comdigit-mailpit
+    ports:
+      - "1025:1025" # SMTP
+      - "8025:8025" # web UI
+    environment:
+      MP_MAX_MESSAGES: "500"
+
+volumes:
+  pg_data:
+  minio_data:
