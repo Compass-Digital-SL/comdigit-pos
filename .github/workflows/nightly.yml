@@ -65,7 +65,7 @@ jobs:
           curl -sSfL "$url" -o /usr/local/bin/osv-scanner
           chmod +x /usr/local/bin/osv-scanner
       - name: osv-scanner (full lockfile)
-        run: osv-scanner scan --lockfile=pnpm-lock.yaml
+        run: osv-scanner scan source --lockfile=pnpm-lock.yaml
       - name: pnpm audit (report only)
         run: pnpm audit --audit-level=high || true
 
