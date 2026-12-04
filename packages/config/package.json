@@ -1,0 +1,29 @@
+{
+  "name": "@comdigit/config",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Shared toolchain presets: TypeScript, Biome and Vitest configuration for every app and package.",
+  "exports": {
+    "./tsconfig.base.json": "./tsconfig.base.json",
+    "./biome.json": "./biome.json",
+    "./vitest.base.mjs": "./vitest.base.mjs"
+  },
+  "files": [
+    "tsconfig.base.json",
+    "biome.json",
+    "vitest.base.mjs"
+  ],
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "build": "node -e \"process.exit(0)\""
+  },
+  "devDependencies": {
+    "@swc/core": "^1",
+    "@types/node": "^26",
+    "dependency-cruiser": "^18",
+    "typescript": "^7",
+    "vitest": "^5"
+  }
+}

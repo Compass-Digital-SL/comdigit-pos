@@ -13,8 +13,8 @@ Status values: `todo` · `in-progress` · `in-review` (PR open) · `done` (merge
 | ID | Title | Status | Jira | PR |
 |---|---|---|---|---|
 | T00 | Planning bootstrap | done | TBD | initial commit |
-| T01 | Technology validation spike | in-review | TBD | PR pending |
-| T02 | Monorepo scaffold and toolchain | todo | TBD | |
+| T01 | Technology validation spike | done | TBD | #1 |
+| T02 | Monorepo scaffold and toolchain | done | TBD | #2 |
 | T03 | CI pipeline, quality gates and release automation | todo | TBD | |
 | T04 | Database foundation | todo | TBD | |
 | T05 | API skeleton and worker | todo | TBD | |
@@ -66,6 +66,76 @@ Status values: `todo` · `in-progress` · `in-review` (PR open) · `done` (merge
 - **No native mobile app in R1** (product-owner directive, 2026-12-04). Mobile = the **PWA in a browser**; the owner logs in via his phone's browser. The native **Tauri Android app** + **Bluetooth Classic SPP** printing are deferred to a future release. Mobile printing in R1 = **HTML print preview**; device printing tested later (T44). Recorded as **[ADR-0013-A1](../adr/0013-A1-defer-native-mobile-app.md)** (**Accepted**, ratified 2026-12-04); ADR-0013/0012 bodies, MASTER-PLAN §2/§7 and tasks T28/T36 updated to match.
 
 ## Handoff log (newest first)
+
+### T02 — Monorepo scaffold and toolchain — 2026-12-04
+- **Built:** the pnpm + Turborepo monorepo. Root `package.json` (pinned `engines`
+  node `>=26 <27`, `packageManager: pnpm@11.5.0`), `pnpm-workspace.yaml`,
+  `turbo.json`, root `tsconfig.json`, `biome.json`, `commitlint.config.mjs`,
+  `lefthook.yml`, `.dependency-cruiser.cjs`, `.npmrc`, `.nvmrc`/`.node-version`,
+  `.env.example`, `docker-compose.dev.yml`, and a committed `pnpm-lock.yaml`.
+  - **16 workspace projects**: apps `{api, admin, pos, agent, fleet, docs}`,
+    packages `{core, contracts, db, modules, sdk, ui, printing, i18n, config}`.
+    Each builds (`tsc`) and has one passing Vitest placeholder test.
+  - **Shared presets** in `packages/config`: `tsconfig.base.json` (strict, NodeNext),
+    `biome.json`, `vitest.base.mjs`. Referenced by relative path so no build-order
+    dependency on config.
+  - **`pnpm verify`** = `lint (biome) → boundaries (dependency-cruiser) → typecheck
+    (turbo) → test (turbo) → build (turbo)`. **Green locally** (Windows/PowerShell,
+    Node 26.12.1, pnpm 11.5.0).
+  - **Module-boundary lint** (`.dependency-cruiser.cjs`): packages↛apps,
+    `core` is pure (no Node IO), API modules only via each other's `index.ts`,
+    no-circular. Verified by a fixture test **and** planted real violations
+    (`core→fs` and `packages/core→apps/api` both correctly fail).
+  - **git hooks** via lefthook: pre-commit (Biome staged + gitleaks protect),
+    commit-msg (commitlint: Conventional Commits + mandatory `CDPOS-\d+`/`T\d\d`),
+    pre-push (`pnpm verify`). commitlint verified to reject a no-task-ref commit
+    and an unknown scope.
+  - `spikes/` archived to `docs/plan/spikes/t01-prototypes/` (scope said remove/move).
+- **Pins used** (from `docs/architecture/dependency-matrix.md`, T01): turbo 2.11.13,
+  typescript 7.0.2, @biomejs/biome 2.6.9*, vitest 5.1.2, lefthook 2.2.4,
+  @commitlint 21.2.4*, dependency-cruiser 18.9.0, @swc/core 1.16.22,
+  @types/node 26.6.11. (*`minimumReleaseAge: 7d` held biome/commitlint one patch
+  back from latest — exactly the intended supply-chain behaviour.)
+- **Decisions / deviations (worth a reviewer's eye):**
+  1. **pnpm 11 uses `allowBuilds`, not `onlyBuiltDependencies`.** The latter (named
+     in ADR-0016 / the task) is not honoured by pnpm 11.5 — install scripts are
+     gated by the `allowBuilds` map in `pnpm-workspace.yaml`. Same security posture
+     (block-by-default allowlist). `@swc/core: true` (needs its native binding),
+     `lefthook: false` (prebuilt binary; hooks installed by the `prepare` script).
+     Documented inline. **Not** an ADR change — ADR-0016's intent is preserved.
+  2. **dependency-cruiser parses with swc, not tsc.** dependency-cruiser 18 does
+     not support the TS **7.0** compiler API (`<7.0 || >=7.1`); with tsc it cruised
+     0 deps (boundary lint was silently a no-op). Switched to `parser: "swc"` so the
+     lint is version-independent and actually works. Added `@swc/core`. Revisit if
+     dependency-cruiser gains TS 7.0 support (or TS 7.1 lands).
+  3. **Apps are TypeScript stubs, not framework installs.** Fastify/Next/Vite/Tauri
+     are **not** installed here — each app is a minimal `tsc`-built package with a
+     placeholder test. The framework toolchains are installed by their owning tasks
+     (api→T05, admin→T11, pos→T21, docs/Astro→T45). This keeps the scaffold install
+     lean and `verify` fast; the layout and boundaries are what T02 locks in.
+  4. **Biome is scoped to code** (`apps/**`, `packages/**`, root config). It does
+     **not** reformat the pre-existing `docs/**` markdown authored by T00/T01.
+- **Assumes T01's pins.** This branch was cut from the **T01 branch tip** (PR #1,
+  `chore/T01-tech-validation-spike`, still **in-review, not merged**), so it carries
+  T01's `docs/architecture/dependency-matrix.md` and ADRs. When both merge to `main`
+  the doc order doesn't matter, but T02's pins come from T01's matrix — if T01's pins
+  change in review, re-sync `package.json` versions here.
+- **Follow-ups (out of T02 scope):**
+  - **CI (T03):** run `pnpm verify` + scanners (gitleaks, osv-scanner, Semgrep,
+    Trivy) with `--frozen-lockfile`; validate the full dependency tree on Node 26
+    (closes ADR-0001-A1); add Renovate config. Windows/Android builds on tags only.
+  - Pin the Biome `$schema` URL is currently `2.6.9` (matches the installed CLI);
+    bump it with the CLI via Renovate.
+  - `gitleaks` is a binary dependency of the pre-commit hook — document in onboarding
+    (done in `01-local-setup.md`) and install in CI (T03).
+- **How to test:**
+  - `pnpm install && pnpm verify` → all green (lint, boundaries, typecheck, test, build).
+  - Boundaries: drop a `node:fs` import into `packages/core/src/` or an
+    `apps/*` import into any `packages/*` file → `pnpm run boundaries` fails.
+  - Commits: `echo "chore: no ref" | pnpm exec commitlint` fails;
+    `echo "chore(infra): x CDPOS-T02" | pnpm exec commitlint` passes.
+  - Services: `docker compose -f docker-compose.dev.yml config` validates;
+    `... up -d` starts Postgres 18 (5432), MinIO (9000/9001), Mailpit (1025/8025).
 
 ### T01 — Technology validation spike — 2026-12-04
 - **Built:** `spikes/` with four prototypes (A desktop, B Android, C PWA, D server),

@@ -34,6 +34,11 @@ Last reviewed: **2026-12-04** (T01).
 | Unit tests | vitest | **5** | MIT | was "Vitest 4" (amendment ADR-0001-A2) |
 | E2E | @playwright/test | 1 | Apache-2.0 | |
 | Property tests | fast-check | 4 | MIT | |
+| Git hooks | lefthook | 2 | MIT | pre-commit/commit-msg/pre-push (T02) |
+| Commit lint | @commitlint/cli + config-conventional | 21 | MIT | Conventional Commits + task-ref rule (T02) |
+| Boundary lint | dependency-cruiser | 18 | MIT | module boundaries; **parses with swc** (TS7.0 API unsupported) (T02) |
+| Boundary parser | @swc/core | 1 | Apache-2.0 | swc parser for dependency-cruiser (T02) |
+| Node types | @types/node | 26 | MIT | matches Node 26 (T02) |
 | Backups | wal-g | (release binary) | Apache-2.0 | pin tag in T06 |
 | Host OS | Ubuntu LTS | **24.04** | — | see os-check.md |
 

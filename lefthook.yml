@@ -1,0 +1,27 @@
+# Git hooks (ADR-0015 / ADR-0016 compensating controls).
+# Installed via `pnpm install` (the root `prepare` script runs `lefthook install`).
+# Requires the `gitleaks` binary on PATH — see docs/manuals/developer/01-local-setup.md.
+
+pre-commit:
+  parallel: true
+  commands:
+    biome:
+      glob: "*.{js,jsx,ts,tsx,mjs,cjs,json,jsonc}"
+      run: pnpm exec biome check --no-errors-on-unmatched --files-ignore-unknown=true {staged_files}
+      stage_fixed: true
+    gitleaks:
+      run: gitleaks protect --staged --redact --no-banner
+
+commit-msg:
+  commands:
+    commitlint:
+      # Resolve the commit-msg file via git rather than lefthook's {1}: {1} is
+      # word-split when the repo path contains a space (e.g. "COMDIGIT POS").
+      # The quoted command substitution keeps the path intact, and works in a
+      # worktree (per-worktree gitdir).
+      run: 'pnpm exec commitlint --edit "$(git rev-parse --git-path COMMIT_EDITMSG)"'
+
+pre-push:
+  commands:
+    verify:
+      run: pnpm run verify

@@ -77,7 +77,7 @@ Every task updates the rows it touches: set **Status** (`todo` / `partial` / `do
 ## Secrets and configuration
 | Item | Owner | Status | Evidence |
 |---|---|---|---|
-| No secrets in repo; gitleaks pre-commit + CI | T02/T03 | todo | |
+| No secrets in repo; gitleaks pre-commit + CI | T02/T03 | partial | pre-commit hook wired in `lefthook.yml` (needs the `gitleaks` binary on PATH); CI scan in T03 |
 | Per-customer secrets generated at provisioning; stored root-only on the server | T06 | todo | |
 | Licence and release signing keys offline; never in CI | T06/T10 | todo | |
 | Containers run as non-root, read-only rootfs where possible | T05/T06 | todo | |
@@ -85,7 +85,8 @@ Every task updates the rows it touches: set **Status** (`todo` / `partial` / `do
 ## Supply chain
 | Item | Owner | Status | Evidence |
 |---|---|---|---|
-| pnpm `minimumReleaseAge`, `onlyBuiltDependencies`, frozen lockfile | T02 | todo | |
+| pnpm `minimumReleaseAge` (7 days), install-script allowlist (`allowBuilds`, pnpm 11's renamed `onlyBuiltDependencies`), `strictPeerDependencies`, committed lockfile | T02 | done | `pnpm-workspace.yaml`; `--frozen-lockfile` enforced in CI (T03) |
+| Module boundaries enforced by dependency-cruiser (`pnpm run boundaries`) | T02 | done | `.dependency-cruiser.cjs`; fixture + planted-violation tests |
 | osv-scanner, Semgrep CE, Trivy in CI; fail on high/critical | T03 | todo | |
 | Renovate grouping; majors reviewed manually | T03 | todo | |
 | Signed release bundles verified by the agent | T06 | todo | |

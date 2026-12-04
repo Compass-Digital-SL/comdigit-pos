@@ -1,0 +1,36 @@
+{
+  "name": "comdigit-pos",
+  "version": "0.0.0",
+  "private": true,
+  "description": "COMDIGIT POS — Compass Digital's configurable, offline-first POS and retail platform.",
+  "type": "module",
+  "packageManager": "pnpm@11.5.0",
+  "engines": {
+    "node": ">=26 <27",
+    "pnpm": ">=11 <12"
+  },
+  "scripts": {
+    "lint": "biome check .",
+    "lint:fix": "biome check --write .",
+    "format": "biome format --write .",
+    "boundaries": "depcruise apps packages --config .dependency-cruiser.cjs",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "test:integration": "turbo run test:integration",
+    "e2e": "turbo run e2e",
+    "build": "turbo run build",
+    "verify": "pnpm run lint && pnpm run boundaries && pnpm run typecheck && pnpm run test && pnpm run build",
+    "prepare": "lefthook install"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2",
+    "@commitlint/cli": "^21",
+    "@commitlint/config-conventional": "^21",
+    "@swc/core": "^1",
+    "dependency-cruiser": "^18",
+    "lefthook": "^2",
+    "turbo": "^2",
+    "typescript": "^7",
+    "vitest": "^5"
+  }
+}

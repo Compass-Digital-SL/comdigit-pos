@@ -1,0 +1,27 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+
+# --- Supply-chain hardening (ADR-0016) ---
+
+# Only install dependency versions published at least 7 days ago, so a freshly
+# compromised release is not pulled in immediately. Unit is minutes: 7 * 24 * 60.
+minimumReleaseAge: 10080
+
+# Fail the install when a peer dependency is missing or incompatible, instead of
+# silently installing a mismatched tree.
+strictPeerDependencies: true
+
+# Dependency install scripts (postinstall/preinstall/install) are BLOCKED by
+# default. `allowBuilds` is pnpm 11's explicit allowlist: a package may run its
+# install script only when listed here with `true`; anything absent stays
+# blocked (this is the ADR-0016 "onlyBuiltDependencies" allowlist — pnpm 11
+# renamed the mechanism). `false` records a package we deliberately do not build.
+#   - @swc/core: native parser used by the module-boundary lint — needs its binding.
+#   - lefthook:  ships a prebuilt binary; the git hooks are installed by the root
+#                `prepare` script (`lefthook install`), so its own script is skipped.
+# `@biomejs/biome` and `esbuild` deliver their binaries via platform packages and
+# need no install script, so they are intentionally not listed.
+allowBuilds:
+  "@swc/core": true
+  lefthook: false
