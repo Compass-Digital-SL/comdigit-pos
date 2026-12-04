@@ -1,5 +1,5 @@
 # ADR-0012: Printing and hardware abstraction
-- **Status:** Accepted — see **amendment [0013-A1](0013-A1-defer-native-mobile-app.md) (Proposed)**: with no native mobile app in R1, **Bluetooth Classic SPP** printing leaves R1 and mobile uses HTML print preview. Desktop printing is unchanged.
+- **Status:** Accepted — amended by **[0013-A1](0013-A1-defer-native-mobile-app.md) (Accepted)**: with no native mobile app in R1, **Android Bluetooth Classic SPP** printing leaves R1 and mobile uses HTML print preview. Desktop printing is unchanged.
 - **Date:** 2026-12-04
 
 ## Context
@@ -13,8 +13,8 @@ Shops use a mix of thermal printers (USB, LAN, serial, Bluetooth), RJ11 cash dra
   - **PDF** for A4 invoices and quotations;
   - **ZPL / TSPL / ESC-POS label** for barcode labels.
 - **Transports:**
-  - **Tauri Rust plugin (our own):** Windows spooler RAW (`OpenPrinter`/`WritePrinter`), TCP 9100, serial/COM (covers Bluetooth printers paired on Windows), and **Android Bluetooth Classic SPP**.
-  - **PWA:** WebUSB / Web Serial / Web Bluetooth (BLE) where supported, otherwise HTML print.
+  - **Tauri Rust plugin (our own), desktop (R1):** Windows spooler RAW (`OpenPrinter`/`WritePrinter`), TCP 9100, serial/COM (covers Bluetooth printers paired on Windows). **Android Bluetooth Classic SPP is deferred** with the native Android app (0013-A1) and returns with it.
+  - **PWA (R1 mobile path):** **HTML print preview** by default; WebUSB / Web Serial / Web Bluetooth (BLE) used where the browser supports them.
   - Fallback: the community `tauri-plugin-thermal-printer`, only if T01 shows our plugin is blocked.
 - **Cash drawer:** an ESC/POS pulse through the printer's RJ11 port, with pin and timing configurable. Every opening is audited; no-sale openings need permission.
 - **Scanners:** USB HID keyboard-wedge, detected by inter-key timing plus suffix so a scan works even when focus is elsewhere; serial scanners through Tauri; phone camera (ADR-0013).

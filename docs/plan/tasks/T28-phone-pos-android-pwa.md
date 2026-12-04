@@ -15,7 +15,7 @@ branch: feature/<jira>-phone-pos
 ---
 # T28 — Phone POS (Android app + PWA)
 
-> **R1 SCOPE CHANGE — see [ADR-0013-A1](../../adr/0013-A1-defer-native-mobile-app.md) (Proposed, 2026-12-04).**
+> **R1 SCOPE CHANGE — see [ADR-0013-A1](../../adr/0013-A1-defer-native-mobile-app.md) (Accepted, 2026-12-04).**
 > For R1 there is **no native mobile app**: phone access is the **PWA in a browser**.
 > The **Tauri Android app**, native camera plugin and **Bluetooth Classic SPP
 > printing** are **deferred** out of R1. R1 delivers only the PWA path below

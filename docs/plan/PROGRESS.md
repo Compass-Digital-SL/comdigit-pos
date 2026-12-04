@@ -63,7 +63,7 @@ Status values: `todo` · `in-progress` · `in-review` (PR open) · `done` (merge
 ## Open decisions (management)
 - **Hosting-fee lapse policy.** Proposed: reminders at 30/7/1 days → 30-day grace → back office read-only (the POS keeps selling and syncing) → after a further 90 days with notice, hand over a full data export and archive the instance.
 - **Update eligibility.** Proposed: security fixes go to all instances; feature updates only to instances with active support.
-- **No native mobile app in R1** (product-owner directive, 2026-12-04). Mobile = the **PWA in a browser**; the owner logs in via his phone's browser. The native **Tauri Android app** + **Bluetooth Classic SPP** printing are deferred to a future release. Mobile printing in R1 = **HTML print preview**; device printing tested later (T44). Recorded as **[ADR-0013-A1](../adr/0013-A1-defer-native-mobile-app.md)** (Proposed) — team to ratify, then update ADR-0013/0012, MASTER-PLAN §2/§7 and T28/T36 bodies.
+- **No native mobile app in R1** (product-owner directive, 2026-12-04). Mobile = the **PWA in a browser**; the owner logs in via his phone's browser. The native **Tauri Android app** + **Bluetooth Classic SPP** printing are deferred to a future release. Mobile printing in R1 = **HTML print preview**; device printing tested later (T44). Recorded as **[ADR-0013-A1](../adr/0013-A1-defer-native-mobile-app.md)** (**Accepted**, ratified 2026-12-04); ADR-0013/0012 bodies, MASTER-PLAN §2/§7 and tasks T28/T36 updated to match.
 
 ## Handoff log (newest first)
 
@@ -97,7 +97,7 @@ Status values: `todo` · `in-progress` · `in-review` (PR open) · `done` (merge
   standalone Node v26.14.0 build earlier. Node 26 is now the machine default.
 - **Scope change (R1): no native mobile app** — mobile is the browser/PWA;
   Bluetooth Classic printing + the Android app deferred; HTML print preview for
-  now. See ADR-0013-A1 (Proposed) and the Open-decisions note above. Spike
+  now. See ADR-0013-A1 (Accepted) and the Open-decisions note above. Spike
   Prototype B is descoped for R1; Prototype C (PWA) is the R1 mobile path.
 - **Three real issues the spike caught and fixed:**
   1. **Postgres 18** images store data in a major-version subdir → the volume must

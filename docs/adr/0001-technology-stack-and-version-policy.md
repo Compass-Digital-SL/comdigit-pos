@@ -17,7 +17,7 @@ The team wants modern LTS technology, speed (the top priority alongside usabilit
 | Staff auth | Better Auth | Custom auth on `@node-rs/argon2` + sessions |
 | Jobs | pg-boss | — |
 | Back office | Next.js 16 (App Router), React 19, Tailwind CSS v4, shadcn/ui, TanStack Query/Table, next-intl | — |
-| POS | Vite + React 19 + TanStack Router; Tauri 2 (Windows desktop, Android); PWA | Electron (desktop) / Capacitor (Android) |
+| POS | Vite + React 19 + TanStack Router; Tauri 2 (Windows desktop); PWA for mobile (R1). Native Tauri 2 Android deferred — ADR-0013-A1 | Electron (desktop) / Capacitor (Android) |
 | POS local DB | SQLite (native in Tauri; SQLite-WASM/OPFS in PWA) | IndexedDB, PWA only |
 | Lint / format | Biome 2 | ESLint + Prettier |
 | Tests | Vitest 4, Playwright, fast-check, k6 | — |

@@ -11,7 +11,7 @@ Shops face internet outages and power cuts. Billing must never wait for the netw
   - **PWA:** SQLite-WASM on OPFS (`opfs-sahpool` VFS) in a worker.
   - **One schema and query layer:** Drizzle `sqlite-proxy` over both.
 - **A sale is complete only after its local transaction commits.** Only then is the receipt printed or shared.
-- **Journal:** the desktop and Android apps also append every completed sale to an append-only JSONL file (fsync per write) as a second copy.
+- **Journal:** the desktop (Tauri) app also appends every completed sale to an append-only JSONL file (fsync per write) as a second copy. The R1 **PWA** has no filesystem journal — it relies on SQLite-WASM/OPFS alone, which raises the stakes on the iOS OPFS risk below (see ADR-0013-A1: mobile is PWA-only in R1). The native Android app regains the JSONL journal when it returns.
 - **Startup self-check:**
   - `PRAGMA quick_check`.
   - Journal ↔ DB reconciliation (sales found only in the journal are re-imported).

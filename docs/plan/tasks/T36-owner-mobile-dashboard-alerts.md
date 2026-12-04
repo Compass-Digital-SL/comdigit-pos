@@ -13,6 +13,11 @@ branch: feature/<jira>-owner-dashboard
 ---
 # T36 — Owner mobile dashboard and alerts
 
+> **R1: the owner logs in via the phone's browser — this dashboard is a
+> responsive web/PWA view, no native app (ADR-0013-A1).** This task was already
+> PWA/web-based, so no scope change; noted here because the owner use case drove
+> the decision.
+
 ## Goal
 The owner can watch the business live from a phone: sales by location and terminal (incl. phone terminals), open shifts and drawer cash, terminal health, and push alerts for things that need attention.
 

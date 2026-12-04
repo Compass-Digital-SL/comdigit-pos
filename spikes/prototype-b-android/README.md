@@ -1,6 +1,6 @@
 # Prototype B — Android (Tauri 2 + camera scan + Bluetooth Classic SPP print)
 
-> **DESCOPED FOR R1 — see [ADR-0013-A1](../../docs/adr/0013-A1-defer-native-mobile-app.md) (Proposed, 2026-12-04).**
+> **DESCOPED FOR R1 — see [ADR-0013-A1](../../docs/adr/0013-A1-defer-native-mobile-app.md) (Accepted, 2026-12-04).**
 > R1 has **no native mobile app**; mobile = the PWA in a browser (Prototype C).
 > This prototype (native Android build + Bluetooth Classic SPP) is kept for the
 > future release that re-adds the app, and is **not an R1 deliverable**. The notes

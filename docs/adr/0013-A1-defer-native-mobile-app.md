@@ -1,5 +1,5 @@
 # ADR-0013-A1: Defer the native mobile app for R1 — mobile is the browser/PWA
-- **Status:** Proposed (product-owner directive 2026-12-04; team to ratify)
+- **Status:** Accepted (product-owner directive 2026-12-04; ratified, bodies propagated)
 - **Date:** 2026-12-04
 - **Amends:** ADR-0013 (Phone POS), and the printing knock-on in ADR-0012.
 
@@ -53,6 +53,14 @@ with real device printing to be tested later.
 - If a pilot customer needs phone thermal printing in R1, that reopens the native
   Android app decision — raise a new amendment then.
 
-## Action for the team
-Ratify this (then update ADR-0013/0012 bodies, MASTER-PLAN §2/§7 and the task
-files to match), or keep the native Android app in R1 and say so.
+## Status note
+Ratified 2026-12-04. Updated to match: ADR-0013 and ADR-0012 bodies, ADR-0001
+(POS row) and ADR-0006 (journal note), MASTER-PLAN §0/§2/§7, and tasks T28/T36.
+This file remains the record of *why* R1 is PWA-only.
+
+### Downstream docs still mentioning the Android app (reconciled when their task runs)
+The native Android app is *deferred, not deleted*, so these keep their Android
+content; each is corrected to "deferred / future release" when its task is worked:
+- `docs/architecture/overview.md` (system diagram), `docs/architecture/hardware-certification.md` (BT printer protocol) — T44.
+- `docs/plan/ROADMAP.md` + MASTER-PLAN §16 task list (T28 one-liner) — cosmetic, next planning pass.
+- ADR-0015 (Android builds on release tags), ADR-0016 (Android app signing), T03/T06/T46 (Play Console, signing key) — the build/release tasks, when the app returns.
