@@ -1,0 +1,113 @@
+name: Nightly
+
+# Full (non-affected) verification, a dependency audit, and the direct-push
+# report — the compensating control for GitHub Free's lack of branch protection
+# (ADR-0015). Runs overnight for Asia/Colombo and on demand.
+
+on:
+  schedule:
+    - cron: "0 18 * * *" # 18:00 UTC ≈ 23:30 Asia/Colombo
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  TURBO_TELEMETRY_DISABLED: "1"
+  DO_NOT_TRACK: "1"
+
+jobs:
+  full-verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: comdigit_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d comdigit_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/comdigit_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Full verify (no affected filter)
+        run: pnpm run verify
+      - name: Integration tests
+        run: pnpm run test:integration
+
+  dep-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Install osv-scanner
+        run: |
+          url=$(curl -sSfL https://api.github.com/repos/google/osv-scanner/releases/latest \
+            | grep -oE 'https://[^"]*/osv-scanner[^"/]*linux_amd64' | head -n1)
+          curl -sSfL "$url" -o /usr/local/bin/osv-scanner
+          chmod +x /usr/local/bin/osv-scanner
+      - name: osv-scanner (full lockfile)
+        run: osv-scanner scan --lockfile=pnpm-lock.yaml
+      - name: pnpm audit (report only)
+        run: pnpm audit --audit-level=high || true
+
+  direct-push-report:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: main
+      - name: Detect commits on main without a PR reference
+        id: scan
+        run: |
+          # Squash merges end with "(#<n>)". Anything else in the window is a
+          # likely direct push.
+          offenders=$(git log main --since="25 hours ago" --no-merges \
+            --format='- %h %s (%an)' | grep -vE '\(#[0-9]+\)$' || true)
+          if [ -n "$offenders" ]; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+            printf '%s\n' "$offenders" > offenders.txt
+            echo "Direct pushes detected:"; cat offenders.txt
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            echo "No direct pushes to main in the window."
+          fi
+      - name: Open a report issue
+        if: steps.scan.outputs.found == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "The nightly audit found commits on \`main\` with no PR reference"
+            echo "(squash merges end with \`(#<n>)\`):"
+            echo
+            cat offenders.txt
+            echo
+            echo "Per ADR-0015, changes to \`main\` must go through a PR (squash merge)."
+            echo "Please review whether these were intentional."
+          } > issue-body.md
+          gh issue create \
+            --title "Direct pushes to main detected ($(date -u +%Y-%m-%d))" \
+            --body-file issue-body.md

@@ -1,0 +1,38 @@
+name: Task
+description: A unit of planned work (maps to a Txx task or a follow-up).
+title: "task: "
+labels: ["task"]
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: What should be true when this is done.
+    validations:
+      required: true
+  - type: input
+    id: task-ref
+    attributes:
+      label: Task / Jira reference
+      description: e.g. T13, or CDPOS-123 once Jira is set up.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area / scope
+      options: [api, admin, pos, mobile, agent, fleet, core, db, ui, printing, infra, docs, ci]
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      value: |
+        - [ ]
+        - [ ]
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes / links
+      description: Relevant ADRs, docs, or dependencies on other tasks.
