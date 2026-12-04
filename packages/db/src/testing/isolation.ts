@@ -1,5 +1,12 @@
+import { uuidv7 } from "uuidv7";
 import type { Sql } from "../client.js";
 import { asTenant } from "./harness.js";
+
+/**
+ * Schemas the isolation scan ignores: Postgres' own, and `synthetic` (the
+ * perf-data scratch schema, which is intentionally not tenant-isolated).
+ */
+const IGNORED_SCHEMAS = ["pg_catalog", "information_schema", "pg_toast", "synthetic"];
 
 /**
  * The generated isolation suite. Instead of a hand-written assertion per table,
@@ -20,7 +27,7 @@ export interface TenantTableInfo {
   appCanDelete: boolean;
 }
 
-/** Every public table with a `tenant_id` column, with its RLS facts. */
+/** Every table with a `tenant_id` column (any non-system, non-perf schema), with its RLS facts. */
 export async function collectTenantTables(
   sql: Sql,
   appRoleName: string,
@@ -43,7 +50,8 @@ export async function collectTenantTables(
            has_table_privilege(${appRoleName}, c.oid, 'DELETE') AS can_delete
     FROM pg_catalog.pg_class c
     JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
-    WHERE n.nspname = 'public'
+    WHERE n.nspname <> ALL (${IGNORED_SCHEMAS})
+      AND n.nspname NOT LIKE 'pg\\_%'
       AND c.relkind = 'r'
       AND EXISTS (
         SELECT 1 FROM pg_catalog.pg_attribute a
@@ -99,9 +107,10 @@ async function probeRow(
 }
 
 function dummyFor(dataType: string): unknown {
+  if (dataType === "uuid") return uuidv7();
+  if (dataType === "boolean") return false;
   if (/char|text/.test(dataType)) return "probe";
   if (/int|numeric|bigint|decimal|double|real/.test(dataType)) return 0;
-  if (dataType === "boolean") return false;
   if (/timestamp|date/.test(dataType)) return new Date();
   return "probe";
 }

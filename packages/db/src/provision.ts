@@ -66,10 +66,12 @@ export async function createCustomerDatabase(
       await dropCustomerDatabase(slug, { admin, sql: maintenance });
     }
 
-    // 1. Roles. migrator owns the schema (and so can run DDL); app/readonly are locked down.
+    // 1. Roles. migrator owns the schema (and so can run DDL); app/readonly are
+    //    locked down. The DB is created by the admin connection below, so the
+    //    migrator needs no CREATEDB — keep it least-privilege.
     await maintenance.unsafe(
       `CREATE ROLE ${quoteIdent(mig)} LOGIN PASSWORD '${migPw}' ` +
-        `NOSUPERUSER CREATEDB NOCREATEROLE NOBYPASSRLS`,
+        `NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS`,
     );
     await maintenance.unsafe(`CREATE ROLE ${quoteIdent(app)} ${appRoleAttrs(appPw)}`);
     await maintenance.unsafe(`CREATE ROLE ${quoteIdent(ro)} ${appRoleAttrs(roPw)}`);
