@@ -1,0 +1,22 @@
+# Code owners — a compensating control for GitHub Free (ADR-0015): CODEOWNERS
+# requests reviews but, on Free private repos, cannot be *enforced* (no required
+# reviews). Treat review as a team rule.
+#
+# TODO(repo-admin): replace the placeholder team with real GitHub logins/teams
+# once the org and handles are confirmed. Unknown owners are silently ignored by
+# GitHub (no auto-request), so this file is harmless until then.
+
+# Default owner for everything.
+*                           @compass-digital/maintainers
+
+# Guardrails: CI, release and security config get extra eyes.
+/.github/                   @compass-digital/maintainers
+/.semgrep/                  @compass-digital/maintainers
+/renovate.json              @compass-digital/maintainers
+/release-please-config.json @compass-digital/maintainers
+/pnpm-workspace.yaml        @compass-digital/maintainers
+/.npmrc                     @compass-digital/maintainers
+
+# Locked decisions.
+/docs/adr/                  @compass-digital/maintainers
+/docs/plan/MASTER-PLAN.md   @compass-digital/maintainers

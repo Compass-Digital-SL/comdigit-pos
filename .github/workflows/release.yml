@@ -1,0 +1,73 @@
+name: Release
+
+# SKELETON. Building and signing the server bundles, the Windows installer and
+# the Android AAB land in T06 / T21 / T28. What is wired now are the ADR-0015
+# release guards:
+#   - the actor must be in vars.RELEASE_MANAGERS;
+#   - a tag release must be reachable from main.
+# Signing keys are never stored in GitHub (ADR-0015 / ADR-0016); they come from
+# an offline/HSM step at release time.
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Dry run (validate guards only, never publish)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Authorise release manager
+        env:
+          ACTOR: ${{ github.actor }}
+          MANAGERS: ${{ vars.RELEASE_MANAGERS }}
+        run: |
+          echo "Actor: $ACTOR"
+          if [ -z "${MANAGERS:-}" ]; then
+            echo "::error::vars.RELEASE_MANAGERS is not set. Configure it in repo settings." >&2
+            exit 1
+          fi
+          match=0
+          IFS=', ' read -ra LIST <<< "$MANAGERS"
+          for m in "${LIST[@]}"; do
+            [ "$m" = "$ACTOR" ] && match=1
+          done
+          if [ "$match" -ne 1 ]; then
+            echo "::error::'$ACTOR' is not in RELEASE_MANAGERS — aborting release." >&2
+            exit 1
+          fi
+          echo "Release manager '$ACTOR' authorised."
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Tag must be reachable from main
+        if: github.ref_type == 'tag'
+        run: |
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::Tag ${GITHUB_REF_NAME} ($GITHUB_SHA) is not reachable from main." >&2
+            exit 1
+          fi
+          echo "Tag ${GITHUB_REF_NAME} is reachable from main."
+
+  build:
+    needs: guard
+    runs-on: ubuntu-latest
+    steps:
+      - name: Placeholder
+        run: |
+          echo "Guards passed. Build + sign steps are added by:"
+          echo "  T06 — signed server bundles"
+          echo "  T21 — signed Windows installer"
+          echo "  T28 — signed Android AAB"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.dry_run }}" = "true" ]; then
+            echo "Dry run: nothing published."
+          fi

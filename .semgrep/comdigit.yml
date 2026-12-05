@@ -1,0 +1,50 @@
+# COMDIGIT POS custom Semgrep CE rules (ADR-0016; docs/architecture/security.md).
+#
+# Starter rules for T03. They are deliberately conservative (high-signal, low
+# false-positive). They are refined where the real surface lands:
+#   - no-raw-string-sql    → tightened against Drizzle usage in T05.
+#   - no-tenant-conditional → the full "no customer-specific code" lint in T38.
+#
+# Validate against fixtures:  semgrep --test .semgrep
+# Scan source:                semgrep scan --config .semgrep/comdigit.yml apps packages --error
+
+rules:
+  - id: no-raw-string-sql
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >-
+      Raw string SQL detected. Build queries with the Drizzle query builder or
+      the `sql` tagged template with parameters — never by string concatenation
+      or interpolation, and never via sql.raw() on untrusted input. (ADR-0016)
+    metadata:
+      category: security
+      cwe: "CWE-89: SQL Injection"
+      references:
+        - docs/architecture/security.md
+    patterns:
+      - pattern-either:
+          - pattern: $DB.execute("..." + $X)
+          - pattern: $DB.execute(`...${$X}...`)
+          - pattern: $DB.query("..." + $X)
+          - pattern: $DB.query(`...${$X}...`)
+          - pattern: sql.raw("..." + $X)
+          - pattern: sql.raw(`...${$X}...`)
+
+  - id: no-tenant-conditional
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >-
+      Customer-specific branching is forbidden. A customer need becomes
+      configuration, a template, a custom field or a module flag — never
+      `if (tenant === "...")`. (CLAUDE.md §3; enforced fully in T38)
+    metadata:
+      category: best-practice
+      references:
+        - CLAUDE.md
+    patterns:
+      - pattern-either:
+          - pattern: $T === "..."
+          - pattern: $T !== "..."
+      - metavariable-regex:
+          metavariable: $T
+          regex: (?i)tenant
