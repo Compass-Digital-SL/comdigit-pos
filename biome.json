@@ -17,6 +17,7 @@
       "!**/coverage",
       "!**/node_modules",
       "!packages/config/boundaries-fixtures",
+      "!.semgrep",
       "!pnpm-lock.yaml"
     ]
   }
