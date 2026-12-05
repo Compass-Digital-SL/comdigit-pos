@@ -62,11 +62,21 @@ export function registerAuthRoutes(app: FastifyInstance, auth: Auth, config: App
           if (code === undefined) throw err;
           reply.status(code);
           if (e.headers instanceof Headers) {
+            const errCookies = e.headers.getSetCookie?.() ?? [];
             e.headers.forEach((value, key) => {
               if (key.toLowerCase() !== "set-cookie") reply.header(key, value);
             });
+            // Relay any Set-Cookie the error carries (e.g. a cleared/rotated
+            // cookie on a rejected step), matching the success path below.
+            if (errCookies.length > 0) reply.header("set-cookie", errCookies);
           }
-          reply.send(typeof e.body === "string" ? e.body : JSON.stringify(e.body ?? {}));
+          if (typeof e.body === "string") {
+            reply.send(e.body);
+          } else {
+            // Structured error body: label it JSON so clients can parse it.
+            reply.header("content-type", "application/json; charset=utf-8");
+            reply.send(JSON.stringify(e.body ?? {}));
+          }
           return;
         }
       }
