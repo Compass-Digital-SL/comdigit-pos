@@ -9,3 +9,5 @@ export const packageName = "@comdigit/core";
 export function describe(): string {
   return packageName;
 }
+
+export * from "./tenancy.js";

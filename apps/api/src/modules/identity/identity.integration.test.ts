@@ -59,6 +59,7 @@ function configFor(databaseUrl: string): AppConfig {
       smtpPort: 1025,
       smtpSecure: false,
     },
+    tenant: { tenantId: undefined, multiTenant: false },
   };
 }
 

@@ -25,18 +25,27 @@ Every registry route runs through, in order (`src/register-routes.ts`):
 2. **Security headers / CORS / CSRF** — `src/plugins/security.ts` (helmet, CORS
    allowlist, cookie + CSRF for cookie routes).
 3. **Rate limit** — by the route's `rateClass` (`src/plugins/rate-limit.ts`).
-4. **Identity** — `resolveIdentity` (⚠️ **stub until T07**: reads `x-tenant-id` /
-   `x-user-id` / `x-location-id` headers).
-5. **Permission guard** — `stubPermissionGuard` (⚠️ **stub until T09**; real RBAC
+4. **Identity** — `resolveIdentity` derives the user from the Better Auth session
+   (T07) and resolves the active tenant with `resolveTenantId` (T08): on a
+   single-tenant instance the tenant is fixed by `TENANT_ID` (instance config);
+   on a shared DB (`MULTI_TENANT`) it comes from `x-tenant-id`. `x-user-id` /
+   `x-location-id` remain dev stubs until the POS supplies them.
+5. **Membership gate (T08)** — for an authenticated user on any module except
+   `identity` (which is pre-organisation), `TenantDatabase.resolveAccess`
+   requires an **active membership** of the resolved tenant, or platform-admin
+   status (Compass staff); otherwise **403**. Cross-tenant *resource* access is
+   denied separately by RLS — another tenant's row is invisible, so it reads as
+   **404, not 403**.
+6. **Permission guard** — `stubPermissionGuard` (⚠️ **stub until T09**; real RBAC
    replaces it. `x-deny-permissions` forces a 403 for testing).
-6. **Tenant transaction** — `TenantDatabase.runInTenantTx` opens a transaction,
+7. **Tenant transaction** — `TenantDatabase.runInTenantTx` opens a transaction,
    runs `SET LOCAL app.tenant_id` (and `app.user_id` / `app.location_id`), and
    hands the handler a branded `TenantTx`. **This is the only query handle** —
    there is no un-scoped query path, so RLS always applies (ADR-0005).
-7. **Idempotency** — for `POST` with an `Idempotency-Key`, the lookup, side
+8. **Idempotency** — for `POST` with an `Idempotency-Key`, the lookup, side
    effects and stored response share the transaction (`src/idempotency.ts`).
-8. **Handler** → module service → (optional) `enqueueOutbox` in the same tx.
-9. **Validation** — request and response are validated against the route's Zod
+9. **Handler** → module service → (optional) `enqueueOutbox` in the same tx.
+10. **Validation** — request and response are validated against the route's Zod
    schemas; unknown response fields are stripped. Errors are RFC 9457
    `application/problem+json` (`src/errors.ts`).
 

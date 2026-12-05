@@ -24,6 +24,16 @@ export interface TenantGucs {
   locationId?: string | undefined;
 }
 
+/** The outcome of resolving a user's access to a tenant (T08 membership gate). */
+export interface TenantAccess {
+  /** The user has an active membership of the tenant, or is a platform admin. */
+  allowed: boolean;
+  /** Compass staff (platform role): allowed into any tenant without a membership. */
+  isPlatformAdmin: boolean;
+  /** The membership's default location, used when the request sets none. */
+  defaultLocationId: string | undefined;
+}
+
 /**
  * A thin owner of the app-role connection pool. The raw `Sql` is private: the
  * only way to get a queryable handle is through {@link runInTenantTx}, which
@@ -55,6 +65,45 @@ export class TenantDatabase {
         const result = await fn(reserved as unknown as TenantTx);
         await reserved`commit`;
         return result;
+      } catch (err) {
+        await reserved`rollback`;
+        throw err;
+      }
+    } finally {
+      reserved.release();
+    }
+  }
+
+  /**
+   * Resolve whether `userId` may act for `tenantId` (T08). The membership lookup
+   * runs under RLS scoped to the target tenant, so a user only ever matches a
+   * membership row that belongs to that tenant; `platform_admin` is a global
+   * table (Compass staff) checked in the same transaction. This is the gate
+   * behind the "no active membership ⇒ no access" rule; cross-tenant *resource*
+   * access is denied separately by RLS (a hidden row reads as 404, not 403).
+   */
+  async resolveAccess(tenantId: string, userId: string): Promise<TenantAccess> {
+    const reserved = await this.#sql.reserve();
+    try {
+      await reserved`begin`;
+      try {
+        await reserved`select set_config('app.tenant_id', ${tenantId}, true)`;
+        const members = await reserved<{ default_location_id: string | null }[]>`
+          select default_location_id from memberships
+          where user_id = ${userId} and status = 'active'
+          limit 1
+        `;
+        const admins = await reserved`
+          select 1 from platform_admin where user_id = ${userId} limit 1
+        `;
+        await reserved`commit`;
+        const membership = members[0];
+        const isPlatformAdmin = admins.length > 0;
+        return {
+          allowed: Boolean(membership) || isPlatformAdmin,
+          isPlatformAdmin,
+          defaultLocationId: membership?.default_location_id ?? undefined,
+        };
       } catch (err) {
         await reserved`rollback`;
         throw err;

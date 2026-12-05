@@ -49,6 +49,7 @@ const config: AppConfig = {
     smtpPort: 1025,
     smtpSecure: false,
   },
+  tenant: { tenantId: undefined, multiTenant: false },
 };
 
 beforeAll(async () => {

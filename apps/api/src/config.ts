@@ -61,6 +61,20 @@ const EnvSchema = z.object({
   /** Body size cap (bytes). */
   BODY_LIMIT: z.coerce.number().int().positive().default(1_048_576),
 
+  // --- Tenancy (T08) ---
+  /**
+   * The single tenant this instance serves (instance config). On a Compass cell
+   * each customer has its own DB and its own API container, so this is set and
+   * the active tenant is fixed. Omitted on a shared/demo instance.
+   */
+  TENANT_ID: z.string().uuid().optional(),
+  /**
+   * Several tenants in one database (Compass demo/training/staging, a franchise
+   * owner — ADR-0005). When true the active tenant comes from the request
+   * (`x-tenant-id`; hostname mapping is a later refinement), not from TENANT_ID.
+   */
+  MULTI_TENANT: boolFlag(false),
+
   // --- Staff auth (Better Auth, T07) ---
   /** Better Auth signing secret. Must be set per instance in production. */
   AUTH_SECRET: z.string().min(16).default(AUTH_SECRET_DEV_DEFAULT),
@@ -150,6 +164,15 @@ export interface AppConfig {
   bodyLimit: number;
   auth: AuthConfig;
   email: EmailSettings;
+  tenant: TenantConfig;
+}
+
+/** Tenancy resolution configuration slice (T08). */
+export interface TenantConfig {
+  /** The fixed tenant this instance serves, or undefined on a shared instance. */
+  tenantId: string | undefined;
+  /** Several tenants in one database: resolve the active tenant per request. */
+  multiTenant: boolean;
 }
 
 /**
@@ -217,6 +240,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       smtpPass: e.SMTP_PASS,
       resendApiKey: e.RESEND_API_KEY,
       brevoApiKey: e.BREVO_API_KEY,
+    },
+    tenant: {
+      tenantId: e.TENANT_ID,
+      multiTenant: e.MULTI_TENANT,
     },
   };
 }
