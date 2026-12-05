@@ -21,7 +21,7 @@ Status values: `todo` · `in-progress` · `in-review` (PR open) · `done` (merge
 | T06 | Hosting blueprint, Compass ops and agent v0 | done | TBD | #6 |
 | T07 | Staff identity and email | done | TBD | #9 |
 | T08 | Tenancy and organisation | in-review | TBD | (PR pending) |
-| T09 | RBAC, manager override and audit log | in-review | TBD | (PR pending) |
+| T09 | RBAC, manager override and audit log | in-review | TBD | #11 |
 | T10 | Modules, licence and settings | in-review | TBD | (PR pending) |
 | T11 | Design system and admin shell | todo | TBD | |
 | T12 | User management and platform tools | todo | TBD | |

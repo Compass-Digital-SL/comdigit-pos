@@ -9,6 +9,7 @@ import type {
 } from "@comdigit/contracts";
 import {
   ALWAYS_ON_MODULE_IDS,
+  assignablePermissionKeys,
   dependentsOf,
   type EffectiveLicence,
   getModule,
@@ -507,12 +508,15 @@ export async function myCapabilities(
     tenantId: ctx.tenantId,
     locationId: ctx.locationId ?? null,
     isPlatformAdmin,
-    permissions: isPlatformAdmin ? [] : [...(access?.permissions ?? [])].sort(),
-    discountLimits: access?.discountLimits ?? {
-      maxLinePpm: 0,
-      maxOrderPpm: 0,
-      maxLineAmountMinor: null,
-    },
+    // A Compass platform admin holds every permission implicitly and has no
+    // discount ceiling — mirror /me/permissions (access.myPermissions) so both
+    // self-service endpoints agree for the same caller.
+    permissions: isPlatformAdmin
+      ? assignablePermissionKeys().sort()
+      : [...(access?.permissions ?? [])].sort(),
+    discountLimits: isPlatformAdmin
+      ? { maxLinePpm: 1_000_000, maxOrderPpm: 1_000_000, maxLineAmountMinor: null }
+      : (access?.discountLimits ?? { maxLinePpm: 0, maxOrderPpm: 0, maxLineAmountMinor: null }),
     modules: [...enabled].sort(),
     limits,
     serviceStatus: snapshot.effective.serviceStatus,

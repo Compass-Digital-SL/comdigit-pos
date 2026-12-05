@@ -194,6 +194,14 @@ describe("demo mode (no licence installed)", () => {
     expect(res.json().serviceStatus).toBe("ok");
   });
 
+  it("a platform admin's capabilities expose all permissions (matches /me/permissions)", async () => {
+    const res = await req("GET", "/me/capabilities", { tenant: tenant1, user: uPlatform });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().isPlatformAdmin).toBe(true);
+    expect(res.json().permissions).toContain("roles.manage");
+    expect(res.json().discountLimits.maxLinePpm).toBe(1_000_000);
+  });
+
   it("an unlicensed module's route returns 403 module-not-licensed", async () => {
     const res = await req("GET", "/price-levels/_probe", { tenant: tenant1, user: uOwner });
     expect(res.statusCode).toBe(403);
