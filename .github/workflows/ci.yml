@@ -1,0 +1,196 @@
+name: CI
+
+# PR + main gate. Mirrors `pnpm verify` (lint → boundaries → typecheck → test →
+# build) plus integration tests and the security scanners. Turbo-affected
+# filters and path filters keep us inside GitHub Free's monthly minutes
+# (ADR-0015). Windows/Android builds are tag-only and live in release.yml.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  # Cancel superseded PR runs; never cancel a push to main.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+  pull-requests: read # dorny/paths-filter reads the PR's changed-files list
+
+env:
+  TURBO_TELEMETRY_DISABLED: "1"
+  DO_NOT_TRACK: "1"
+
+jobs:
+  # Path filters: skip the heavy code jobs on docs-only PRs. Secret and
+  # dependency scanners still run (a secret can land in any file).
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+      workflows: ${{ steps.filter.outputs.workflows }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            code:
+              - 'apps/**'
+              - 'packages/**'
+              - 'package.json'
+              - 'pnpm-lock.yaml'
+              - 'pnpm-workspace.yaml'
+              - 'turbo.json'
+              - 'tsconfig*.json'
+              - 'biome.json'
+              - '.dependency-cruiser.cjs'
+              - '.npmrc'
+            workflows:
+              - '.github/workflows/**'
+
+  verify:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # Turbo needs history to compute the affected set.
+      - uses: pnpm/action-setup@v4 # version comes from packageManager in package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Resolve Turbo affected filter
+        id: scope
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            echo "filter=--filter=...[${{ github.event.pull_request.base.sha }}]" >> "$GITHUB_OUTPUT"
+          else
+            echo "filter=" >> "$GITHUB_OUTPUT" # push to main: run everything
+          fi
+      - name: Lint (Biome)
+        run: pnpm run lint
+      - name: Module boundaries (dependency-cruiser)
+        run: pnpm run boundaries
+      - name: Typecheck, unit tests, build (Turbo affected)
+        run: pnpm exec turbo run typecheck test build ${{ steps.scope.outputs.filter }}
+
+  integration:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: comdigit_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d comdigit_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/comdigit_test
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Integration tests (Postgres 18 service container)
+        # No package defines `test:integration` yet — the DB-backed suites land
+        # with T04/T05. This wires up the service container and the task so they
+        # run the moment a package adds the script.
+        run: pnpm run test:integration
+
+  gitleaks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # scan the whole history, not just the tip
+      - name: Install gitleaks
+        run: |
+          curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" \
+            | tar -xz -C /usr/local/bin gitleaks
+        env:
+          GITLEAKS_VERSION: 8.30.1
+      - name: Scan git history
+        run: gitleaks git --redact --no-banner --verbose
+
+  semgrep:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Semgrep CE
+        run: python -m pip install --disable-pip-version-check semgrep
+      - name: Validate custom rules against fixtures
+        run: semgrep --test .semgrep
+      - name: Scan source (custom COMDIGIT rules)
+        # Scan only source; .semgrep/ holds intentional-violation fixtures.
+        run: semgrep scan --config .semgrep/comdigit.yml apps packages --error --metrics off
+
+  osv-scanner:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install osv-scanner
+        run: |
+          url=$(curl -sSfL https://api.github.com/repos/google/osv-scanner/releases/latest \
+            | grep -oE 'https://[^"]*/osv-scanner[^"/]*linux_amd64' | head -n1)
+          echo "Downloading $url"
+          curl -sSfL "$url" -o /usr/local/bin/osv-scanner
+          chmod +x /usr/local/bin/osv-scanner
+      - name: Scan lockfile (fails on known vulnerabilities)
+        run: osv-scanner scan source --lockfile=pnpm-lock.yaml
+
+  trivy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Trivy
+        run: curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin
+      - name: Filesystem + config scan
+        # Image scanning (ADR-0015 "Trivy on images") lands with T06 once
+        # Dockerfiles/images exist. For now: vuln, secret and misconfig on the
+        # working tree, failing on HIGH/CRITICAL.
+        run: trivy fs --scanners vuln,secret,misconfig --severity HIGH,CRITICAL --exit-code 1 --no-progress .
+
+  actionlint:
+    needs: changes
+    if: needs.changes.outputs.workflows == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lint workflows
+        run: |
+          bash <(curl -sSfL https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash)
+          ./actionlint -color
+
+  branch-name:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check head branch name and task reference
+        env:
+          BRANCH: ${{ github.head_ref }}
+        run: bash scripts/ci/check-branch-name.sh "$BRANCH"
