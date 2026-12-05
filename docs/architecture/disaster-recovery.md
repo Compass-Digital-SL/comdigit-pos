@@ -1,6 +1,11 @@
 # Disaster recovery
 
-Targets and backup design: ADR-0014. Procedures are in `docs/runbooks/` (T06 writes the first ones, T39 completes them).
+Targets and backup design: ADR-0014. Procedures are in `docs/runbooks/`:
+[backup-restore.md](../runbooks/backup-restore.md) (index),
+[restore-customer-dump.md](../runbooks/restore-customer-dump.md),
+[restore-customer-pitr.md](../runbooks/restore-customer-pitr.md),
+[rebuild-cell.md](../runbooks/rebuild-cell.md) — written in T06; the weekly
+automated restore test and the quarterly drill are completed in T39.
 
 ## What is backed up
 | Data | Method | Frequency | Retention | Where |

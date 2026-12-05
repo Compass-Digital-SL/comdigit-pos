@@ -2,6 +2,15 @@
 
 See ADR-0003 (database per customer) and ADR-0004 (agent). One blueprint covers both hosting options: a **self-owned server is a cell with one customer**.
 
+> **Built in T06 (agent v0).** The blueprint is in `infra/` (cloud-init, compose
+> templates, Caddy, WAL-G, pg_hba) and the instance agent in `apps/agent`
+> (`provision`/`deprovision`/`update`/`backup`/`restore`/`rotate-secret`, signed
+> update with rollback). Bringing a cell live needs the external accounts in the
+> T06 task prerequisites (Cloudflare, a VPS provider, a domain, an offline signing
+> key); see `infra/README.md`. Signing uses a lower-trust **staging** key (a repo
+> secret, for the every-merge staging channel) and an **offline** key for
+> beta/stable/security-only (ADR-0015).
+
 ## Cell layout (Docker Compose, Ubuntu LTS)
 | Service | Count | Notes |
 |---|---|---|

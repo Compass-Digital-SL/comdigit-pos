@@ -1,0 +1,106 @@
+# COMDIGIT POS — cell-wide services (ADR-0003 §Cell layout).
+#
+# One per cell: the edge (Caddy), the Postgres 18 cluster (one DB + one role per
+# customer), WAL-G continuous archiving, the shared admin UI, and the instance
+# agent. Per-customer api/worker containers come from customer.compose.template.yml,
+# one stack per customer, generated at provisioning.
+#
+# Values marked ${...} are read from infra/compose/.env.cell (root-only, 0600).
+# No secret is committed; see cell.env.example.
+
+name: comdigit-cell
+
+services:
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "443:443"
+      - "443:443/udp" # HTTP/3
+    volumes:
+      - /opt/comdigit/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - /opt/comdigit/caddy/sites:/etc/caddy/sites:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks: [edge]
+
+  postgres:
+    image: postgres:18
+    restart: unless-stopped
+    command:
+      - "postgres"
+      # Continuous archiving to WAL-G (ADR-0014: archive_timeout 60s).
+      - "-c"
+      - "wal_level=replica"
+      - "-c"
+      - "archive_mode=on"
+      - "-c"
+      - "archive_command=wal-g wal-push %p"
+      - "-c"
+      - "archive_timeout=60"
+      # Sized per the capacity guide (hosting-and-cells.md); tuned in T42.
+      - "-c"
+      - "shared_buffers=${PG_SHARED_BUFFERS:-2GB}"
+      - "-c"
+      - "max_connections=${PG_MAX_CONNECTIONS:-200}"
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD}
+      # pg_hba is templated in so each role may connect only to its own DB
+      # (hosting-and-cells.md §Isolation point 2).
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - /opt/comdigit/postgres/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
+      - walg-env:/etc/walg:ro
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  walg:
+    # WAL-G ships base backups + the nightly per-DB dumps to R2 (encrypted).
+    # Built from infra/walg (adds wal-g + the dump cron to a postgres-client base).
+    image: comdigit/walg:latest
+    restart: unless-stopped
+    env_file:
+      - /opt/comdigit/walg/walg.env # R2 creds + libsodium key, root-only (0600)
+    volumes:
+      - pgdata:/var/lib/postgresql/data:ro
+      - /opt/comdigit/backups:/backups
+    networks: [data]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  admin:
+    # Shared Next.js back office; resolves the customer from the hostname and
+    # calls that customer's API (ADR-0003). Image comes from the signed bundle.
+    image: comdigit/admin:${COMDIGIT_IMAGE_VERSION:-latest}
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+    networks: [edge, data]
+    # Placeholder until the admin app ships (T11/T12); the route is wired now.
+
+  agent:
+    # The instance agent (apps/agent). Outbound-only; manages every customer on
+    # the cell. Runs `comdigit-agent update` on a timer; no inbound port.
+    image: comdigit/agent:${COMDIGIT_IMAGE_VERSION:-latest}
+    restart: unless-stopped
+    env_file:
+      - /opt/comdigit/agent/agent.env # AGENT_* config incl. the channel public key
+    volumes:
+      - /opt/comdigit:/opt/comdigit
+      - /var/run/docker.sock:/var/run/docker.sock # to manage customer stacks
+    networks: [data]
+
+volumes:
+  pgdata:
+  caddy-data:
+  caddy-config:
+  walg-env:
+
+networks:
+  edge:
+  data:

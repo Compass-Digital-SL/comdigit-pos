@@ -18,7 +18,7 @@ Status values: `todo` · `in-progress` · `in-review` (PR open) · `done` (merge
 | T03 | CI pipeline, quality gates and release automation | todo | TBD | |
 | T04 | Database foundation | in-review | TBD | |
 | T05 | API skeleton and worker | in-review | TBD | |
-| T06 | Hosting blueprint, Compass ops and agent v0 | todo | TBD | |
+| T06 | Hosting blueprint, Compass ops and agent v0 | in-review | TBD | |
 | T07 | Staff identity and email | todo | TBD | |
 | T08 | Tenancy and organisation | todo | TBD | |
 | T09 | RBAC, manager override and audit log | todo | TBD | |
@@ -66,6 +66,83 @@ Status values: `todo` · `in-progress` · `in-review` (PR open) · `done` (merge
 - **No native mobile app in R1** (product-owner directive, 2026-12-04). Mobile = the **PWA in a browser**; the owner logs in via his phone's browser. The native **Tauri Android app** + **Bluetooth Classic SPP** printing are deferred to a future release. Mobile printing in R1 = **HTML print preview**; device printing tested later (T44). Recorded as **[ADR-0013-A1](../adr/0013-A1-defer-native-mobile-app.md)** (**Accepted**, ratified 2026-12-04); ADR-0013/0012 bodies, MASTER-PLAN §2/§7 and tasks T28/T36 updated to match.
 
 ## Handoff log (newest first)
+
+### T06 — Hosting blueprint, Compass ops and agent v0 — 2026-12-05
+- **Built:** the cell blueprint (`infra/`), the instance agent v0 (`apps/agent`),
+  and the staging bundle workflow (`.github/workflows/bundle.yml`). Branched from
+  the **T05 branch tip** (`feature/CDPOS-T05-api-skeleton`), not `main`: T06 needs
+  T05's API/image and T04's DB, and both are still in-review. Same pre-merge
+  stacking pattern as T04/T05.
+  - **Agent (`apps/agent`, `@comdigit/agent`)** — zero runtime deps but `zod`;
+    Node built-ins only for crypto/exec. CLI `comdigit-agent` (bin) with
+    `update`/`provision`/`deprovision`/`backup`/`restore`/`rotate-secret`.
+    - `signing.ts` — Ed25519 verify via `node:crypto` (PEM SPKI or raw 32-byte
+      key); `verifyOrThrow` is the trust gate. `manifest.ts` — zod schema, digest
+      regex, **expand-only enforced**. `release-store.ts` —
+      `fetchVerifiedManifest` verifies the signature **before** parsing.
+    - `update/state-machine.ts` — **pure, injectable** rollback state machine:
+      backup→load→migrate→swap→health; abort-before-change (backup/load),
+      restore-DB on migrate failure, restore-container on swap/health failure,
+      loud `rollback-failed` if a compensation throws. `update/effects.ts` is the
+      docker/pg/wal-g edge (loads images by digest, **checks loaded id vs
+      manifest digest**). `commands.ts` wires per-customer updates + agent state.
+    - `secrets.ts` — CSPRNG per-customer secrets, root-only `.env` (0600), role
+      names (`db_`/`app_`/`migrator_`/`readonly_`). `config.ts` — zod env,
+      fail-fast (same pattern as the API).
+  - **infra/** — `cloud-init/cell.yaml` (SSH-keys-only, ufw deny-inbound except
+    22/443, fail2ban, unattended-upgrades, Docker); `compose/compose.cell.yml`
+    (caddy, postgres 18 w/ WAL archiving, walg, admin placeholder, agent);
+    `compose/customer.compose.template.yml` (per-customer api/worker, `read_only`,
+    `cap_drop ALL`, `no-new-privileges`); `Caddyfile.template`
+    (`trusted_proxies cloudflare`, Origin CA), `pg_hba.conf.template` (role→own-DB
+    + reject catch-all); `walg/` (WAL-G image + encrypted nightly `pg_dump`);
+    `*.example` env files (no secret committed). `infra/README.md` = the ≤30-min
+    bring-up + origin-lock steps.
+  - **bundle.yml** — on merge to `main`: build api+agent images, **Trivy scan**
+    (fail HIGH/CRITICAL), save+zstd bundles, emit manifest
+    (`scripts/release/make-manifest.mjs`), **sign (staging Ed25519 key, guarded)**,
+    upload to R2 `staging` (guarded), always upload a build artifact.
+  - **apps/agent/Dockerfile** — non-root, multi-stage, ships docker CLI + pg
+    client for cell management.
+- **Verified (Windows, Node 26.12.1, pnpm 11.5.0):**
+  - `pnpm verify` green (15 tasks). `pnpm --filter @comdigit/agent test` → 35
+    unit tests (signing: valid/tampered/wrong-key/bad-length/empty; manifest
+    schema; state machine: all 6 outcomes incl. rollback-failed; secrets; release
+    store verify-before-parse). CLI smoke: `help` prints; `update` with no env
+    fails fast with the zod config error.
+- **Decisions / deviations (reviewer's eye):**
+  1. **Branched off T05, not main** (T05/T04 in-review) — stacking pattern.
+  2. **bundle.yml is a NEW workflow**, separate from T03's tag-driven
+     `release.yml` (not on this branch). Merge order below keeps them from
+     colliding; `release.yml`'s build job (T03 placeholder) gets the same
+     build+sign steps when it next changes.
+  3. **Two signing keys:** staging signed with a repo secret
+     `STAGING_RELEASE_SIGNING_KEY` (lower trust, every-merge channel);
+     beta/stable/security-only signed **offline** (ADR-0015). Agents embed only
+     the public key. Documented in security.md + hosting-and-cells.md.
+  4. **Rollback semantics** keyed off the failed step, grounded in expand-only
+     migrations (previous image is safe against the newer schema): migrate→DB
+     restore, swap/health→container restore.
+- **Out of scope → follow-ups:**
+  - **Live cell** (fresh-VPS ≤30 min timing, two demo customers, auto staging
+    update, PITR/dump restore timing, bad-signature refusal **on a real bundle**)
+    needs the T06 prerequisite accounts (Cloudflare, VPS, domain, offline key).
+    The blueprint + agent are ready to apply; these acceptance criteria are
+    executed at enablement and timed into the runbooks.
+  - **Reduced e2e CI** (agent against a local compose/VM) — the `update` path is
+    unit-tested; the compose-backed e2e lands with the T03 integration job + a
+    cell fixture.
+  - **Prod-only image prune** (api/agent still carry dev deps) + the read-only
+    rootfs runtime wiring per customer — noted in security.md.
+  - **pg_hba per-customer rows + Caddy site generation** are templated; the agent
+    currently writes the compose `.env` and calls provision steps — wiring the
+    pg_hba/Caddy file edits into `provision` is the next increment (needs a cell
+    to exercise).
+- **How to test:**
+  - `pnpm --filter @comdigit/agent test` → 35 green. `pnpm verify` → green.
+  - `node apps/agent/dist/cli.js help`; set `AGENT_RELEASE_PUBLIC_KEY` +
+    `AGENT_RELEASE_STORE_URL` to exercise config.
+  - Review `infra/README.md` for the cell bring-up; `docs/runbooks/*` for restore.
 
 ### T05 — API skeleton and worker — 2026-12-04
 - **Built:** `apps/api` (`@comdigit/api`) — the Fastify 5 modular-monolith
