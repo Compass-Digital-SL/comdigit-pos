@@ -18,9 +18,9 @@ Status values: `todo` · `in-progress` · `in-review` (PR open) · `done` (merge
 | T03 | CI pipeline, quality gates and release automation | done | TBD | #3 |
 | T04 | Database foundation | done | TBD | #4 |
 | T05 | API skeleton and worker | done | TBD | #5 |
-| T06 | Hosting blueprint, Compass ops and agent v0 | in-review | TBD | #6 |
-| T07 | Staff identity and email | in-review | TBD | (PR pending) |
-| T08 | Tenancy and organisation | todo | TBD | |
+| T06 | Hosting blueprint, Compass ops and agent v0 | done | TBD | #6 |
+| T07 | Staff identity and email | done | TBD | #9 |
+| T08 | Tenancy and organisation | in-review | TBD | (PR pending) |
 | T09 | RBAC, manager override and audit log | todo | TBD | |
 | T10 | Modules, licence and settings | todo | TBD | |
 | T11 | Design system and admin shell | todo | TBD | |
@@ -66,6 +66,59 @@ Status values: `todo` · `in-progress` · `in-review` (PR open) · `done` (merge
 - **No native mobile app in R1** (product-owner directive, 2026-12-04). Mobile = the **PWA in a browser**; the owner logs in via his phone's browser. The native **Tauri Android app** + **Bluetooth Classic SPP** printing are deferred to a future release. Mobile printing in R1 = **HTML print preview**; device printing tested later (T44). Recorded as **[ADR-0013-A1](../adr/0013-A1-defer-native-mobile-app.md)** (**Accepted**, ratified 2026-12-04); ADR-0013/0012 bodies, MASTER-PLAN §2/§7 and tasks T28/T36 updated to match.
 
 ## Handoff log (newest first)
+
+### T08 — Tenancy and organisation — 2026-12-05
+
+- **Built:**
+  - Migration `0005_tenancy.sql` + Drizzle schema `packages/db/src/schema/tenancy.ts`:
+    `tenants`, `locations`, `terminals`, `memberships` (all via `tenantTable()`,
+    so FORCE RLS + `row_version` trigger + per-role grants are applied
+    automatically), plus the global `platform_admin` table (no `tenant_id`, like
+    the identity tables).
+  - `tenants` is **self-tenancy** (`id = tenant_id`); `terminals` is bound to one
+    same-tenant location via `FK (tenant_id, location_id) → locations (tenant_id, id)`;
+    `locations.receipt_prefix` is unique per tenant. Value sets (`terminal_kind`,
+    `terminal_status`, `membership_status`) are Postgres enums.
+  - API `tenancy` module (`apps/api/src/modules/tenancy/`): read + create routes
+    for locations and terminals (create-only — enrolment is T20), DTOs in
+    `@comdigit/contracts`.
+  - **Tenant resolution** (`context.ts` `resolveTenantId` + `config.ts`
+    `TENANT_ID` / `MULTI_TENANT`): single-tenant instance uses instance config,
+    shared DB uses `x-tenant-id`.
+  - **Membership gate** (`register-routes.ts` + `TenantDatabase.resolveAccess`):
+    an authenticated user needs an active membership of the resolved tenant (or
+    platform-admin status) for any non-`identity` route; else 403.
+  - TIN rule (9 digits, required when VAT-registered) in `@comdigit/core`
+    (`validateTenantTin`), unit-tested.
+  - `seedDemoTenant` (`packages/db/src/seed/tenancy.ts`): tenant + 2 locations +
+    3 terminals + memberships; called per tenant to seed a shared demo DB.
+  - **Isolation harness upgrade** (`packages/db/src/testing/isolation.ts`): the
+    generic probe now follows foreign keys (inserts same-tenant parent rows,
+    composite-FK-aware via `pg_catalog`) and reads a valid enum label, so
+    FK/enum-bearing tenant tables pass the generated suite with no per-table code.
+- **Decisions / deviations:**
+  - No child FK to `tenants.tenant_id`: the tenant is addressed only through the
+    RLS GUC (like `example_items`), so the isolation probe can insert a row keyed
+    by `tenant_id` alone. Hierarchy integrity is upheld by the service/seed path.
+  - `id = tenant_id` on `tenants` is a convention (service + seed), not a CHECK,
+    so the generic probe (which only knows `tenant_id`) still inserts.
+  - The membership gate is skipped when no user is resolved (the legacy `x-user-id`
+    stub left unset), keeping T05/T07 tests valid; it is also skipped for the
+    `identity` module (a user is authenticated before selecting an organisation).
+- **Follow-ups:**
+  - Wire the worker's per-tenant dispatcher to enumerate real tenants from
+    `tenants`/`memberships` (the T05 stub noted in this manual).
+  - Enforce `validateTenantTin` on the tenant create/edit path when it lands
+    (provisioning / back office T12); no tenant-write route exists yet in T08.
+  - Hostname→tenant mapping for `MULTI_TENANT` (currently `x-tenant-id`).
+- **How to test:**
+  - `pnpm verify` (lint, boundaries, typecheck, unit tests, build) — green.
+  - Integration (needs Postgres 18; dev container `comdigit-pg-t04` on host
+    **:5433**): `PGHOST=127.0.0.1 PGPORT=5433 PGUSER=postgres PGPASSWORD=postgres
+    PGDATABASE=postgres pnpm -r run test:integration`. The generated isolation
+    suite now covers all four tenancy tables; `tenancy.integration.test.ts` proves
+    the 404-not-403 rule, the membership gate, platform-admin access, the
+    terminal↔location binding and per-tenant receipt-prefix uniqueness.
 
 ### T07 — Staff identity and email — 2026-12-05
 - **Built:** Better Auth inside `apps/api` over the existing postgres.js connection

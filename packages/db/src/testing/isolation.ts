@@ -86,33 +86,123 @@ export function assertForceRls(tables: TenantTableInfo[]): void {
   }
 }
 
-/** Build a probe row: tenant_id plus a dummy value for every NOT NULL column with no default. */
+/** A foreign key of a table: the local column and the table/column it references. */
+interface ForeignKeyRef {
+  column: string;
+  refTable: string;
+  refColumn: string;
+}
+
+/**
+ * The foreign keys of one table, paired precisely (conkey[i] ↔ confkey[i]) via
+ * pg_catalog — the information_schema join would cross-multiply the columns of a
+ * composite key. Used so the probe can satisfy a NOT NULL FK column by first
+ * inserting a parent row for the same tenant, instead of a dangling dummy id.
+ */
+async function foreignKeys(sql: Sql, table: string): Promise<Map<string, ForeignKeyRef>> {
+  const rows = await sql<{ column: string; ref_table: string; ref_column: string }[]>`
+    SELECT att.attname   AS column,
+           cl.relname    AS ref_table,
+           fatt.attname  AS ref_column
+    FROM pg_catalog.pg_constraint c
+    JOIN pg_catalog.pg_class t ON t.oid = c.conrelid
+    JOIN pg_catalog.pg_namespace n ON n.oid = t.relnamespace
+    JOIN pg_catalog.pg_class cl ON cl.oid = c.confrelid
+    JOIN generate_subscripts(c.conkey, 1) AS k(i) ON true
+    JOIN pg_catalog.pg_attribute att ON att.attrelid = c.conrelid AND att.attnum = c.conkey[k.i]
+    JOIN pg_catalog.pg_attribute fatt ON fatt.attrelid = c.confrelid AND fatt.attnum = c.confkey[k.i]
+    WHERE c.contype = 'f' AND n.nspname = 'public' AND t.relname = ${table}
+  `;
+  const map = new Map<string, ForeignKeyRef>();
+  for (const r of rows) {
+    map.set(r.column, { column: r.column, refTable: r.ref_table, refColumn: r.ref_column });
+  }
+  return map;
+}
+
+/** The first label of a Postgres enum type (the probe's valid value for it). */
+async function firstEnumLabel(sql: Sql, udtName: string): Promise<string | undefined> {
+  const rows = await sql<{ label: string }[]>`
+    SELECT e.enumlabel AS label
+    FROM pg_catalog.pg_enum e
+    JOIN pg_catalog.pg_type t ON t.oid = e.enumtypid
+    WHERE t.typname = ${udtName}
+    ORDER BY e.enumsortorder
+    LIMIT 1
+  `;
+  return rows[0]?.label;
+}
+
+function dummyFor(dataType: string, column: string): unknown {
+  if (column === "id") return uuidv7(); // text id columns (e.g. "user".id) need a unique value
+  if (dataType === "uuid") return uuidv7();
+  if (dataType === "boolean") return false;
+  // Unique per row so repeated probe inserts never collide on a (tenant_id, …)
+  // unique index — e.g. a location's code / receipt_prefix across probe runs.
+  if (/char|text/.test(dataType)) return `probe_${uuidv7()}`;
+  if (/int|numeric|bigint|decimal|double|real/.test(dataType)) return 0;
+  if (/timestamp|date/.test(dataType)) return new Date();
+  return `probe_${uuidv7()}`;
+}
+
+/** Insert a probe parent row into `refTable` for `tenantId`, returning its id. */
+async function ensureParentRow(
+  sql: Sql,
+  refTable: string,
+  tenantId: string,
+  seen: Set<string>,
+): Promise<string> {
+  const parentRow = await probeRow(sql, refTable, tenantId, new Set(seen).add(refTable));
+  const ident = sql.unsafe(`"${refTable.replace(/"/g, '""')}"`);
+  return asTenant(sql, tenantId, async (tx) => {
+    const r = await tx`INSERT INTO ${ident} ${tx(parentRow)} RETURNING id`;
+    return r[0]?.id as string;
+  });
+}
+
+/**
+ * Build a probe row for a table: tenant_id, plus a value for every NOT NULL
+ * column that has no default. Enum columns get a valid label; a NOT NULL foreign
+ * key column gets the id of a freshly inserted parent row in the same tenant
+ * (recursively), so tables with FKs and CHECK-free enum constraints insert
+ * cleanly. `seen` guards against a FK cycle.
+ */
 async function probeRow(
   sql: Sql,
   table: string,
   tenantId: string,
+  seen: Set<string> = new Set([table]),
 ): Promise<Record<string, unknown>> {
-  const cols = await sql<{ column_name: string; data_type: string }[]>`
-    SELECT column_name, data_type
+  const cols = await sql<{ column_name: string; data_type: string; udt_name: string }[]>`
+    SELECT column_name, data_type, udt_name
     FROM information_schema.columns
     WHERE table_schema = 'public' AND table_name = ${table}
       AND is_nullable = 'NO' AND column_default IS NULL
   `;
-  const row: Record<string, unknown> = { tenant_id: tenantId };
+  const fks = await foreignKeys(sql, table);
+  const row: Record<string, unknown> = {};
   for (const c of cols) {
+    if (c.column_name === "tenant_id") {
+      row.tenant_id = tenantId;
+      continue;
+    }
+    // A no-default id reaches here only for non-tenant ref tables (e.g. a text
+    // "user".id); tenant tables' uuid id has a DB default and never appears.
+    if (c.column_name === "id") {
+      row.id = uuidv7();
+      continue;
+    }
     if (STANDARD_COLUMNS.has(c.column_name)) continue;
-    row[c.column_name] = dummyFor(c.data_type);
+    const fk = fks.get(c.column_name);
+    if (fk && !seen.has(fk.refTable)) {
+      row[c.column_name] = await ensureParentRow(sql, fk.refTable, tenantId, seen);
+    } else if (c.data_type === "USER-DEFINED") {
+      row[c.column_name] = (await firstEnumLabel(sql, c.udt_name)) ?? `probe_${uuidv7()}`;
+    } else {
+      row[c.column_name] = dummyFor(c.data_type, c.column_name);
+    }
   }
   return row;
-}
-
-function dummyFor(dataType: string): unknown {
-  if (dataType === "uuid") return uuidv7();
-  if (dataType === "boolean") return false;
-  if (/char|text/.test(dataType)) return "probe";
-  if (/int|numeric|bigint|decimal|double|real/.test(dataType)) return 0;
-  if (/timestamp|date/.test(dataType)) return new Date();
-  return "probe";
 }
 
 export interface CrudIsolationReport {

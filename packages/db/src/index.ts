@@ -15,4 +15,5 @@ export * from "./provision.js";
 export * from "./schema/index.js";
 export { exampleItemsSeeder } from "./seed/example.js";
 export * from "./seed/index.js";
+export * from "./seed/tenancy.js";
 export * from "./synthetic/index.js";

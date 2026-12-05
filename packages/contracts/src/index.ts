@@ -11,3 +11,4 @@ export function describe(): string {
 }
 
 export * from "./identity.js";
+export * from "./tenancy.js";

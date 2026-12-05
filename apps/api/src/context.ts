@@ -1,7 +1,7 @@
 import { fromNodeHeaders } from "better-auth/node";
 import type { FastifyRequest } from "fastify";
 import type { AppConfig } from "./config.js";
-import { UnauthorizedError } from "./errors.js";
+import { ForbiddenError, UnauthorizedError } from "./errors.js";
 import type { Auth } from "./modules/identity/auth.js";
 
 /**
@@ -50,6 +50,31 @@ export async function sessionUserId(
   return result.user.id;
 }
 
+/**
+ * Resolve the active tenant for the request (T08).
+ *
+ * - **Single-tenant instance** (a Compass cell / self-owned server): the tenant
+ *   is fixed by instance config (`TENANT_ID`). A request header that names a
+ *   different tenant is refused — this instance serves exactly one business.
+ * - **Shared DB** (`MULTI_TENANT`: demo/training/staging, a franchise owner —
+ *   ADR-0005): the tenant comes from the request (`x-tenant-id`; hostname
+ *   mapping is a later refinement). Membership then authorises the user for it.
+ * - With no configured tenant (local/dev), the header is the source, as before.
+ */
+export function resolveTenantId(request: FastifyRequest, config: AppConfig): string {
+  const headerTenant = header(request, "x-tenant-id");
+  if (!config.tenant.multiTenant && config.tenant.tenantId) {
+    if (headerTenant && headerTenant !== config.tenant.tenantId) {
+      throw new ForbiddenError("This instance serves a single tenant.");
+    }
+    return config.tenant.tenantId;
+  }
+  if (!headerTenant) {
+    throw new UnauthorizedError("Missing tenant context (x-tenant-id).");
+  }
+  return headerTenant;
+}
+
 export async function resolveIdentity(
   request: FastifyRequest,
   auth: Auth,
@@ -57,11 +82,7 @@ export async function resolveIdentity(
 ): Promise<RequestIdentity> {
   const authenticatedUserId = await sessionUserId(request, auth, config);
 
-  const tenantId = header(request, "x-tenant-id");
-  if (!tenantId) {
-    // The active tenant is still header-driven until membership lands (T08).
-    throw new UnauthorizedError("Missing tenant context (x-tenant-id until T08 membership).");
-  }
+  const tenantId = resolveTenantId(request, config);
 
   return {
     tenantId,

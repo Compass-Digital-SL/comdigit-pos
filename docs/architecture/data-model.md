@@ -37,6 +37,35 @@ The authoritative schema is `packages/db` (Drizzle). This doc defines the conven
 - **sync:** `sync_commands` (received, by command_id, unique), `sync_quarantine`, `terminal_cursors`, `terminal_health`.
 - **platform:** `outbox`, `idempotency_keys`, `files`, `notifications`, `support_sessions`.
 
+## Tenancy (built T08)
+
+The `tenancy` tables are the first real tenant tables after the T04 samples:
+
+- **`tenants`** — a business. Its own `id` *is* its `tenant_id` (self-tenancy), so
+  a tenant transaction sees only its own row. Holds name, legal name, TIN, VAT
+  flag, timezone (default Asia/Colombo), currency (default LKR) and a `settings`
+  JSONB ref. The TIN rule (9 digits, required when VAT-registered) lives in
+  `@comdigit/core` (`validateTenantTin`) so it holds online and offline.
+- **`locations`** — code, name, address, phone and a **`receipt_prefix` unique per
+  tenant**. A `UNIQUE (tenant_id, id)` backs the same-tenant composite FKs.
+- **`terminals`** — `kind` (`desktop|phone|pwa`), code, name, `status`
+  (`pending|active|revoked`). A terminal is tied to exactly one location in the
+  **same tenant** via `FOREIGN KEY (tenant_id, location_id) → locations
+  (tenant_id, id)`; enrolment (activate/revoke) is T20.
+- **`memberships`** — link a Better Auth user (0004) to a tenant, with status and
+  an optional default location. Unique per `(tenant_id, user_id)`.
+- **`platform_admin`** — global (no `tenant_id`, no RLS), like the identity tables:
+  the Compass staff who may act across tenants. Full per-tenant roles are T09.
+
+All four tenant tables are built with `tenantTable()`, so the generated isolation
+suite covers them automatically; its probe now follows foreign keys and reads a
+valid enum label so FK/enum-bearing tables insert cleanly. The active tenant is
+resolved per request (instance `TENANT_ID`, or `x-tenant-id` on a shared
+`MULTI_TENANT` DB) and a **membership gate** refuses an authenticated non-member
+with 403, while cross-tenant resource ids read as 404 under RLS. No child table
+has a FK to `tenants.tenant_id`: the tenant is addressed only through the RLS GUC,
+so the isolation probe can insert a probe row keyed by `tenant_id` alone.
+
 ## Ledgers and balances
 | Ledger | Balance derived | Maintained by |
 |---|---|---|
