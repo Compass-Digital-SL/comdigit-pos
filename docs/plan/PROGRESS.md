@@ -19,7 +19,7 @@ Status values: `todo` · `in-progress` · `in-review` (PR open) · `done` (merge
 | T04 | Database foundation | done | TBD | #4 |
 | T05 | API skeleton and worker | done | TBD | #5 |
 | T06 | Hosting blueprint, Compass ops and agent v0 | in-review | TBD | #6 |
-| T07 | Staff identity and email | todo | TBD | |
+| T07 | Staff identity and email | in-review | TBD | (PR pending) |
 | T08 | Tenancy and organisation | todo | TBD | |
 | T09 | RBAC, manager override and audit log | todo | TBD | |
 | T10 | Modules, licence and settings | todo | TBD | |
@@ -66,6 +66,52 @@ Status values: `todo` · `in-progress` · `in-review` (PR open) · `done` (merge
 - **No native mobile app in R1** (product-owner directive, 2026-12-04). Mobile = the **PWA in a browser**; the owner logs in via his phone's browser. The native **Tauri Android app** + **Bluetooth Classic SPP** printing are deferred to a future release. Mobile printing in R1 = **HTML print preview**; device printing tested later (T44). Recorded as **[ADR-0013-A1](../adr/0013-A1-defer-native-mobile-app.md)** (**Accepted**, ratified 2026-12-04); ADR-0013/0012 bodies, MASTER-PLAN §2/§7 and tasks T28/T36 updated to match.
 
 ## Handoff log (newest first)
+
+### T07 — Staff identity and email — 2026-12-05
+- **Built:** Better Auth inside `apps/api` over the existing postgres.js connection
+  (Drizzle adapter), mounted as a web-standard handler at `/api/auth/*`
+  (`apps/api/src/auth-mount.ts`). Email+password (argon2id), email verification,
+  password reset, TOTP 2FA with encrypted recovery codes + account lockout.
+  Session cookies HttpOnly/SameSite=Lax (Secure in prod), idle (8h) + rolling (1h)
+  + absolute (12h) timeouts, `GET /identity/sessions` + `POST /identity/sessions/revoke`.
+  Login rate-limit/lockout (10/60s on `/sign-in/email`) with no user enumeration.
+  HIBP breached-password check (toggleable). Email adapter interface + SMTP
+  (nodemailer/Mailpit), Resend, Brevo, and an in-memory `capture` adapter for tests
+  (`apps/api/src/modules/notifications/email/*`); i18n email templates
+  (`packages/i18n` gains the `t()` catalog). `identity` routes in the registry at
+  rate class `auth`; config flag `auth.require2fa`. Contracts in
+  `packages/contracts/src/identity.ts`. Migration `packages/db/migrations/0004_identity.sql`.
+- **Decisions:**
+  - **Auth tables are customer-DB-global — no `tenant_id`, no RLS.** Authentication
+    happens before any tenant is selected, so `user`/`session`/`account`/`verification`/
+    `two_factor` are not tenant tables. The generated isolation suite only polices
+    `tenant_id` tables, so it is unaffected. The app DB role gets CRUD on them via the
+    existing `ALTER DEFAULT PRIVILEGES` grant (T04).
+  - **IDs are UUIDv7** (Better Auth `generateId`), stored in `text` columns.
+  - **Rate limiter is Better Auth's in-memory store**, not a DB table. The DB-backed
+    limiter was incompatible with this mount and caused a double-send
+    (`ERR_HTTP_HEADERS_SENT`) → removed the `rate_limit` table and any Fastify
+    rate-limit on the auth mount. The limiter returns a proper 429 the mount relays.
+  - **Verification email tokens are JWT (idempotent), reset tokens are DB-backed
+    single-use.** The ≤30-min single-use guarantee is proven end-to-end on the reset
+    token (replay → 400); the verify test rejects a tampered token.
+- **Deviations:** none to locked decisions. argon2id params and token policy follow
+  `security.md`. `packages/contracts` now depends on `zod`.
+- **Follow-ups (out of scope, not coded):**
+  - **Persistent/shared login lockout.** In-memory limiter is per-process; a DB- or
+    Redis-backed store is needed once the API runs multi-process. (T-later.)
+  - **Per-role 2FA enforcement** (require2fa by role) and the invitations UI are T09/T12.
+  - Mailpit is assumed present in dev compose; confirm the service is in
+    `docker-compose.dev.yml` when the dev stack is finalized.
+- **How to test:** integration tests need Postgres. The T04 Docker container listens
+  on host **5433** (postgres/postgres): `PGHOST=localhost PGPORT=5433 PGUSER=postgres
+  PGPASSWORD=postgres PGDATABASE=postgres pnpm --filter @comdigit/api test`. Or just
+  `pnpm verify` (green: lint, boundaries, typecheck, 68 tests incl. the 5 identity
+  integration scenarios + email/token/redaction units, build). Flows covered:
+  sign-in/out, verify email, reset (single-use + revokes other sessions), 2FA
+  enrol→verify→recovery, lockout 429, no-enumeration, credential redaction.
+- **Next (T08):** tenant context / membership — resolve `tenant_id` from the signed-in
+  user instead of the interim `x-tenant-id` header that `apps/api/src/context.ts` uses now.
 
 ### T06 follow-up — main CI scanners green — 2026-12-05
 - **Context:** PRs #4–#6 were squash-merged while their branches predated T03's

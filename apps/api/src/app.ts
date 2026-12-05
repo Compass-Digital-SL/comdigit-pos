@@ -1,11 +1,16 @@
+import { openSql, type Sql } from "@comdigit/db";
 import Fastify, { type FastifyInstance } from "fastify";
 import { serializerCompiler, validatorCompiler } from "fastify-type-provider-zod";
 import { uuidv7 } from "uuidv7";
+import { registerAuthRoutes } from "./auth-mount.js";
 import type { AppConfig } from "./config.js";
 import { TenantDatabase } from "./db.js";
 import { registerErrorHandler } from "./errors.js";
 import { registerHealthRoutes } from "./health.js";
 import { loggerOptions } from "./logger.js";
+import { type Auth, createAuth } from "./modules/identity/auth.js";
+import { createEmailAdapter } from "./modules/notifications/email/index.js";
+import type { EmailAdapter } from "./modules/notifications/email/types.js";
 import { openapiPlugin } from "./plugins/openapi.js";
 import { rateLimitPlugin } from "./plugins/rate-limit.js";
 import { securityPlugin } from "./plugins/security.js";
@@ -22,9 +27,18 @@ import { allRoutes } from "./routes.js";
 export interface BuiltApp {
   app: FastifyInstance;
   db: TenantDatabase;
+  auth: Auth;
 }
 
-export async function buildApp(config: AppConfig): Promise<BuiltApp> {
+/** Test seams: supply an email adapter instead of building one from config. */
+export interface BuildAppOverrides {
+  email?: EmailAdapter;
+}
+
+export async function buildApp(
+  config: AppConfig,
+  overrides: BuildAppOverrides = {},
+): Promise<BuiltApp> {
   const app = Fastify({
     logger: loggerOptions(config.logLevel),
     genReqId: () => uuidv7(),
@@ -37,6 +51,15 @@ export async function buildApp(config: AppConfig): Promise<BuiltApp> {
   app.setSerializerCompiler(serializerCompiler);
 
   const db = new TenantDatabase(config.databaseUrl);
+
+  // Better Auth queries its own (RLS-free) tables directly, so it needs a raw
+  // app-role connection, not the tenant-scoped TenantDatabase. Kept small; it
+  // connects lazily, so building the app (e.g. for OpenAPI emit) needs no DB.
+  const authSql: Sql = openSql(config.databaseUrl, { max: 5 });
+  const email = overrides.email ?? createEmailAdapter(config.email);
+  const auth = createAuth({ config, sql: authSql, email });
+  // Expose the Better Auth instance to registry route handlers.
+  app.decorate("auth", auth);
 
   // Echo the request id so clients and logs can correlate.
   app.addHook("onSend", async (request, reply, payload) => {
@@ -51,11 +74,15 @@ export async function buildApp(config: AppConfig): Promise<BuiltApp> {
   await app.register(openapiPlugin);
 
   registerHealthRoutes(app, { db });
-  registerRoutes(app, db, allRoutes);
+  // Better Auth's own endpoints (sign-in/up, verify, reset, 2FA, sessions).
+  registerAuthRoutes(app, auth, config);
+  // The registry routes (example + identity), each wrapped in the request pipeline.
+  registerRoutes(app, db, auth, config, allRoutes);
 
   app.addHook("onClose", async () => {
     await db.close();
+    await authSql.end();
   });
 
-  return { app, db };
+  return { app, db, auth };
 }

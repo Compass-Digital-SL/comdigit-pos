@@ -12,20 +12,20 @@ Every task updates the rows it touches: set **Status** (`todo` / `partial` / `do
 ## Authentication
 | Item | Owner | Status | Evidence |
 |---|---|---|---|
-| argon2id password hashing (memory ≥ 19 MiB, t ≥ 2) | T07 | todo | |
-| Password policy: length ≥ 10, breached-password check (k-anonymity, optional offline list) | T07 | todo | |
-| TOTP 2FA, **required** for Owner/Admin/Platform | T07/T12 | todo | |
-| Email verification and reset tokens: single use, ≤ 30 min, hashed at rest | T07 | todo | |
-| Login rate limit + progressive lockout; no user enumeration | T07 | todo | |
+| argon2id password hashing (memory ≥ 19 MiB, t ≥ 2) | T07 | done | `apps/api/src/modules/identity/argon2.ts` `ARGON2ID_OPTIONS` (memoryCost 19456 KiB, timeCost 2, parallelism 1, Argon2id); wired into Better Auth `emailAndPassword.password`; `argon2.test.ts` asserts `$argon2id$` PHC + verify |
+| Password policy: length ≥ 10, breached-password check (k-anonymity, optional offline list) | T07 | done | min length via `AUTH_MIN_PASSWORD_LENGTH` (≥ 10, default 10); HIBP k-anonymity via Better Auth `haveIBeenPwned` plugin, toggled by `AUTH_BREACHED_PASSWORD_CHECK` (off for offline installs) — `apps/api/src/modules/identity/auth.ts` |
+| TOTP 2FA, **required** for Owner/Admin/Platform | T07/T12 | partial | T07: TOTP enrol/verify + encrypted recovery codes via Better Auth `twoFactor` plugin; `auth.require2fa` config flag exists; enrol→verify→recovery proven in `identity.integration.test.ts`. Per-role **enforcement** is T09/T12 |
+| Email verification and reset tokens: single use, ≤ 30 min, hashed at rest | T07 | done | `tokens.ts` TTL constants (30 min); Better Auth `verification.storeIdentifier:"hashed"`, `resetPasswordTokenExpiresIn`/`emailVerification.expiresIn` = 30 min; reset token single-use + replay→400 proven in `identity.integration.test.ts` |
+| Login rate limit + progressive lockout; no user enumeration | T07 | done | Better Auth in-memory rate limiter, `/sign-in/email` 10/60s → 429 (lockout proven in `identity.integration.test.ts`); wrong-password and unknown-email return identical status/body (no enumeration). **Follow-up:** limiter is in-memory (per-process); persistent/shared store is a later task |
 | Device credentials: rotating refresh, 15-min access tokens, revocable | T20 | todo | |
 | POS PIN: per-device salted argon2id, lockout after 5 tries, PIN never synced in clear | T20/T21 | todo | |
 
 ## Session management
 | Item | Owner | Status | Evidence |
 |---|---|---|---|
-| Cookies `HttpOnly; Secure; SameSite=Lax` (Strict for platform) | T07 | todo | |
-| Idle timeout and absolute timeout; logout revokes server-side | T07 | todo | |
-| Session list + "sign out everywhere"; revoke on password change | T07/T12 | todo | |
+| Cookies `HttpOnly; Secure; SameSite=Lax` (Strict for platform) | T07 | done | Better Auth session cookies are HttpOnly + SameSite=Lax; Secure in production (`useSecureCookies`) — `apps/api/src/modules/identity/auth.ts` |
+| Idle timeout and absolute timeout; logout revokes server-side | T07 | done | idle via session `expiresIn` = `SESSION_IDLE_TIMEOUT` (8h), rolling `updateAge` = `SESSION_REFRESH_AGE` (1h); absolute cap enforced against `session.createdAt` vs `SESSION_ABSOLUTE_TIMEOUT` (12h) in `apps/api/src/context.ts`; sign-out revokes the server session |
+| Session list + "sign out everywhere"; revoke on password change | T07/T12 | done | `GET /identity/sessions`, `POST /identity/sessions/revoke` (one token or all others) in `apps/api/src/modules/identity/routes.ts`; `revokeSessionsOnPasswordReset:true` + password-change-revokes-others proven in `identity.integration.test.ts` |
 | CSRF protection on cookie-authenticated mutations | T05/T07 | partial | `@fastify/csrf-protection` + signed cookie registered in `apps/api/src/plugins/security.ts`; cookie routes opt in at T07 |
 
 ## Access control
@@ -60,7 +60,7 @@ Every task updates the rows it touches: set **Status** (`todo` / `partial` / `do
 ## Data protection and privacy
 | Item | Owner | Status | Evidence |
 |---|---|---|---|
-| pino redaction paths for secrets and personal data | T05 | done | `apps/api/src/logger.ts` `REDACT_PATHS` (authorization, cookies, password, pin, token, phone, email); `logger.test.ts` |
+| pino redaction paths for secrets and personal data | T05 | done | `apps/api/src/logger.ts` `REDACT_PATHS` (authorization, cookies, password, pin, token, phone, email, apiKey, pass, smtpPass, resendApiKey, brevoApiKey); `logger.test.ts` (incl. email-credential leak test) |
 | Sentry PII scrubbing (server + client + Tauri) | T41 | todo | |
 | Backups encrypted (WAL-G libsodium, dumps) | T06 | partial | `infra/walg` (WAL-G `WALG_LIBSODIUM_KEY`, encrypted `pg_dump` in `dump-all.sh`), `compose.cell.yml` continuous archive + nightly dumps. Live run to R2 needs the R2 account (T06 prereq) |
 | PDPA tools: export, rectify, delete-or-anonymise, consent flags, retention | T31/T43 | todo | |

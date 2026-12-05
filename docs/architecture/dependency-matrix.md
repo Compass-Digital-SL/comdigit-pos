@@ -19,6 +19,7 @@ Last reviewed: **2026-12-04** (T01).
 | Database | postgres | **18** | PostgreSQL | validated by Prototype D (isolation+RLS+PITR); fallback 17 |
 | Auth | better-auth | 1 | MIT | argon2id/sessions/TOTP |
 | Auth (hash) | @node-rs/argon2 | 2 | MIT | PIN + fallback auth |
+| Email (SMTP) | nodemailer | 7 | MIT | SMTP adapter (Mailpit dev); Resend/Brevo use `fetch` (T07) |
 | Jobs | pg-boss | 12 | MIT | |
 | Admin | next | 16 | MIT | React 19 |
 | Admin i18n | next-intl | 4 | MIT | |

@@ -1,7 +1,9 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import type { AppConfig } from "./config.js";
 import { resolveIdentity } from "./context.js";
 import type { TenantDatabase } from "./db.js";
 import { withIdempotency } from "./idempotency.js";
+import type { Auth } from "./modules/identity/auth.js";
 import { stubPermissionGuard } from "./plugins/permission-guard.js";
 import { rateLimitConfigFor } from "./plugins/rate-limit.js";
 import type { AnyRouteDef, RouteContext } from "./registry/define-route.js";
@@ -31,7 +33,13 @@ function headerOne(request: FastifyRequest, name: string): string | undefined {
   return Array.isArray(raw) ? raw[0] : raw;
 }
 
-export function registerRoute(app: FastifyInstance, db: TenantDatabase, def: AnyRouteDef): void {
+export function registerRoute(
+  app: FastifyInstance,
+  db: TenantDatabase,
+  auth: Auth,
+  config: AppConfig,
+  def: AnyRouteDef,
+): void {
   const schema: Record<string, unknown> = { response: { "2xx": def.schema.response } };
   if (def.schema.body) schema.body = def.schema.body;
   if (def.schema.query) schema.querystring = def.schema.query;
@@ -50,7 +58,7 @@ export function registerRoute(app: FastifyInstance, db: TenantDatabase, def: Any
       permission: def.permission,
     },
     handler: async (request: FastifyRequest, reply: FastifyReply) => {
-      const identity = resolveIdentity(request);
+      const identity = await resolveIdentity(request, auth, config);
       stubPermissionGuard(identity, def.permission, headerList(request, "x-deny-permissions"));
 
       const input = {
@@ -100,7 +108,9 @@ export function registerRoute(app: FastifyInstance, db: TenantDatabase, def: Any
 export function registerRoutes(
   app: FastifyInstance,
   db: TenantDatabase,
+  auth: Auth,
+  config: AppConfig,
   routes: readonly AnyRouteDef[],
 ): void {
-  for (const def of routes) registerRoute(app, db, def);
+  for (const def of routes) registerRoute(app, db, auth, config, def);
 }

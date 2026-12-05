@@ -13,6 +13,18 @@ const csv = (value: string): string[] =>
     .map((s) => s.trim())
     .filter(Boolean);
 
+/** An env flag: "true"/"1" ⇒ true, "false"/"0"/unset ⇒ the given default. */
+const boolFlag = (def: boolean) =>
+  z
+    .enum(["true", "false", "1", "0"])
+    .optional()
+    .transform((v) => (v === undefined ? def : v === "true" || v === "1"));
+
+const AUTH_SECRET_DEV_DEFAULT = "dev-only-auth-secret-change-me";
+
+/** Email provider selector (T07). */
+export const EmailProviderSchema = z.enum(["smtp", "resend", "brevo", "capture"]);
+
 /** The process can run the HTTP API, the background worker, or both (ADR-0002). */
 export const RoleSchema = z.enum(["api", "worker"]);
 export type Role = z.infer<typeof RoleSchema>;
@@ -48,9 +60,79 @@ const EnvSchema = z.object({
 
   /** Body size cap (bytes). */
   BODY_LIMIT: z.coerce.number().int().positive().default(1_048_576),
+
+  // --- Staff auth (Better Auth, T07) ---
+  /** Better Auth signing secret. Must be set per instance in production. */
+  AUTH_SECRET: z.string().min(16).default(AUTH_SECRET_DEV_DEFAULT),
+  /** Public base URL the API is reached at (origin/CSRF checks, email links). */
+  AUTH_BASE_URL: z.string().url().default("http://localhost:3000"),
+  /** Base path Better Auth is mounted at. */
+  AUTH_BASE_PATH: z.string().startsWith("/").default("/api/auth"),
+  /** Extra origins allowed by Better Auth (beyond AUTH_BASE_URL). */
+  AUTH_TRUSTED_ORIGINS: z
+    .string()
+    .default("")
+    .transform((v) => csv(v)),
+  /** Config flag: whether 2FA is required (enforcement per role is T09/T12). */
+  AUTH_REQUIRE_2FA: boolFlag(false),
+  /** TOTP issuer shown in authenticator apps. */
+  AUTH_TOTP_ISSUER: z.string().default("COMDIGIT POS"),
+  /** Breached-password (HIBP k-anonymity) check; disable for offline installs. */
+  AUTH_BREACHED_PASSWORD_CHECK: boolFlag(true),
+  /** Minimum password length (security.md: ≥ 10). */
+  AUTH_MIN_PASSWORD_LENGTH: z.coerce.number().int().min(10).default(10),
+  /** Idle (sliding) session timeout, seconds. Default 8 hours. */
+  SESSION_IDLE_TIMEOUT: z.coerce.number().int().positive().default(28_800),
+  /** Absolute session timeout, seconds (enforced in context.ts). Default 12 hours. */
+  SESSION_ABSOLUTE_TIMEOUT: z.coerce.number().int().positive().default(43_200),
+  /** How often an active session is refreshed, seconds. Default 1 hour. */
+  SESSION_REFRESH_AGE: z.coerce.number().int().nonnegative().default(3_600),
+
+  // --- Email (T07) ---
+  EMAIL_PROVIDER: EmailProviderSchema.default("smtp"),
+  EMAIL_FROM: z.string().default("no-reply@comdigit.local"),
+  SMTP_HOST: z.string().default("localhost"),
+  SMTP_PORT: z.coerce.number().int().positive().max(65_535).default(1025),
+  SMTP_SECURE: boolFlag(false),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASS: z.string().optional(),
+  RESEND_API_KEY: z.string().optional(),
+  BREVO_API_KEY: z.string().optional(),
 });
 
 export type EnvInput = z.input<typeof EnvSchema>;
+
+export type EmailProvider = z.infer<typeof EmailProviderSchema>;
+
+/** Staff-auth (Better Auth) configuration slice. */
+export interface AuthConfig {
+  appName: string;
+  secret: string;
+  baseURL: string;
+  basePath: string;
+  trustedOrigins: string[];
+  /** The `auth.require2fa` deliverable flag (enforced by role in T09/T12). */
+  require2fa: boolean;
+  totpIssuer: string;
+  breachedPasswordCheck: boolean;
+  minPasswordLength: number;
+  sessionIdleTimeoutSeconds: number;
+  sessionAbsoluteTimeoutSeconds: number;
+  sessionRefreshSeconds: number;
+}
+
+/** Email-adapter configuration slice (shape consumed by createEmailAdapter). */
+export interface EmailSettings {
+  provider: EmailProvider;
+  from: string;
+  smtpHost: string;
+  smtpPort: number;
+  smtpSecure: boolean;
+  smtpUser?: string | undefined;
+  smtpPass?: string | undefined;
+  resendApiKey?: string | undefined;
+  brevoApiKey?: string | undefined;
+}
 
 export interface AppConfig {
   nodeEnv: "development" | "test" | "production";
@@ -66,6 +148,8 @@ export interface AppConfig {
   corsOrigins: string[];
   cookieSecret: string;
   bodyLimit: number;
+  auth: AuthConfig;
+  email: EmailSettings;
 }
 
 /**
@@ -85,6 +169,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   if (e.NODE_ENV === "production" && e.COOKIE_SECRET === "dev-only-cookie-secret-change-me") {
     throw new Error("COOKIE_SECRET must be set in production.");
   }
+  if (e.NODE_ENV === "production" && e.AUTH_SECRET === AUTH_SECRET_DEV_DEFAULT) {
+    throw new Error("AUTH_SECRET must be set in production.");
+  }
+  if (e.NODE_ENV === "production" && e.EMAIL_PROVIDER === "capture") {
+    throw new Error("EMAIL_PROVIDER=capture is for tests only, not production.");
+  }
+  if (e.SESSION_ABSOLUTE_TIMEOUT < e.SESSION_IDLE_TIMEOUT) {
+    throw new Error("SESSION_ABSOLUTE_TIMEOUT must be ≥ SESSION_IDLE_TIMEOUT.");
+  }
   return {
     nodeEnv: e.NODE_ENV,
     isProduction: e.NODE_ENV === "production",
@@ -99,5 +192,31 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     corsOrigins: e.CORS_ORIGINS,
     cookieSecret: e.COOKIE_SECRET,
     bodyLimit: e.BODY_LIMIT,
+    auth: {
+      appName: "COMDIGIT POS",
+      secret: e.AUTH_SECRET,
+      baseURL: e.AUTH_BASE_URL,
+      basePath: e.AUTH_BASE_PATH,
+      // The base URL is always a trusted origin; extras are added via env.
+      trustedOrigins: [...new Set([e.AUTH_BASE_URL, ...e.AUTH_TRUSTED_ORIGINS])],
+      require2fa: e.AUTH_REQUIRE_2FA,
+      totpIssuer: e.AUTH_TOTP_ISSUER,
+      breachedPasswordCheck: e.AUTH_BREACHED_PASSWORD_CHECK,
+      minPasswordLength: e.AUTH_MIN_PASSWORD_LENGTH,
+      sessionIdleTimeoutSeconds: e.SESSION_IDLE_TIMEOUT,
+      sessionAbsoluteTimeoutSeconds: e.SESSION_ABSOLUTE_TIMEOUT,
+      sessionRefreshSeconds: e.SESSION_REFRESH_AGE,
+    },
+    email: {
+      provider: e.EMAIL_PROVIDER,
+      from: e.EMAIL_FROM,
+      smtpHost: e.SMTP_HOST,
+      smtpPort: e.SMTP_PORT,
+      smtpSecure: e.SMTP_SECURE,
+      smtpUser: e.SMTP_USER,
+      smtpPass: e.SMTP_PASS,
+      resendApiKey: e.RESEND_API_KEY,
+      brevoApiKey: e.BREVO_API_KEY,
+    },
   };
 }

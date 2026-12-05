@@ -8,7 +8,7 @@ For shop owners, managers, cashiers, stock keepers, accountants and pharmacists.
 | # | Chapter | File | Written by | Status |
 |---|---|---|---|---|
 | 1 | Getting started: sign in, navigation, shortcuts, first setup | 01-getting-started.md | T11, T38 | todo |
-| 2 | Users, roles, permissions, PINs, manager override, 2FA | 02-users-and-roles.md | T07, T09, T12 | todo |
+| 2 | Users, roles, permissions, PINs, manager override, 2FA | 02-users-and-roles.md | T07, T09, T12 | partial (T07: sign-in, email verify, 2FA, password reset, sessions) |
 | 3 | Products, variants, units, barcodes, prices, tax, discounts, MRP, import/export | 03-products-and-prices.md | T13–T16 | todo |
 | 4 | Stock: levels, adjustments, serials and warranty, batches and expiry, transfers, stock-takes | 04-stock.md | T17–T19 | todo |
 | 5 | Desktop POS: install, enrol, sell, pay, card machine procedure, void, reverse, returns, shifts | 05-desktop-pos.md | T21–T25, T29 | todo |
