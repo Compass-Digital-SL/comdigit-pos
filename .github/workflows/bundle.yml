@@ -70,7 +70,6 @@ jobs:
             bundle="bundles/${name}-${VERSION}.tar.zst"
             docker save "$tag" | zstd -q -o "out/${bundle}"
             size="$(stat -c%s "out/${bundle}")"
-            tmp="$(mktemp)"
             node -e '
               const fs=require("node:fs");
               const [file,name,digest,bundle,size]=process.argv.slice(1);
