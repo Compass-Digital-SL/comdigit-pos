@@ -4,6 +4,8 @@
  * suite rely on. Add new table modules here as tasks build them.
  */
 export * from "./_helpers.js";
+export * from "./access.js";
+export * from "./audit.js";
 export * from "./example-items.js";
 export * from "./example-ledger.js";
 export * from "./idempotency.js";

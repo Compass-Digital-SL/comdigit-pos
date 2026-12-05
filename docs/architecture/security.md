@@ -31,9 +31,9 @@ Every task updates the rows it touches: set **Status** (`todo` / `partial` / `do
 ## Access control
 | Item | Owner | Status | Evidence |
 |---|---|---|---|
-| Every route declares permission + module (CI check) | T05/T09 | todo | |
-| Deny by default; location scoping enforced in services | T09 | todo | |
-| Manager override tokens: single use, scoped to one action, 60 s TTL, audited | T09 | todo | |
+| Every route declares permission + module (CI check) | T05/T09 | done | `routes:check` enforces `module`/`permission`/`rateClass`/schemas per route; `apps/api/src/routes.permissions.test.ts` enumerates the registry and asserts every `permission` is a governed key in the `@comdigit/modules` catalogue |
+| Deny by default; location scoping enforced | T09 | done | `enforcePermission` (`apps/api/src/plugins/permission-guard.ts`): a non-self route denies unless the resolved set holds its permission. Effective set resolved per request in `TenantDatabase.resolveAccess` from `role_assignments`→`role_permissions`, filtered to all-location + the request location. `access.integration.test.ts` (role×route matrix, no-role member denied, MAIN-scoped cashier denied at BR01) |
+| Manager override tokens: single use, scoped to one action, 60 s TTL, audited | T09 | done | `apps/api/src/modules/access/service.ts` (`requestOverride`/`consumeOverride`): random token, only its SHA-256 stored, bound to action + context hash, 60 s expiry, atomic single-use UPDATE; both steps `audit.record`ed. `access.integration.test.ts` (reuse/wrong-action/expiry all 403; use audited with requester + approver) |
 | RLS FORCE on every tenant table; generated isolation tests | T04 | done | `packages/db` `tenantTable()` + `applyTenantPolicies` (FORCE RLS, `NULLIF` policy); generated suite `src/isolation.integration.test.ts` (introspects every `tenant_id` table: cross-tenant select/update/delete = 0 rows, cross-tenant insert rejected, no-RLS table fails) |
 | Separate DB + role per customer; cross-DB connection tests | T04/T06 | partial | T04: `createCustomerDatabase` (DB + `migrator_`/`app_`/`readonly_` roles, CONNECT revoked from PUBLIC); tests prove `app_a` cannot connect to `db_b`, app role has no BYPASSRLS/DDL. T06: `infra/compose/pg_hba.conf.template` restricts each role to its own DB (agent inserts per-customer rows); live multi-customer cross-DB test on a cell = T39 |
 | Support impersonation: consent, time-boxed, banner, audited | T12 | todo | |
@@ -70,8 +70,8 @@ Every task updates the rows it touches: set **Status** (`todo` / `partial` / `do
 ## Logging and audit
 | Item | Owner | Status | Evidence |
 |---|---|---|---|
-| Append-only audit log (UPDATE/DELETE revoked) for sensitive actions | T09 | todo | |
-| Audit coverage: overrides, voids, reversals, refunds, discount over limit, no-sale, price override, permission/licence changes, impersonation, data export | T09+ | todo | |
+| Append-only audit log (UPDATE/DELETE revoked) for sensitive actions | T09 | done | `audit_log` is a `tenantTable(..., { appendOnly: true })` → app role gets SELECT+INSERT only (`migrations/0006_access_audit.sql`, `schema/audit.ts`). Per-tenant SHA-256 hash chain (`apps/api/src/modules/audit/service.ts` `record`/`verifyChain`). `audit.integration.test.ts` (app role UPDATE/DELETE rejected; clean chain verifies; out-of-band edit detected) |
+| Audit coverage: overrides, voids, reversals, refunds, discount over limit, no-sale, price override, permission/licence changes, impersonation, data export | T09+ | partial | T09: override grant/use recorded via `audit.record()`. The `record()` helper + `sensitive` flags in the `@comdigit/modules` permission catalogue are the hooks later tasks call for voids/refunds/discounts/etc. |
 | Security events alert (lockouts, override spikes, revoked device contact) | T41 | todo | |
 
 ## Secrets and configuration

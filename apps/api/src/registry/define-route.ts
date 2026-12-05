@@ -1,6 +1,6 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type { ZodType, z } from "zod";
-import type { TenantTx } from "../db.js";
+import type { TenantAccess, TenantTx } from "../db.js";
 import type { RateClass } from "./rate-classes.js";
 
 /**
@@ -27,6 +27,8 @@ export interface RouteContext {
   tenantId: string;
   userId: string | undefined;
   locationId: string | undefined;
+  /** Resolved RBAC access for this request (T09), or undefined when unauthenticated. */
+  access: TenantAccess | undefined;
   request: FastifyRequest;
   reply: FastifyReply;
 }

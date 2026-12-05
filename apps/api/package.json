@@ -29,6 +29,7 @@
     "@comdigit/contracts": "workspace:*",
     "@comdigit/db": "workspace:*",
     "@comdigit/i18n": "workspace:*",
+    "@comdigit/modules": "workspace:*",
     "@fastify/cookie": "^11",
     "@fastify/cors": "^11",
     "@fastify/csrf-protection": "^7",

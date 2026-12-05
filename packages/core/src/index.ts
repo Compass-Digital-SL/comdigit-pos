@@ -10,4 +10,5 @@ export function describe(): string {
   return packageName;
 }
 
+export * from "./discount.js";
 export * from "./tenancy.js";

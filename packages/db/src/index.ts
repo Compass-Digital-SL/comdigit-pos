@@ -13,6 +13,7 @@ export * from "./migrate.js";
 export * from "./names.js";
 export * from "./provision.js";
 export * from "./schema/index.js";
+export * from "./seed/access.js";
 export { exampleItemsSeeder } from "./seed/example.js";
 export * from "./seed/index.js";
 export * from "./seed/tenancy.js";

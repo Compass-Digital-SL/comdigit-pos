@@ -10,5 +10,6 @@ export function describe(): string {
   return packageName;
 }
 
+export * from "./access.js";
 export * from "./identity.js";
 export * from "./tenancy.js";

@@ -21,7 +21,7 @@ Status values: `todo` · `in-progress` · `in-review` (PR open) · `done` (merge
 | T06 | Hosting blueprint, Compass ops and agent v0 | done | TBD | #6 |
 | T07 | Staff identity and email | done | TBD | #9 |
 | T08 | Tenancy and organisation | in-review | TBD | (PR pending) |
-| T09 | RBAC, manager override and audit log | todo | TBD | |
+| T09 | RBAC, manager override and audit log | in-review | TBD | (PR pending) |
 | T10 | Modules, licence and settings | todo | TBD | |
 | T11 | Design system and admin shell | todo | TBD | |
 | T12 | User management and platform tools | todo | TBD | |
@@ -66,6 +66,81 @@ Status values: `todo` · `in-progress` · `in-review` (PR open) · `done` (merge
 - **No native mobile app in R1** (product-owner directive, 2026-12-04). Mobile = the **PWA in a browser**; the owner logs in via his phone's browser. The native **Tauri Android app** + **Bluetooth Classic SPP** printing are deferred to a future release. Mobile printing in R1 = **HTML print preview**; device printing tested later (T44). Recorded as **[ADR-0013-A1](../adr/0013-A1-defer-native-mobile-app.md)** (**Accepted**, ratified 2026-12-04); ADR-0013/0012 bodies, MASTER-PLAN §2/§7 and tasks T28/T36 updated to match.
 
 ## Handoff log (newest first)
+
+### T09 — RBAC, manager override and audit log — 2026-12-05
+
+- **Built:**
+  - **Permission catalogue + system roles** in `packages/modules`
+    (`src/permissions.ts`, `src/roles.ts`): namespaced `module.action` keys with
+    `sensitive`/`selfService`/`assignable` flags (single source of truth), and the
+    seven system roles (Owner…Pharmacist) with their permission sets and ppm
+    discount ceilings. Owner = all assignable permissions. Helpers
+    `isKnownPermission`, `isSelfServicePermission`, `systemRolePermissionKeys`, etc.
+  - **DB** (`migrations/0006_access_audit.sql` + `schema/access.ts`,
+    `schema/audit.ts`): `roles`, `role_permissions`, `role_assignments`
+    (location-scoped via nullable `location_id`), `override_tokens`, and the
+    append-only `audit_log` — all `tenantTable()` so FORCE RLS + grants are
+    automatic; `audit_log` is `appendOnly:true` (SELECT+INSERT only). Composite
+    same-tenant FKs to `roles(tenant_id,id)` and `locations(tenant_id,id)`.
+  - **Seeds** (`seed/access.ts`): `insertSystemRoles` materialises the catalogue
+    into a tenant; `assignRole` grants a role (optionally location-scoped).
+    `seedDemoTenant` now seeds the system roles and assigns each member a role
+    (default `owner`; `roleKeys` / `roleLocationCode` to override) — so the T08
+    tests' members are Owners and still pass under the new guard.
+  - **API guard** replaces the T05 stub: `plugins/permission-guard.ts`
+    `enforcePermission` (deny by default; self-service + `identity` module exempt;
+    platform admin bypass; `x-deny-permissions` kept as a test seam).
+    `register-routes.ts` resolves access **once** per request via
+    `TenantDatabase.resolveAccess(tenantId, userId, location)` — membership +
+    effective permission `Set` + discount limits, location-aware — cached on the
+    request (`RouteContext.access`), so the guard is O(1).
+  - **`access` module** (`apps/api/src/modules/access/`): `GET /me/permissions`,
+    `POST /access/overrides/request` (supervisor authenticates by password via
+    Better Auth's stored argon2 hash; must hold the action permission; issues a
+    random token, stores only its SHA-256, 60 s TTL, bound to action+context
+    hash), `POST /access/overrides/consume` (atomic single-use). Both override
+    steps call `audit.record`.
+  - **`audit` module** (`apps/api/src/modules/audit/`): `record()` helper (used by
+    later tasks inside their own tx), per-tenant SHA-256 **hash chain** (ordered by
+    `row_version`, serialised with `pg_advisory_xact_lock`), `verifyChain()` job,
+    and `GET /audit` + `GET /audit/verify`.
+  - **Core hook** (`packages/core/src/discount.ts`): `discountExceedsLimit()` —
+    the pure rule T14's engine calls to gate a discount above the role ceiling.
+  - **Contracts** (`packages/contracts/src/access.ts`) and SDK OpenAPI regenerated.
+- **Decisions / deviations:**
+  - `packages/db` now depends on `@comdigit/modules` (pure data) so seeds
+    materialise the catalogue; `apps/api` depends on it too. Boundaries clean.
+  - Location scoping is enforced at the **access layer**: effective permissions =
+    all-location grants ∪ grants for the request location, so a location-scoped
+    role has no permissions at another location (→ 403). Row-level location
+    isolation of resource tables is each later module's own concern.
+  - Audit hashing is computed in the app layer (not a DB trigger) so the probe/
+    isolation suite insert cleanly; editing a row out-of-band also trips the
+    `row_version` trigger (reorders the chain) — extra tamper evidence, so
+    `verifyChain` reports the break at the first out-of-order row.
+  - Override approver uses the **online password** path (verified against Better
+    Auth's `account` hash). POS PIN approval is T20; impersonator identity field
+    exists on `audit_log` but impersonation proper is T12/T40.
+- **Follow-ups:**
+  - Role/assignment **admin UI + invitations** (T12); wire `users.manage` /
+    `roles.manage` write routes there.
+  - Call `audit.record` from the sensitive actions as they land (voids, reversals,
+    refunds, price/discount overrides, no-sale, credit over limit, loyalty adjust,
+    dispense, settings/licence changes) — the `sensitive` catalogue flags mark them.
+  - A scheduled `verifyChain` job + alert on break (T41); require-2FA-by-role gate
+    at sign-in (T12).
+- **How to test:**
+  - `pnpm verify` — green (lint, boundaries, typecheck, unit, build). Unit adds
+    `packages/modules` catalogue/role tests, `packages/core` discount property
+    test, and `apps/api/src/routes.permissions.test.ts` (registry enumeration).
+  - Integration (Postgres 18; `docker compose -f docker-compose.dev.yml up -d pg`
+    on **:5432**, or set `PG*`): `PGHOST=127.0.0.1 PGPORT=5432 PGUSER=postgres
+    PGPASSWORD=postgres PGDATABASE=postgres pnpm -r run test:integration`.
+    `access.integration.test.ts` (role×route matrix, deny-by-default, location
+    scoping, override reuse/wrong-action/expiry, override audited with both
+    identities); `audit.integration.test.ts` (app role cannot UPDATE/DELETE,
+    chain verifies, tamper detected). The db isolation suite now also covers the
+    five new tables with no per-table code.
 
 ### T08 — Tenancy and organisation — 2026-12-05
 

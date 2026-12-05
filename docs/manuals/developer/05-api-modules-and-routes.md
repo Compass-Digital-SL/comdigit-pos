@@ -30,14 +30,25 @@ Every registry route runs through, in order (`src/register-routes.ts`):
    single-tenant instance the tenant is fixed by `TENANT_ID` (instance config);
    on a shared DB (`MULTI_TENANT`) it comes from `x-tenant-id`. `x-user-id` /
    `x-location-id` remain dev stubs until the POS supplies them.
-5. **Membership gate (T08)** — for an authenticated user on any module except
-   `identity` (which is pre-organisation), `TenantDatabase.resolveAccess`
-   requires an **active membership** of the resolved tenant, or platform-admin
-   status (Compass staff); otherwise **403**. Cross-tenant *resource* access is
-   denied separately by RLS — another tenant's row is invisible, so it reads as
-   **404, not 403**.
-6. **Permission guard** — `stubPermissionGuard` (⚠️ **stub until T09**; real RBAC
-   replaces it. `x-deny-permissions` forces a 403 for testing).
+5. **Membership gate + RBAC resolution (T08/T09)** — for an authenticated user,
+   `TenantDatabase.resolveAccess` runs once, resolving (a) whether they have an
+   **active membership** of the tenant or platform-admin status, and (b) their
+   **effective permission set** and **discount ceiling** at the request's
+   location (union of all-location grants and grants for that location, from
+   `role_assignments`→`role_permissions`). On any module except `identity` (which
+   is pre-organisation) a non-member is **403**. The result is cached on the
+   request, so the guard is an O(1) `Set` check. Cross-tenant *resource* access
+   is denied separately by RLS — another tenant's row is invisible, so it reads
+   as **404, not 403**.
+6. **Permission guard (T09)** — `enforcePermission` (`src/plugins/permission-guard.ts`)
+   denies by default: a non-self route on a non-`identity` module requires the
+   route's `permission` in the resolved set (platform admins bypass; self-service
+   permissions — own identity/permissions, override request — pass for any
+   member). The permission catalogue and system roles live in
+   `@comdigit/modules`; `routes:check` + `routes.permissions.test.ts` assert every
+   route's permission is a governed key. `x-deny-permissions` remains a testing
+   seam that forces a 403. When no user is resolved (legacy stub / unauthenticated)
+   neither gate nor guard enforces, as before.
 7. **Tenant transaction** — `TenantDatabase.runInTenantTx` opens a transaction,
    runs `SET LOCAL app.tenant_id` (and `app.user_id` / `app.location_id`), and
    hands the handler a branded `TenantTx`. **This is the only query handle** —
