@@ -134,10 +134,15 @@ Status values: `todo` · `in-progress` · `in-review` (PR open) · `done` (merge
     cell fixture.
   - **Prod-only image prune** (api/agent still carry dev deps) + the read-only
     rootfs runtime wiring per customer — noted in security.md.
-  - **pg_hba per-customer rows + Caddy site generation** are templated; the agent
-    currently writes the compose `.env` and calls provision steps — wiring the
-    pg_hba/Caddy file edits into `provision` is the next increment (needs a cell
-    to exercise).
+  - **Per-customer compose materialization in `provision`** (next increment,
+    needs a cell to exercise): `provision` creates roles/DB and writes the app
+    `.env`, but does not yet generate the customer's `compose.yml` (from
+    `customer.compose.template.yml`), the migrator `.env.migrator`, the Caddy
+    site file, or the pg_hba rows — so the `docker compose -f <dir>/compose.yml`
+    steps and the migrator connection are not wired end-to-end on a real cell.
+    (Flagged by /code-review findings B/C.) The `update` path is complete: it now
+    downloads the verified bundles before load and swaps to the manifest version
+    (findings A/H fixed in this PR).
 - **How to test:**
   - `pnpm --filter @comdigit/agent test` → 35 green. `pnpm verify` → green.
   - `node apps/agent/dist/cli.js help`; set `AGENT_RELEASE_PUBLIC_KEY` +

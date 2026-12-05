@@ -78,7 +78,12 @@ export function buildDockerEffects(ctx: EffectContext): UpdateEffects {
 
     async swapContainer(): Promise<void> {
       log.info("update.swap", { slug, version: manifest.version });
-      await run("docker", ["compose", "-f", compose, "up", "-d", "--no-deps", "api", "worker"]);
+      // Select the just-loaded images by version; compose resolves
+      // `${COMDIGIT_IMAGE_VERSION}` in the customer stack. Without this the swap
+      // would relaunch the previous (or `:latest`) image (cf. restoreContainer).
+      await run("docker", ["compose", "-f", compose, "up", "-d", "--no-deps", "api", "worker"], {
+        env: { COMDIGIT_IMAGE_VERSION: manifest.version },
+      });
     },
 
     async healthCheck(): Promise<void> {

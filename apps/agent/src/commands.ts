@@ -12,7 +12,8 @@ import { join } from "node:path";
 import type { AgentConfig } from "./config.js";
 import type { Runner } from "./exec.js";
 import { logger as defaultLogger, type Logger } from "./logger.js";
-import { fetchVerifiedManifest } from "./release-store.js";
+import type { Manifest } from "./manifest.js";
+import { bundleUrl, fetchVerifiedManifest } from "./release-store.js";
 import { assertSlug, generateCustomerSecrets, renderCustomerEnv, roleNames } from "./secrets.js";
 import { loadState, recordVersion, saveState } from "./state.js";
 import { buildDockerEffects } from "./update/effects.js";
@@ -210,6 +211,12 @@ export async function update(deps: CommandDeps): Promise<UpdateReport> {
   const report: UpdateReport = { version: manifest.version, applied: [], skipped: [] };
   let nextState = state;
 
+  // Only download once per cell, and only if at least one customer needs it.
+  const needsUpdate = customers.some((slug) => state.customers[slug]?.version !== manifest.version);
+  if (needsUpdate) {
+    await downloadBundles(deps, manifest, bundleDir);
+  }
+
   for (const slug of customers) {
     const previousVersion = state.customers[slug]?.version;
     if (previousVersion === manifest.version) {
@@ -236,4 +243,28 @@ export async function update(deps: CommandDeps): Promise<UpdateReport> {
 
   await saveState(config.cellDir, nextState);
   return report;
+}
+
+/**
+ * Download every bundle named in the (already signature-verified) manifest into
+ * `bundleDir`, so the update effects can load them by digest. The manifest is
+ * the trust anchor: `effects.loadImages` still checks each loaded image id
+ * against the manifest digest, so a swapped bundle is refused.
+ */
+async function downloadBundles(
+  deps: CommandDeps,
+  manifest: Manifest,
+  bundleDir: string,
+): Promise<void> {
+  const fetcher = deps.fetcher ?? fetch;
+  const log = deps.log ?? defaultLogger;
+  await mkdir(bundleDir, { recursive: true });
+  for (const image of manifest.images) {
+    const url = bundleUrl(deps.config.releaseStoreUrl, deps.config.channel, image.bundle);
+    const dest = join(bundleDir, image.bundle.split("/").pop() ?? `${image.name}.tar.zst`);
+    log.info("update.download", { image: image.name, bundle: image.bundle });
+    const res = await fetcher(url);
+    if (!res.ok) throw new Error(`bundle fetch failed for ${image.name}: HTTP ${res.status}`);
+    await writeFile(dest, Buffer.from(await res.arrayBuffer()));
+  }
 }
