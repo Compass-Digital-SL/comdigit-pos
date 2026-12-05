@@ -1,0 +1,127 @@
+name: Bundle (staging)
+
+# ADR-0004 / ADR-0015: every merge to `main` publishes a signed release bundle
+# to the `staging` channel, and the Compass staging cell updates itself through
+# its agent. Tag-driven beta/stable/security-only releases live in release.yml
+# (T03) and are signed from an offline key; staging is signed with a dedicated,
+# lower-trust staging key held as a repo secret.
+#
+# The signing and upload steps are GUARDED: without the secrets configured the
+# job still builds the images, scans them, and produces the manifest + bundles as
+# a workflow artifact, so the workflow is valid and runnable before the Cloudflare
+# and signing accounts exist.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bundle-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  TURBO_TELEMETRY_DISABLED: "1"
+  DO_NOT_TRACK: "1"
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compute staging version
+        id: ver
+        run: |
+          short="$(git rev-parse --short HEAD)"
+          echo "version=0.0.0-staging.${short}" >> "$GITHUB_OUTPUT"
+
+      - name: Build images
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          docker build -f apps/api/Dockerfile -t "comdigit/api:${VERSION}" .
+          docker build -f apps/agent/Dockerfile -t "comdigit/agent:${VERSION}" .
+
+      - name: Scan images (Trivy, fail on HIGH/CRITICAL)
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin
+          for img in "comdigit/api:${VERSION}" "comdigit/agent:${VERSION}"; do
+            trivy image --scanners vuln,secret,misconfig --severity HIGH,CRITICAL \
+              --exit-code 1 --no-progress "$img"
+          done
+
+      - name: Save + compress bundles, build manifest
+        id: pack
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          mkdir -p out/bundles
+          images_json="out/images.json"
+          echo "[]" > "$images_json"
+          for name in api agent; do
+            tag="comdigit/${name}:${VERSION}"
+            digest="$(docker image inspect --format '{{.Id}}' "$tag")"
+            bundle="bundles/${name}-${VERSION}.tar.zst"
+            docker save "$tag" | zstd -q -o "out/${bundle}"
+            size="$(stat -c%s "out/${bundle}")"
+            tmp="$(mktemp)"
+            node -e '
+              const fs=require("node:fs");
+              const [file,name,digest,bundle,size]=process.argv.slice(1);
+              const arr=JSON.parse(fs.readFileSync(file,"utf8"));
+              arr.push({name,digest,bundle,size:Number(size)});
+              fs.writeFileSync(file,JSON.stringify(arr));
+            ' "$images_json" "$name" "$digest" "$bundle" "$size"
+            echo "packed ${name}: ${digest} (${size} bytes)"
+          done
+          node scripts/release/make-manifest.mjs "${VERSION}" staging "$images_json" > out/manifest.json
+          cat out/manifest.json
+
+      - name: Sign manifest (Ed25519, staging key — guarded)
+        id: sign
+        env:
+          STAGING_SIGNING_KEY: ${{ secrets.STAGING_RELEASE_SIGNING_KEY }}
+        run: |
+          if [ -z "${STAGING_SIGNING_KEY:-}" ]; then
+            echo "::warning::STAGING_RELEASE_SIGNING_KEY not set — skipping signing (ADR-0015 guard)."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          umask 077
+          key="$(mktemp)"
+          printf '%s' "$STAGING_SIGNING_KEY" > "$key"
+          # Ed25519 detached raw signature over the exact manifest bytes.
+          openssl pkeyutl -sign -rawin -inkey "$key" -in out/manifest.json -out out/manifest.json.sig
+          rm -f "$key"
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Publish to R2 staging (guarded)
+        if: steps.sign.outputs.signed == 'true'
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.STAGING_R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.STAGING_R2_SECRET_ACCESS_KEY }}
+          AWS_ENDPOINT_URL: ${{ secrets.STAGING_R2_ENDPOINT }}
+          R2_BUCKET: ${{ vars.STAGING_R2_BUCKET }}
+        run: |
+          if [ -z "${AWS_ACCESS_KEY_ID:-}" ] || [ -z "${R2_BUCKET:-}" ]; then
+            echo "::warning::R2 publish secrets/vars not set — skipping upload."
+            exit 0
+          fi
+          dest="s3://${R2_BUCKET}/staging"
+          aws s3 cp out/manifest.json "${dest}/manifest.json" --endpoint-url "$AWS_ENDPOINT_URL"
+          aws s3 cp out/manifest.json.sig "${dest}/manifest.json.sig" --endpoint-url "$AWS_ENDPOINT_URL"
+          aws s3 cp out/bundles "${dest}/bundles" --recursive --endpoint-url "$AWS_ENDPOINT_URL"
+          echo "published ${dest}"
+
+      - name: Upload build artifact (always)
+        uses: actions/upload-artifact@v4
+        with:
+          name: staging-bundle-${{ steps.ver.outputs.version }}
+          path: out/
+          retention-days: 7

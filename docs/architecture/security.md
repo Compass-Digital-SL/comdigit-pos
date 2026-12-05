@@ -35,7 +35,7 @@ Every task updates the rows it touches: set **Status** (`todo` / `partial` / `do
 | Deny by default; location scoping enforced in services | T09 | todo | |
 | Manager override tokens: single use, scoped to one action, 60 s TTL, audited | T09 | todo | |
 | RLS FORCE on every tenant table; generated isolation tests | T04 | done | `packages/db` `tenantTable()` + `applyTenantPolicies` (FORCE RLS, `NULLIF` policy); generated suite `src/isolation.integration.test.ts` (introspects every `tenant_id` table: cross-tenant select/update/delete = 0 rows, cross-tenant insert rejected, no-RLS table fails) |
-| Separate DB + role per customer; cross-DB connection tests | T04/T06 | partial | T04: `createCustomerDatabase` (DB + `migrator_`/`app_`/`readonly_` roles, CONNECT revoked from PUBLIC); tests prove `app_a` cannot connect to `db_b`, app role has no BYPASSRLS/DDL. `pg_hba.conf` role+DB restriction on a cell = T06 |
+| Separate DB + role per customer; cross-DB connection tests | T04/T06 | partial | T04: `createCustomerDatabase` (DB + `migrator_`/`app_`/`readonly_` roles, CONNECT revoked from PUBLIC); tests prove `app_a` cannot connect to `db_b`, app role has no BYPASSRLS/DDL. T06: `infra/compose/pg_hba.conf.template` restricts each role to its own DB (agent inserts per-customer rows); live multi-customer cross-DB test on a cell = T39 |
 | Support impersonation: consent, time-boxed, banner, audited | T12 | todo | |
 
 ## Validation, encoding, injection
@@ -55,14 +55,14 @@ Every task updates the rows it touches: set **Status** (`todo` / `partial` / `do
 | Security headers (HSTS, XCTO, Referrer-Policy, Permissions-Policy, frame-ancestors) | T05/T11 | partial | `@fastify/helmet` (CSP `default-src 'none'`, HSTS, no-referrer, frame-ancestors none) on the API; nonce CSP for web apps = T11 |
 | Rate-limit classes (auth, write, read, sync, public) | T05 | done | `apps/api/src/registry/rate-classes.ts` + `plugins/rate-limit.ts`; each route declares a `rateClass`; 429 is problem+json |
 | RFC 9457 errors with no stack traces in production | T05 | done | `apps/api/src/errors.ts` (problem+json; generic detail in prod); `errors.test.ts` + `app.integration.test.ts` (404/401/403/409) |
-| Cloudflare WAF managed rules; TLS Full (strict); origin locked to Cloudflare IPs | T06 | todo | |
+| Cloudflare WAF managed rules; TLS Full (strict); origin locked to Cloudflare IPs | T06 | partial | Blueprint: `infra/cloud-init/cell.yaml` (ufw deny-inbound except 22/443), `infra/compose/Caddyfile.template` (`trusted_proxies cloudflare`, Origin CA), `infra/README.md` origin-lock steps. Live enforcement needs the Cloudflare account/WAF (T06 prereq) |
 
 ## Data protection and privacy
 | Item | Owner | Status | Evidence |
 |---|---|---|---|
 | pino redaction paths for secrets and personal data | T05 | done | `apps/api/src/logger.ts` `REDACT_PATHS` (authorization, cookies, password, pin, token, phone, email); `logger.test.ts` |
 | Sentry PII scrubbing (server + client + Tauri) | T41 | todo | |
-| Backups encrypted (WAL-G libsodium, dumps) | T06 | todo | |
+| Backups encrypted (WAL-G libsodium, dumps) | T06 | partial | `infra/walg` (WAL-G `WALG_LIBSODIUM_KEY`, encrypted `pg_dump` in `dump-all.sh`), `compose.cell.yml` continuous archive + nightly dumps. Live run to R2 needs the R2 account (T06 prereq) |
 | PDPA tools: export, rectify, delete-or-anonymise, consent flags, retention | T31/T43 | todo | |
 | Diagnostics bundle redacts personal data; uploaded with consent | T40 | todo | |
 | Phone POS: OS lock required where detectable; remote wipe | T28 | todo | |
@@ -78,9 +78,9 @@ Every task updates the rows it touches: set **Status** (`todo` / `partial` / `do
 | Item | Owner | Status | Evidence |
 |---|---|---|---|
 | No secrets in repo; gitleaks pre-commit + CI | T02/T03 | done | pre-commit hook in `lefthook.yml`; CI `gitleaks` job scans full history (`.github/workflows/ci.yml`) |
-| Per-customer secrets generated at provisioning; stored root-only on the server | T06 | todo | |
-| Licence and release signing keys offline; never in CI | T06/T10 | todo | |
-| Containers run as non-root, read-only rootfs where possible | T05/T06 | partial | `apps/api/Dockerfile` runs as `node` (non-root), designed for `--read-only` + tmpfs; Trivy image scan = T06 |
+| Per-customer secrets generated at provisioning; stored root-only on the server | T06 | done | `apps/agent/src/secrets.ts` (`generateCustomerSecrets` CSPRNG) + `commands.ts` writes `.env` mode 0600; `secrets.test.ts` (independence, URL-safe, no migrator leak) |
+| Licence and release signing keys offline; never in CI | T06/T10 | partial | Release: staging signed with a dedicated `STAGING_RELEASE_SIGNING_KEY` secret (lower trust); beta/stable/security-only signed offline (release.yml, T03). Agent embeds only the public key (`AGENT_RELEASE_PUBLIC_KEY`); `bundle.yml` signing step guarded. Licence keys = T10 |
+| Containers run as non-root, read-only rootfs where possible | T05/T06 | partial | `apps/api/Dockerfile` + `apps/agent/Dockerfile` run as `node` (non-root); `infra/compose/customer.compose.template.yml` api `read_only: true` + tmpfs, `cap_drop: ALL`, `no-new-privileges`. Trivy image scan wired in `.github/workflows/bundle.yml` (fail HIGH/CRITICAL). Prod-only prune of the images = follow-up |
 
 ## Supply chain
 | Item | Owner | Status | Evidence |
@@ -89,7 +89,7 @@ Every task updates the rows it touches: set **Status** (`todo` / `partial` / `do
 | Module boundaries enforced by dependency-cruiser (`pnpm run boundaries`) | T02 | done | `.dependency-cruiser.cjs`; fixture + planted-violation tests |
 | osv-scanner, Semgrep CE, Trivy in CI; fail on high/critical | T03 | done | CI jobs `osv-scanner`, `semgrep`, `trivy` (fail on HIGH/CRITICAL). Trivy = fs/secret/misconfig now; image scan with T06 |
 | Renovate grouping; majors reviewed manually | T03 | done | `renovate.json`: grouped non-major, majors need dashboard approval, 7-day minimumReleaseAge, security alerts bypass age |
-| Signed release bundles verified by the agent | T06 | todo | |
+| Signed release bundles verified by the agent | T06 | done | `apps/agent/src/signing.ts` (Ed25519 verify, `verifyOrThrow`) + `release-store.ts` (`fetchVerifiedManifest` verifies before parse) + `manifest.ts` (expand-only enforced); `signing.test.ts`, `release-store.test.ts` (tampered manifest/wrong key/bad length refused) |
 | Signed Windows installer and Android AAB | T21/T28/T46 | todo | |
 
 ## Assurance

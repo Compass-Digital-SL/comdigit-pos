@@ -1,0 +1,32 @@
+# COMDIGIT POS — cell Caddyfile (security.md: "Origin accepts traffic only from
+# Cloudflare; TLS Full (strict)").
+#
+# Cloudflare terminates the public TLS and re-originates to this Caddy over TLS.
+# Caddy imports one generated site file per customer from /etc/caddy/sites/*,
+# written by the agent at provisioning. This template is the global block.
+
+{
+	# No automatic public ACME: Cloudflare is in front. Use the cell's origin
+	# certificate (Cloudflare Origin CA) so the edge-to-origin hop is TLS, and
+	# only Cloudflare's IP ranges may reach the origin (enforced at the host
+	# firewall / provider network; see infra/README.md "Lock origin to Cloudflare").
+	auto_https disable_redirects
+	servers {
+		# Trust Cloudflare's forwarded client IP for logging and rate limiting.
+		trusted_proxies cloudflare
+	}
+}
+
+# Per-customer site files are generated here, e.g. /etc/caddy/sites/acme.conf:
+#
+#   acme.pos.example.com {
+#       tls /opt/comdigit/caddy/origin.pem /opt/comdigit/caddy/origin.key
+#       # Back office + owner dashboard → shared admin container.
+#       handle /admin/* {
+#           reverse_proxy admin:3000
+#       }
+#       # Everything else → this customer's API.
+#       reverse_proxy comdigit-acme-api-1:3000
+#   }
+
+import /etc/caddy/sites/*.conf

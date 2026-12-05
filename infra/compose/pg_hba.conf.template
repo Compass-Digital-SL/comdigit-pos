@@ -1,0 +1,23 @@
+# COMDIGIT POS — pg_hba.conf (hosting-and-cells.md §Isolation point 2).
+# Each login role may connect ONLY to its own database. The agent appends one
+# triple of rows per customer at provisioning; the global rows below are fixed.
+# TYPE  DATABASE        USER            ADDRESS        METHOD
+
+# Local superuser socket for cluster maintenance (agent runs psql here).
+local   all             postgres                       peer
+
+# Cluster superuser over TCP from the cell's data network only, password-auth.
+host    all             postgres        samenet         scram-sha-256
+
+# Reject anything not explicitly allowed below. The agent inserts, per customer:
+#   host  db_<slug>   app_<slug>        samenet   scram-sha-256
+#   host  db_<slug>   migrator_<slug>   samenet   scram-sha-256
+#   host  db_<slug>   readonly_<slug>   samenet   scram-sha-256
+# so app_<slug> can reach db_<slug> and no other database (CONNECT also revoked
+# from PUBLIC). Generated rows are inserted ABOVE this final catch-all:
+
+# --- BEGIN agent-managed per-customer rows ---
+# (generated)
+# --- END agent-managed per-customer rows ---
+
+host    all             all             all             reject
