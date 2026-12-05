@@ -14,6 +14,12 @@ RUN tar -xzf /tmp/walg.tar.gz -C /usr/local/bin \
 COPY dump-all.sh /usr/local/bin/dump-all.sh
 RUN chmod +x /usr/local/bin/dump-all.sh
 
+# Drop privileges: run as the postgres image's built-in unprivileged user
+# (uid 999). Build-time steps above need root; the runtime dump loop and wal-g
+# only talk to Postgres over the socket/network, so no root is required
+# (Trivy DS-0002).
+USER postgres
+
 # Nightly dump at 02:15 cell time; WAL archiving is driven by postgres itself.
 # A real deployment wires this to the host scheduler or a cron sidecar; shown
 # here as the command the cell runs.
