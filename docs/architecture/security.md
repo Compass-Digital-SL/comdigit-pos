@@ -6,8 +6,8 @@ Every task updates the rows it touches: set **Status** (`todo` / `partial` / `do
 | Item | Owner task | Status | Evidence |
 |---|---|---|---|
 | Threat model (STRIDE) for API, POS sync, agent, fleet, printing plugin | T43 | todo | |
-| Trust boundaries documented (overview.md) | T05 | todo | |
-| Module boundary lint (no cross-module table access) | T02/T05 | todo | |
+| Trust boundaries documented (overview.md) | T05 | done | Request flow in `overview.md`; `docs/manuals/developer/05-api-modules-and-routes.md` (per-route pipeline) |
+| Module boundary lint (no cross-module table access) | T02/T05 | done | `.dependency-cruiser.cjs` `no-cross-module-internals`; `apps/api/src/modules/example` imports only via each module's `index.ts` |
 
 ## Authentication
 | Item | Owner | Status | Evidence |
@@ -26,7 +26,7 @@ Every task updates the rows it touches: set **Status** (`todo` / `partial` / `do
 | Cookies `HttpOnly; Secure; SameSite=Lax` (Strict for platform) | T07 | todo | |
 | Idle timeout and absolute timeout; logout revokes server-side | T07 | todo | |
 | Session list + "sign out everywhere"; revoke on password change | T07/T12 | todo | |
-| CSRF protection on cookie-authenticated mutations | T05/T07 | todo | |
+| CSRF protection on cookie-authenticated mutations | T05/T07 | partial | `@fastify/csrf-protection` + signed cookie registered in `apps/api/src/plugins/security.ts`; cookie routes opt in at T07 |
 
 ## Access control
 | Item | Owner | Status | Evidence |
@@ -41,9 +41,9 @@ Every task updates the rows it touches: set **Status** (`todo` / `partial` / `do
 ## Validation, encoding, injection
 | Item | Owner | Status | Evidence |
 |---|---|---|---|
-| Zod validation on all inputs (body, query, params, headers used) | T05 | todo | |
-| Response schema validation (no data leaks) | T05 | todo | |
-| Parameterised SQL only (Drizzle / `sql` template); Semgrep rule bans raw string SQL | T03/T05 | partial | `.semgrep/comdigit.yml` rule `no-raw-string-sql` + fixtures; CI `semgrep` job. Tightened against Drizzle in T05 |
+| Zod validation on all inputs (body, query, params, headers used) | T05 | done | `fastify-type-provider-zod` validator compiler; every route declares `body`/`query`/`params`; `app.integration.test.ts` (422 on bad body) |
+| Response schema validation (no data leaks) | T05 | done | serializer compiler; `response-validation.test.ts` (extra field stripped) + `app.integration.test.ts` (no tenant_id/row_version leak) |
+| Parameterised SQL only (Drizzle / `sql` template); Semgrep rule bans raw string SQL | T03/T05 | partial | `.semgrep/comdigit.yml` rule `no-raw-string-sql` + fixtures; CI `semgrep` job (T03). API uses postgres.js tagged templates only (no string SQL) in T05 |
 | File uploads: type sniffing, size limits, image re-encode, no SVG execution | T13 | todo | |
 | Import files (CSV/XLSX): formula-injection safe on export | T16/T35 | todo | |
 
@@ -51,16 +51,16 @@ Every task updates the rows it touches: set **Status** (`todo` / `partial` / `do
 | Item | Owner | Status | Evidence |
 |---|---|---|---|
 | Strict CSP (nonce-based) for admin, fleet, PWA; Tauri CSP | T11/T21 | todo | |
-| CORS allowlist per instance | T05 | todo | |
-| Security headers (HSTS, XCTO, Referrer-Policy, Permissions-Policy, frame-ancestors) | T05/T11 | todo | |
-| Rate-limit classes (auth, write, read, sync, public) | T05 | todo | |
-| RFC 9457 errors with no stack traces in production | T05 | todo | |
+| CORS allowlist per instance | T05 | done | `@fastify/cors` exact-origin allowlist (`CORS_ORIGINS`; empty = same-origin only) in `apps/api/src/plugins/security.ts` |
+| Security headers (HSTS, XCTO, Referrer-Policy, Permissions-Policy, frame-ancestors) | T05/T11 | partial | `@fastify/helmet` (CSP `default-src 'none'`, HSTS, no-referrer, frame-ancestors none) on the API; nonce CSP for web apps = T11 |
+| Rate-limit classes (auth, write, read, sync, public) | T05 | done | `apps/api/src/registry/rate-classes.ts` + `plugins/rate-limit.ts`; each route declares a `rateClass`; 429 is problem+json |
+| RFC 9457 errors with no stack traces in production | T05 | done | `apps/api/src/errors.ts` (problem+json; generic detail in prod); `errors.test.ts` + `app.integration.test.ts` (404/401/403/409) |
 | Cloudflare WAF managed rules; TLS Full (strict); origin locked to Cloudflare IPs | T06 | todo | |
 
 ## Data protection and privacy
 | Item | Owner | Status | Evidence |
 |---|---|---|---|
-| pino redaction paths for secrets and personal data | T05 | todo | |
+| pino redaction paths for secrets and personal data | T05 | done | `apps/api/src/logger.ts` `REDACT_PATHS` (authorization, cookies, password, pin, token, phone, email); `logger.test.ts` |
 | Sentry PII scrubbing (server + client + Tauri) | T41 | todo | |
 | Backups encrypted (WAL-G libsodium, dumps) | T06 | todo | |
 | PDPA tools: export, rectify, delete-or-anonymise, consent flags, retention | T31/T43 | todo | |
@@ -80,7 +80,7 @@ Every task updates the rows it touches: set **Status** (`todo` / `partial` / `do
 | No secrets in repo; gitleaks pre-commit + CI | T02/T03 | done | pre-commit hook in `lefthook.yml`; CI `gitleaks` job scans full history (`.github/workflows/ci.yml`) |
 | Per-customer secrets generated at provisioning; stored root-only on the server | T06 | todo | |
 | Licence and release signing keys offline; never in CI | T06/T10 | todo | |
-| Containers run as non-root, read-only rootfs where possible | T05/T06 | todo | |
+| Containers run as non-root, read-only rootfs where possible | T05/T06 | partial | `apps/api/Dockerfile` runs as `node` (non-root), designed for `--read-only` + tmpfs; Trivy image scan = T06 |
 
 ## Supply chain
 | Item | Owner | Status | Evidence |

@@ -1,0 +1,12 @@
+**/node_modules
+**/dist
+**/.turbo
+**/*.test.ts
+**/*.spec.ts
+**/coverage
+.git
+.github
+.claude
+docs
+**/*.log
+**/*.tsbuildinfo

@@ -1,0 +1,9 @@
+import { exampleRoutes } from "./modules/example/index.js";
+import type { AnyRouteDef } from "./registry/define-route.js";
+
+/**
+ * The full set of registry routes, aggregated from each module's public
+ * entrypoint. `app.ts` registers these on Fastify; `routes:check` validates
+ * them. A module is wired in by adding its `*Routes` array here.
+ */
+export const allRoutes: AnyRouteDef[] = [...exampleRoutes];

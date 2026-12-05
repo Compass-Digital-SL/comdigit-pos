@@ -17,6 +17,8 @@
       "!**/coverage",
       "!**/node_modules",
       "!packages/config/boundaries-fixtures",
+      "!packages/sdk/src/generated",
+      "!packages/sdk/openapi.json",
       "!.semgrep",
       "!pnpm-lock.yaml"
     ]

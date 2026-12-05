@@ -17,7 +17,7 @@ Status values: `todo` · `in-progress` · `in-review` (PR open) · `done` (merge
 | T02 | Monorepo scaffold and toolchain | done | TBD | #2 |
 | T03 | CI pipeline, quality gates and release automation | done | TBD | #3 |
 | T04 | Database foundation | in-review | TBD | #4 |
-| T05 | API skeleton and worker | todo | TBD | |
+| T05 | API skeleton and worker | in-review | TBD | #5 |
 | T06 | Hosting blueprint, Compass ops and agent v0 | todo | TBD | |
 | T07 | Staff identity and email | todo | TBD | |
 | T08 | Tenancy and organisation | todo | TBD | |
@@ -66,6 +66,128 @@ Status values: `todo` · `in-progress` · `in-review` (PR open) · `done` (merge
 - **No native mobile app in R1** (product-owner directive, 2026-12-04). Mobile = the **PWA in a browser**; the owner logs in via his phone's browser. The native **Tauri Android app** + **Bluetooth Classic SPP** printing are deferred to a future release. Mobile printing in R1 = **HTML print preview**; device printing tested later (T44). Recorded as **[ADR-0013-A1](../adr/0013-A1-defer-native-mobile-app.md)** (**Accepted**, ratified 2026-12-04); ADR-0013/0012 bodies, MASTER-PLAN §2/§7 and tasks T28/T36 updated to match.
 
 ## Handoff log (newest first)
+
+### T05 — API skeleton and worker — 2026-12-04
+- **Built:** `apps/api` (`@comdigit/api`) — the Fastify 5 modular-monolith
+  skeleton every module plugs into. Branched from the **T04 branch tip**
+  (`feature/CDPOS-T04-database-foundation`), not `main`: T05 depends on T04's
+  `packages/db` and T04 is still in-review (not merged), so branching from `main`
+  would lack the DB layer. Same pre-merge-stacking pattern T04 used on T02.
+  - **Config** (`src/config.ts`): Zod-validated env → `AppConfig`. `ROLE` is a
+    comma list (`api` / `worker` / `api,worker`, ADR-0002); fails fast on a bad
+    env and on a default cookie secret in production.
+  - **Logging** (`src/logger.ts`): pino with a `REDACT_PATHS` list covering
+    authorization, cookies, `password`/`pin`/`token`/`secret`, phone and email
+    (one and two levels deep); request ids are UUIDv7, echoed as `x-request-id`.
+  - **Errors** (`src/errors.ts`): RFC 9457 `application/problem+json`; generic
+    detail + no stack in production; typed `ApiError` subclasses.
+  - **Security** (`src/plugins/security.ts`): `@fastify/helmet` (locked CSP, HSTS,
+    no-referrer, frame-ancestors none), `@fastify/cors` exact-origin allowlist
+    (`CORS_ORIGINS`; empty = same-origin only), `@fastify/cookie` +
+    `@fastify/csrf-protection` registered for the cookie routes T07 adds.
+  - **Rate limiting** (`src/plugins/rate-limit.ts`, `registry/rate-classes.ts`):
+    classes `auth/write/read/sync/public`; each route declares one; 429 is
+    problem+json. Tuned in T42.
+  - **Route registry** (`src/registry/`): `defineRoute({ method, url, module,
+    permission, rateClass, schema:{body,query,params,response} })`.
+    `routes:check` (CLI `pnpm --filter api routes:check` **and** unit test
+    `registry/check.test.ts`) fails on any route missing module/permission/
+    rateClass/response schema, or a duplicate.
+  - **OpenAPI** (`src/plugins/openapi.ts`): `@fastify/swagger` +
+    `fastify-type-provider-zod` emit OpenAPI 3.1 from the Zod schemas; served at
+    `GET /openapi.json`; `openapi:emit` writes `packages/sdk/openapi.json`.
+  - **SDK generation** (`packages/sdk`): `scripts/generate.mjs` reads that spec
+    and emits `src/generated/endpoints.ts` (typed endpoint manifest). Wired up;
+    the full typed client grows with modules.
+  - **Tenant transaction + DB accessor** (`src/db.ts`): `TenantDatabase.
+    runInTenantTx` reserves a connection, `BEGIN`, `SET LOCAL app.tenant_id`
+    (+ user/location), hands the handler a **branded `TenantTx`** and commits/
+    rolls back. The brand cannot be constructed by app code and no un-scoped
+    query function is exported — so there is no query path outside a tenant tx.
+  - **Idempotency** (`src/idempotency.ts`): POST `Idempotency-Key` — lookup,
+    pending marker, side effects and stored response share the request tx; a
+    replay returns the stored response (header `idempotent-replayed: true`)
+    without re-running the handler; key reused with a different body → 409.
+  - **Outbox + worker** (`src/outbox.ts`, `src/worker/`): `enqueueOutbox` writes
+    in the request tx; the worker drains each tenant's pending rows under its GUC
+    with `FOR UPDATE SKIP LOCKED` through an **idempotent consumer**
+    (at-least-once delivery, exactly-once effects). Background jobs on **pg-boss**
+    (`ROLE=worker`), which uses `PGBOSS_DATABASE_URL` (schema-creating role) not
+    the app role.
+  - **Health + shutdown** (`src/health.ts`, `src/main.ts`): `/healthz`
+    (liveness), `/readyz` (DB check → 503 when down); graceful SIGTERM/SIGINT
+    drain of HTTP + worker.
+  - **Example module** (`src/modules/example/`): list / get / create (create
+    supports Idempotency-Key and emits an outbox event) — the pattern every
+    module copies; public surface = routes + service only.
+  - **Container** (`apps/api/Dockerfile`): multi-stage `node:26-bookworm-slim`,
+    runs as non-root `node`, built for `--read-only` rootfs + tmpfs; node-only
+    healthcheck (no curl).
+  - **New DB tables** (added to `packages/db`, the correct home for schema):
+    `outbox` and `idempotency_keys`, both `tenantTable()`s (so they inherit FORCE
+    RLS + trigger + grants from the registry) with migration
+    `0003_api_skeleton.sql`. The T04 generated isolation suite now also covers
+    them (still green).
+- **Verified (Windows, Node 26.12.1, pnpm 11.5.0, Postgres 18 in Docker):**
+  - `pnpm verify` green (lint, boundaries, typecheck, test, build — 15 tasks).
+  - `pnpm --filter api test` → 19 unit tests (config, logger redaction, errors,
+    registry check incl. the real registry, response-strip).
+  - `pnpm --filter api test:integration` → 14 tests (real PG): tenant tx + RLS
+    isolation, response strips DB-only columns, **unscoped app-role query = 0
+    rows**, **per-route IDOR** (A cannot GET B's item by id → 404), Idempotency
+    replay (handler not re-run) + key-reuse 409, **outbox exactly-once** +
+    redelivery dedup, RFC 9457 404/401/403/422, stub guard 403, health, request
+    id; plus the **hello-route ≤ 5 ms p95** baseline (`/healthz`, 3000 samples).
+  - `pnpm --filter db test:integration` → 13 tests still green with the two new
+    tenant tables.
+  - **Docker image** builds (`docker build -f apps/api/Dockerfile`) and runs:
+    `whoami` = `node` (non-root), `GET /healthz` → `{"status":"ok"}` with an
+    `x-request-id`. Trivy not installed locally → image scan is T06.
+- **Decisions / deviations (reviewer's eye):**
+  1. **Identity + permissions are stubs (in scope).** `resolveIdentity`
+     (`src/context.ts`) reads `x-tenant-id`/`x-user-id`/`x-location-id` headers;
+     `stubPermissionGuard` allows all (and denies via `x-deny-permissions` for
+     tests). T07 (auth) and T09 (RBAC) replace exactly these two files; every
+     route keeps working.
+  2. **outbox/idempotency_keys live in `packages/db`**, not `apps/api` — schema +
+     migrations are db's job (T04), and making them `tenantTable()`s gives them
+     RLS/trigger/grants for free and folds them into the isolation suite.
+  3. **pg-boss** uses the node-postgres driver and its own `pgboss` schema, so it
+     connects with a schema-creating role (`PGBOSS_DATABASE_URL`), never the app
+     role. The dispatcher's "exactly once" comes from `SKIP LOCKED` + the
+     idempotent consumer, not from pg-boss.
+  4. **Response bigint handling:** `example_items.price` (bigint) comes back from
+     postgres.js as a string; the service maps it to a JS number for the DTO
+     (minor units fit a safe integer at example scale). Real modules will decide
+     per field; a shared money codec is a `packages/core` concern.
+  5. **Local Postgres quirk:** the dev-compose `comdigit-pg` container was not
+     publishing host :5432 (host 5432 is occupied by another postgres that
+     rejects `postgres/postgres`), so integration runs used
+     `DATABASE_ADMIN_URL=postgres://postgres:postgres@localhost:5433/postgres`
+     (the T04 container). In CI the PG18 service container is on :5432 and no env
+     is needed.
+- **Out of scope → follow-ups:**
+  - **Isolation-test CI gate on schema changes (T03):** both `@comdigit/db` and
+    `@comdigit/api` integration suites are the gate (the db suite flags a
+    missing-RLS table; the api suite proves per-route IDOR). Wire them into T03's
+    `integration` job to run on PRs that touch `packages/db/**` or `apps/api/**`.
+    Mechanism exists; only the workflow YAML (on the T03 branch) is pending.
+  - **IDOR fuzzing coverage:** the pattern is established (example GET-by-id).
+    As modules add id-addressable routes, add the same cross-tenant 404 check;
+    consider a generated per-route fuzzer once the tenancy module (T08) can mint
+    two tenants.
+  - **Worker tenant discovery (T08):** the dispatcher takes an injected tenant
+    list; wire it to enumerate the DB's tenants. Real outbox consumers
+    (notifications/SSE/webhooks) arrive with their modules.
+  - **Trivy image scan (T06):** Dockerfile is non-root; the scan + read-only
+    rootfs runtime wiring land with hosting (T06).
+- **How to test:**
+  - `docker compose -f docker-compose.dev.yml up -d pg` (or any PG18; set
+    `DATABASE_ADMIN_URL` if not reachable as `postgres/postgres` on :5432).
+  - `pnpm verify` → green. `pnpm --filter api test:integration` and
+    `pnpm --filter db test:integration` → green.
+  - `pnpm --filter api build && pnpm --filter api routes:check` → 3 routes OK.
+  - Emit + regenerate SDK: `pnpm --filter api openapi:emit && pnpm --filter sdk generate`.
 
 ### T04 — Database foundation — 2026-12-04
 - **Built:** `packages/db` (`@comdigit/db`) — the database foundation every later
@@ -154,6 +276,7 @@ Status values: `todo` · `in-progress` · `in-review` (PR open) · `done` (merge
   - `pnpm verify` → green. `pnpm --filter db test:integration` → 13 tests green.
   - To watch the suite fail on a missing policy: add a tenant table without
     `tenantTable()`/RLS — `src/isolation.integration.test.ts` flags it.
+
 ### T03 — CI pipeline, quality gates and release automation — 2026-12-04
 - **Built:** GitHub Actions CI + release automation + repo hygiene, with the
   GitHub-Free compensating controls (ADR-0015). All new config; no app code,
