@@ -1,4 +1,5 @@
 import "fastify";
+import type { Auth } from "./modules/identity/auth.js";
 
 /**
  * Route registry metadata carried on each route's `config` so it is
@@ -10,5 +11,10 @@ declare module "fastify" {
   interface FastifyContextConfig {
     module?: string;
     permission?: string;
+  }
+
+  /** The Better Auth instance, decorated onto the app in `buildApp` (T07). */
+  interface FastifyInstance {
+    auth: Auth;
   }
 }

@@ -31,6 +31,10 @@ describe("logger redaction", () => {
       pin: "1234",
       token: "tok_live_abc",
       user: { phone: "+94771234567", email: "jane@example.com", pin: "9999" },
+      // T07: email-provider and auth credentials must also be scrubbed.
+      email_config: { smtpPass: "smtp-pw-secret", apiKey: "re_live_key", pass: "plain-pw" },
+      resendApiKey: "re_top_level",
+      brevoApiKey: "xkeysib-top",
     });
 
     for (const leak of [
@@ -43,6 +47,11 @@ describe("logger redaction", () => {
       "+94771234567",
       "jane@example.com",
       "9999",
+      "smtp-pw-secret",
+      "re_live_key",
+      "plain-pw",
+      "re_top_level",
+      "xkeysib-top",
     ]) {
       expect(out).not.toContain(leak);
     }

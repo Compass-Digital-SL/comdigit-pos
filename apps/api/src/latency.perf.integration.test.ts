@@ -28,6 +28,27 @@ const config: AppConfig = {
   corsOrigins: [],
   cookieSecret: "test-cookie-secret-abcdef",
   bodyLimit: 1_048_576,
+  auth: {
+    appName: "COMDIGIT POS",
+    secret: "test-auth-secret-abcdef0123456789",
+    baseURL: "http://localhost:3000",
+    basePath: "/api/auth",
+    trustedOrigins: ["http://localhost:3000"],
+    require2fa: false,
+    totpIssuer: "COMDIGIT POS",
+    breachedPasswordCheck: false,
+    minPasswordLength: 10,
+    sessionIdleTimeoutSeconds: 28_800,
+    sessionAbsoluteTimeoutSeconds: 43_200,
+    sessionRefreshSeconds: 3_600,
+  },
+  email: {
+    provider: "capture",
+    from: "no-reply@comdigit.test",
+    smtpHost: "localhost",
+    smtpPort: 1025,
+    smtpSecure: false,
+  },
 };
 
 beforeAll(async () => {
