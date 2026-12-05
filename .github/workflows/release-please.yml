@@ -1,0 +1,26 @@
+name: Release Please
+
+# Conventional Commits drive a single platform version and changelog
+# (ADR-0015). Manifest mode, one component for the whole platform. Merging the
+# Release PR tags vX.Y.Z, which triggers release.yml.
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: googleapis/release-please-action@v4
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+          # Default GITHUB_TOKEN. Note (ADR-0015): a PR opened by this token
+          # does not itself trigger other workflows; CI still runs because the
+          # Release PR is a normal branch → PR.
+          token: ${{ github.token }}

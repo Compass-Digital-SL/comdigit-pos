@@ -43,7 +43,7 @@ Every task updates the rows it touches: set **Status** (`todo` / `partial` / `do
 |---|---|---|---|
 | Zod validation on all inputs (body, query, params, headers used) | T05 | done | `fastify-type-provider-zod` validator compiler; every route declares `body`/`query`/`params`; `app.integration.test.ts` (422 on bad body) |
 | Response schema validation (no data leaks) | T05 | done | serializer compiler; `response-validation.test.ts` (extra field stripped) + `app.integration.test.ts` (no tenant_id/row_version leak) |
-| Parameterised SQL only (Drizzle / `sql` template); Semgrep rule bans raw string SQL | T03/T05 | partial | API uses postgres.js tagged templates only (no string SQL); Semgrep rule = T03 |
+| Parameterised SQL only (Drizzle / `sql` template); Semgrep rule bans raw string SQL | T03/T05 | partial | `.semgrep/comdigit.yml` rule `no-raw-string-sql` + fixtures; CI `semgrep` job (T03). API uses postgres.js tagged templates only (no string SQL) in T05 |
 | File uploads: type sniffing, size limits, image re-encode, no SVG execution | T13 | todo | |
 | Import files (CSV/XLSX): formula-injection safe on export | T16/T35 | todo | |
 
@@ -77,7 +77,7 @@ Every task updates the rows it touches: set **Status** (`todo` / `partial` / `do
 ## Secrets and configuration
 | Item | Owner | Status | Evidence |
 |---|---|---|---|
-| No secrets in repo; gitleaks pre-commit + CI | T02/T03 | partial | pre-commit hook wired in `lefthook.yml` (needs the `gitleaks` binary on PATH); CI scan in T03 |
+| No secrets in repo; gitleaks pre-commit + CI | T02/T03 | done | pre-commit hook in `lefthook.yml`; CI `gitleaks` job scans full history (`.github/workflows/ci.yml`) |
 | Per-customer secrets generated at provisioning; stored root-only on the server | T06 | done | `apps/agent/src/secrets.ts` (`generateCustomerSecrets` CSPRNG) + `commands.ts` writes `.env` mode 0600; `secrets.test.ts` (independence, URL-safe, no migrator leak) |
 | Licence and release signing keys offline; never in CI | T06/T10 | partial | Release: staging signed with a dedicated `STAGING_RELEASE_SIGNING_KEY` secret (lower trust); beta/stable/security-only signed offline (release.yml, T03). Agent embeds only the public key (`AGENT_RELEASE_PUBLIC_KEY`); `bundle.yml` signing step guarded. Licence keys = T10 |
 | Containers run as non-root, read-only rootfs where possible | T05/T06 | partial | `apps/api/Dockerfile` + `apps/agent/Dockerfile` run as `node` (non-root); `infra/compose/customer.compose.template.yml` api `read_only: true` + tmpfs, `cap_drop: ALL`, `no-new-privileges`. Trivy image scan wired in `.github/workflows/bundle.yml` (fail HIGH/CRITICAL). Prod-only prune of the images = follow-up |
@@ -87,8 +87,8 @@ Every task updates the rows it touches: set **Status** (`todo` / `partial` / `do
 |---|---|---|---|
 | pnpm `minimumReleaseAge` (7 days), install-script allowlist (`allowBuilds`, pnpm 11's renamed `onlyBuiltDependencies`), `strictPeerDependencies`, committed lockfile | T02 | done | `pnpm-workspace.yaml`; `--frozen-lockfile` enforced in CI (T03) |
 | Module boundaries enforced by dependency-cruiser (`pnpm run boundaries`) | T02 | done | `.dependency-cruiser.cjs`; fixture + planted-violation tests |
-| osv-scanner, Semgrep CE, Trivy in CI; fail on high/critical | T03 | todo | |
-| Renovate grouping; majors reviewed manually | T03 | todo | |
+| osv-scanner, Semgrep CE, Trivy in CI; fail on high/critical | T03 | done | CI jobs `osv-scanner`, `semgrep`, `trivy` (fail on HIGH/CRITICAL). Trivy = fs/secret/misconfig now; image scan with T06 |
+| Renovate grouping; majors reviewed manually | T03 | done | `renovate.json`: grouped non-major, majors need dashboard approval, 7-day minimumReleaseAge, security alerts bypass age |
 | Signed release bundles verified by the agent | T06 | done | `apps/agent/src/signing.ts` (Ed25519 verify, `verifyOrThrow`) + `release-store.ts` (`fetchVerifiedManifest` verifies before parse) + `manifest.ts` (expand-only enforced); `signing.test.ts`, `release-store.test.ts` (tampered manifest/wrong key/bad length refused) |
 | Signed Windows installer and Android AAB | T21/T28/T46 | todo | |
 
