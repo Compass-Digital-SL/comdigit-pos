@@ -1,0 +1,9 @@
+/**
+ * Schema barrel. Importing this module registers every tenant table (via the
+ * {@link tenantTable} side effect), which is what `migrate()` and the isolation
+ * suite rely on. Add new table modules here as tasks build them.
+ */
+export * from "./_helpers.js";
+export * from "./example-items.js";
+export * from "./example-ledger.js";
+export * from "./rls.js";

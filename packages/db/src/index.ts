@@ -1,11 +1,18 @@
 /**
- * @comdigit/db
- * Drizzle schema, migrations, RLS, seeds, synthetic data, test harness.
+ * @comdigit/db — Drizzle schema, migrations, RLS, per-customer provisioning,
+ * seeds, synthetic data and the generated isolation test harness.
  *
- * Scaffold placeholder (T02). Real implementation arrives in a later task.
+ * See docs/manuals/developer/04-database-and-migrations.md.
  */
 export const packageName = "@comdigit/db";
 
-export function describe(): string {
-  return packageName;
-}
+export * from "./client.js";
+export * from "./env.js";
+export * from "./lint/expand-contract.js";
+export * from "./migrate.js";
+export * from "./names.js";
+export * from "./provision.js";
+export * from "./schema/index.js";
+export { exampleItemsSeeder } from "./seed/example.js";
+export * from "./seed/index.js";
+export * from "./synthetic/index.js";
