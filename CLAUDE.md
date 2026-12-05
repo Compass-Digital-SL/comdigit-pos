@@ -87,6 +87,12 @@ docs/             plan/, adr/, architecture/, manuals/, runbooks/
 - `playwright-cli` must be allowed first: `lean-ctx allow playwright-cli`.
 - Docker is available for local Postgres.
 
+### Session tooling (keep context lean)
+This repo is a codebase. The only MCP tooling a normal task needs is **lean-ctx** (`ctx_*`: read, search, tree, glob, patch) plus the editor's built-in file/git/PR tools. Prefer `ctx_*` over native Grep/Glob (denied by policy) and over `cat`/`ls`/`find`.
+- **Do not enable business-ops connectors for codebase work.** The `small-business` plugin (Gmail, Shopify, Drive/Calendar/Sheets, QuickBooks, Stripe, HubSpot, Atlassian, ElevenLabs, etc.) loads hundreds of irrelevant tools and burns context. It is disabled by default; enable it (or individual connectors via `/mcp`) only for a task that genuinely needs one, then disable it again.
+- `claude-security` (scan agents, `/code-review`) is relevant to this security-sensitive POS — keep it.
+- Secrets never live in config that ships or syncs: keep API keys out of `~/.claude/settings.json` (use `env` from a local, git-ignored source) and out of the repo (`.env.example` only; gitleaks enforces).
+
 ## 6. Definition of Done (every task)
 - [ ] Every acceptance criterion in the task file is demonstrated (tests, or screenshots for UI) and ticked in the PR.
 - [ ] `pnpm verify` green locally and in CI.
