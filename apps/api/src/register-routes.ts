@@ -5,6 +5,7 @@ import type { TenantAccess, TenantDatabase } from "./db.js";
 import { ForbiddenError } from "./errors.js";
 import { withIdempotency } from "./idempotency.js";
 import type { Auth } from "./modules/identity/auth.js";
+import { assertModuleAvailable } from "./modules/settings/index.js";
 import { enforcePermission } from "./plugins/permission-guard.js";
 import { rateLimitConfigFor } from "./plugins/rate-limit.js";
 import type { AnyRouteDef, RouteContext } from "./registry/define-route.js";
@@ -107,6 +108,14 @@ export function registerRoute(
           request,
           reply,
         };
+
+        // T10 module guard: a licensable module must be licensed + enabled for
+        // the tenant, or its routes return 403. Always-on modules are never
+        // gated; when no user is resolved (legacy stub) the guard is skipped,
+        // as the permission guard is. Runs inside the request tx (RLS-scoped).
+        if (identity.userId) {
+          await assertModuleAvailable(tx, identity.tenantId, def.module);
+        }
 
         if (idempotencyKey) {
           const outcome = await withIdempotency(

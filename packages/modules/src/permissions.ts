@@ -118,7 +118,17 @@ export const PERMISSIONS: readonly Permission[] = [
   // Administration
   perm("users.manage", "users", "Manage staff users and memberships", { sensitive: true }),
   perm("roles.manage", "roles", "Manage roles and permissions", { sensitive: true }),
-  perm("settings.manage", "settings", "Manage tenant settings", { sensitive: true }),
+  perm("settings.read", "settings", "View settings, modules and licence"),
+  perm("settings.manage", "settings", "Manage tenant settings and module enablement", {
+    sensitive: true,
+  }),
+  // Licence install/replace is a Compass platform action: not assignable, so no
+  // tenant role (Owner included) holds it — only a platform admin, who bypasses
+  // the guard, can perform it (ADR-0010 "platform role").
+  perm("licence.install", "settings", "Install or replace the instance licence", {
+    sensitive: true,
+    assignable: false,
+  }),
   perm("audit.read", "audit", "Read the audit log", { sensitive: true }),
   // Self-service (any authenticated member; not role-assignable)
   perm("identity.self.read", "identity", "Read own identity", {

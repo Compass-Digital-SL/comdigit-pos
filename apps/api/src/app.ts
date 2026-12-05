@@ -15,6 +15,7 @@ import { openapiPlugin } from "./plugins/openapi.js";
 import { rateLimitPlugin } from "./plugins/rate-limit.js";
 import { securityPlugin } from "./plugins/security.js";
 import { registerRoutes } from "./register-routes.js";
+import type { AnyRouteDef } from "./registry/define-route.js";
 import { allRoutes } from "./routes.js";
 
 /**
@@ -30,9 +31,11 @@ export interface BuiltApp {
   auth: Auth;
 }
 
-/** Test seams: supply an email adapter instead of building one from config. */
+/** Test seams: supply an email adapter and/or extra registry routes. */
 export interface BuildAppOverrides {
   email?: EmailAdapter;
+  /** Extra routes appended to the registry (used by tests to exercise the guard). */
+  extraRoutes?: AnyRouteDef[];
 }
 
 export async function buildApp(
@@ -60,6 +63,8 @@ export async function buildApp(
   const auth = createAuth({ config, sql: authSql, email });
   // Expose the Better Auth instance to registry route handlers.
   app.decorate("auth", auth);
+  // The licence verification key (T10): embedded by default, pinnable per instance.
+  app.decorate("licenceVerifyKey", config.licencePublicKey);
 
   // Echo the request id so clients and logs can correlate.
   app.addHook("onSend", async (request, reply, payload) => {
@@ -77,7 +82,7 @@ export async function buildApp(
   // Better Auth's own endpoints (sign-in/up, verify, reset, 2FA, sessions).
   registerAuthRoutes(app, auth, config);
   // The registry routes (example + identity), each wrapped in the request pipeline.
-  registerRoutes(app, db, auth, config, allRoutes);
+  registerRoutes(app, db, auth, config, [...allRoutes, ...(overrides.extraRoutes ?? [])]);
 
   app.addHook("onClose", async () => {
     await db.close();

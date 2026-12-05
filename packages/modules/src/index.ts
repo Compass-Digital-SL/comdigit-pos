@@ -10,5 +10,8 @@ export function describe(): string {
   return packageName;
 }
 
+export * from "./licence.js";
+export * from "./module-registry.js";
 export * from "./permissions.js";
 export * from "./roles.js";
+export * from "./settings.js";

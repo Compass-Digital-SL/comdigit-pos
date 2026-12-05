@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { assignRole, type Sql, seedDemoTenant } from "@comdigit/db";
+import { assignRole, type Sql, seedDemoTenant, seedLicence, seedLicenceDoc } from "@comdigit/db";
 import { asTenant, provisionTestCustomer, type TestCustomer } from "@comdigit/db/testing";
 import type { FastifyInstance } from "fastify";
 import { uuidv7 } from "uuidv7";
@@ -71,6 +71,7 @@ function configFor(databaseUrl: string): AppConfig {
       smtpSecure: false,
     },
     tenant: { tenantId: undefined, multiTenant: true },
+    licencePublicKey: "u9DHFUpJHLdUZY7-f7Ssfqop7RTqnLdnlkVxA3mOV70",
   };
 }
 
@@ -123,6 +124,9 @@ beforeAll(async () => {
   });
   mainLocationId = seeded.locationIdsByCode.MAIN as string;
   branchLocationId = seeded.locationIdsByCode.BR01 as string;
+
+  // Permissive licence so T10 limits do not interfere with the RBAC matrix here.
+  await seedLicence(appSql, tenantId, seedLicenceDoc());
 
   ({ app } = await buildApp(configFor(customer.creds.roles.app.url), { email }));
   await app.ready();

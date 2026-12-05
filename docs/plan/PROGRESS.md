@@ -22,7 +22,7 @@ Status values: `todo` · `in-progress` · `in-review` (PR open) · `done` (merge
 | T07 | Staff identity and email | done | TBD | #9 |
 | T08 | Tenancy and organisation | in-review | TBD | (PR pending) |
 | T09 | RBAC, manager override and audit log | in-review | TBD | (PR pending) |
-| T10 | Modules, licence and settings | todo | TBD | |
+| T10 | Modules, licence and settings | in-review | TBD | (PR pending) |
 | T11 | Design system and admin shell | todo | TBD | |
 | T12 | User management and platform tools | todo | TBD | |
 | T13 | Catalog model and API | todo | TBD | |
@@ -66,6 +66,85 @@ Status values: `todo` · `in-progress` · `in-review` (PR open) · `done` (merge
 - **No native mobile app in R1** (product-owner directive, 2026-12-04). Mobile = the **PWA in a browser**; the owner logs in via his phone's browser. The native **Tauri Android app** + **Bluetooth Classic SPP** printing are deferred to a future release. Mobile printing in R1 = **HTML print preview**; device printing tested later (T44). Recorded as **[ADR-0013-A1](../adr/0013-A1-defer-native-mobile-app.md)** (**Accepted**, ratified 2026-12-04); ADR-0013/0012 bodies, MASTER-PLAN §2/§7 and tasks T28/T36 updated to match.
 
 ## Handoff log (newest first)
+
+### T10 — Modules, licence and settings — 2026-12-05
+
+- **Built:**
+  - **Module registry** (`packages/modules/src/module-registry.ts`):
+    `defineModule`, the full R1 catalogue as definitions (empty feature stubs) —
+    the 21 licensable modules + the 9 always-on spine modules (identity, tenancy,
+    access, settings, catalog, inventory, audit, sync, printing, `licensable:false`)
+    — plus `resolveDependencies` (transitive closure, cycle-safe),
+    `missingDependencies`, `dependentsOf`, and `isLicensableModule`. Each module
+    carries permissions (governed by `permissions.ts`) and a Zod settings schema
+    whose defaults are the platform-level settings.
+  - **Licence** (`src/licence.ts`): Zod `LicencePayload`/`SignedLicence`, offline
+    **Ed25519** `signLicence`/`verifyLicence` (embedded dev public key
+    `COMPASS_LICENCE_PUBLIC_KEY`, overridable per instance), canonical
+    (sorted-key) signing bytes, `DEMO_LICENCE` (1 loc / 2 term / 3 users,
+    pos-core) for missing-licence demo mode, `serviceStatusOf` (ok |
+    support_expired), `isModuleLicensed`, `licensedModuleIds` (dependency closure).
+    Node `crypto` only (mirrors agent/signing.ts). Added `zod` + `@types/node` to
+    the modules package.
+  - **Settings** (`src/settings.ts`): pure `resolveModuleSettings` merging
+    platform→tenant→location→terminal (most specific wins) then schema-validating;
+    `validateSettingsOverride`, `platformDefaults`. Property-tested.
+  - **DB** (`migrations/0007_modules_licence_settings.sql` + `schema/licensing.ts`):
+    `tenant_licences` (installed signed licence; latest row_version = current),
+    `tenant_modules` (explicit enable/disable), `tenant_settings` (scope enum
+    `settings_scope` + nullable `scope_id` + jsonb `values`, scope_id CHECK). All
+    `tenantTable()` → FORCE RLS + grants + isolation suite automatically. Seeds:
+    `seedLicence`/`insertLicence`/`setModuleEnabled` + `seedLicenceDoc` (a
+    well-formed licence for the *read* path in tests; the install route verifies
+    the signature).
+  - **API `settings` module** (`apps/api/src/modules/settings/`): licence status +
+    install (`licence.install`, platform-only), module list/enable/disable with
+    dependency enforcement, settings get/set (schema-validated, scoped),
+    `/me/capabilities` (modules + permissions + limits + key settings, self-service),
+    all audited and behind a 5 s per-tenant cache (invalidated on write). The
+    **module guard** runs in `register-routes` inside the request tx
+    (`assertModuleAvailable` → 403 module-not-licensed/module-disabled); always-on
+    modules are never gated. **Limits** enforced on create via
+    `assertCreateWithinLicence` (wired into tenancy location/terminal creates;
+    phones count as terminals). New permissions `settings.read` and
+    `licence.install` (assignable:false).
+  - **CLI** `scripts/licence/licence-sign.mjs` (`keygen` + `sign`, offline key).
+    Contracts `packages/contracts/src/modules.ts`. Config `LICENCE_PUBLIC_KEY`
+    (default = embedded), decorated as `app.licenceVerifyKey`. Added
+    `buildApp({ extraRoutes })` test seam.
+- **Decisions / deviations:**
+  - Licence install restricted to platform admin by making `licence.install`
+    non-assignable (no tenant role, Owner included, holds it) — ADR-0010 "platform
+    role". The verify key is config-pinnable so tests sign with an ephemeral key.
+  - `scope` is a Postgres enum, not text+CHECK, so the generated isolation probe
+    inserts cleanly (its first label `tenant` + null scope_id satisfies the
+    scope_id CHECK). Dropped the redundant text CHECK.
+  - Selling is never blocked: expired service only sets `serviceStatus =
+    support_expired`; module routes keep working (proven in the integration test).
+  - R1 modules ship as empty stubs (no routes yet), so the module guard is proven
+    end-to-end with a test-only licensable probe route via `extraRoutes`.
+  - The existing tenancy/access integration tests seed a permissive licence
+    (`seedLicenceDoc`) so the new limit gate doesn't change their T08/T09 assertions.
+  - Built on the **T09 branch** (T08/T09 still PR-pending) — stacked; needs T08→T09
+    merged first.
+- **Follow-ups:**
+  - Wire `assertCreateWithinLicence(ctx, "user")` into the membership/user-create
+    path when it lands (T12); the helper exists and is exercised via the limit test.
+  - Back-office module toggles + settings UI (T12/T38); fleet console licence
+    issuing UI (T39) replaces the CLI.
+  - Daily/startup licence re-verification + reminder scheduling (T39/T41); hostname
+    → tenant mapping unaffected.
+- **How to test:**
+  - `pnpm verify` — green (lint, boundaries, typecheck, unit, build). Unit adds
+    `packages/modules` registry/settings/licence tests (sign/verify/tamper/demo,
+    4-level merge property test). `pnpm --filter api routes:check` → 25 routes.
+  - Integration (Postgres 18 on :5432, or set `PG*`): `PGHOST=127.0.0.1 PGPORT=5432
+    PGUSER=postgres PGPASSWORD=postgres PGDATABASE=postgres pnpm -r run test:integration`.
+    `settings.integration.test.ts` covers demo mode, tamper rejection, platform-only
+    install, module guard (not-licensed/disabled) + capabilities, dependency
+    enable/disable, limits (locations + phones-count-as-terminals), the settings
+    hierarchy + 422 validation, and expired-service-does-not-block. The generated
+    isolation suite now also covers the three new tables.
 
 ### T09 — RBAC, manager override and audit log — 2026-12-05
 

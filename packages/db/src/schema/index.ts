@@ -9,6 +9,7 @@ export * from "./audit.js";
 export * from "./example-items.js";
 export * from "./example-ledger.js";
 export * from "./idempotency.js";
+export * from "./licensing.js";
 export * from "./outbox.js";
 export * from "./rls.js";
 export * from "./tenancy.js";

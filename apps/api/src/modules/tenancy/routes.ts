@@ -10,6 +10,7 @@ import {
   TerminalResponse,
 } from "@comdigit/contracts";
 import { type AnyRouteDef, defineRoute } from "../../registry/define-route.js";
+import { assertCreateWithinLicence } from "../settings/index.js";
 import {
   createLocation,
   createTerminal,
@@ -60,6 +61,7 @@ const createLocationRoute = defineRoute({
   summary: "Create a location (supports Idempotency-Key; emits an outbox event).",
   schema: { body: CreateLocation, response: CreateLocationResponse },
   handler: async (ctx, input) => {
+    await assertCreateWithinLicence(ctx, "location");
     ctx.reply.code(201);
     const location = await createLocation(ctx.tx, input.body);
     return { location, event: { topic: LOCATION_CREATED } };
@@ -98,6 +100,7 @@ const createTerminalRoute = defineRoute({
     "Create a terminal tied to a location (supports Idempotency-Key; emits an outbox event).",
   schema: { body: CreateTerminal, response: CreateTerminalResponse },
   handler: async (ctx, input) => {
+    await assertCreateWithinLicence(ctx, "terminal");
     ctx.reply.code(201);
     const terminal = await createTerminal(ctx.tx, input.body);
     return { terminal, event: { topic: TERMINAL_CREATED } };

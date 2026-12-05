@@ -254,7 +254,14 @@ importers:
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
   packages/modules:
+    dependencies:
+      zod:
+        specifier: ^4
+        version: 4.6.7
     devDependencies:
+      '@types/node':
+        specifier: ^26
+        version: 26.6.11
       typescript:
         specifier: ^7
         version: 7.0.2

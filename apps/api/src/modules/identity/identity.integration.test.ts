@@ -60,6 +60,7 @@ function configFor(databaseUrl: string): AppConfig {
       smtpSecure: false,
     },
     tenant: { tenantId: undefined, multiTenant: false },
+    licencePublicKey: "u9DHFUpJHLdUZY7-f7Ssfqop7RTqnLdnlkVxA3mOV70",
   };
 }
 

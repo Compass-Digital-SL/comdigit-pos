@@ -16,5 +16,7 @@ declare module "fastify" {
   /** The Better Auth instance, decorated onto the app in `buildApp` (T07). */
   interface FastifyInstance {
     auth: Auth;
+    /** The Ed25519 public key material used to verify installed licences (T10). */
+    licenceVerifyKey: string;
   }
 }
