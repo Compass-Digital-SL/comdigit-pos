@@ -10,6 +10,16 @@
 export const packageName = "@comdigit/sdk";
 
 export {
+  type ApiClient,
+  type ApiClientOptions,
+  ApiError,
+  buildPath,
+  buildQuery,
+  createApiClient,
+  type QueryValue,
+  type RequestOptions,
+} from "./client.js";
+export {
   type ApiEndpoint,
   type EndpointOperationId,
   endpoints,

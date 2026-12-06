@@ -65,8 +65,12 @@ module.exports = {
     // No `includeOnly`: it would drop core Node builtins (e.g. `fs`) from the
     // graph before the `core-is-pure` rule could flag them. The CLI roots
     // (`apps packages`) scope the crawl; `doNotFollow` stops at node_modules.
+    // `/build/` and `/coverage/` cover generated output that is git-ignored but
+    // still on disk locally (e.g. the Ladle catalogue build under
+    // packages/ui/build) — bundled chunks that are not source and have their own
+    // intentional circular imports.
     exclude: {
-      path: "(\\.(test|spec)\\.ts$)|(/dist/)|(boundaries-fixtures)",
+      path: "(\\.(test|spec)\\.ts$)|(/dist/)|(/build/)|(/coverage/)|(boundaries-fixtures)",
     },
   },
 };

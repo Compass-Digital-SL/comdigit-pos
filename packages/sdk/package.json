@@ -10,6 +10,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./react": {
+      "types": "./dist/react/index.d.ts",
+      "import": "./dist/react/index.js"
     }
   },
   "scripts": {
@@ -18,7 +22,19 @@
     "build": "tsc -p tsconfig.json",
     "generate": "node scripts/generate.mjs"
   },
+  "peerDependencies": {
+    "react": "^19"
+  },
+  "dependencies": {
+    "@tanstack/react-query": "^5"
+  },
   "devDependencies": {
+    "@testing-library/jest-dom": "^6",
+    "@testing-library/react": "^16",
+    "@types/react": "^19",
+    "jsdom": "^26",
+    "react": "^19",
+    "react-dom": "^19",
     "typescript": "^7",
     "vitest": "^5"
   }

@@ -1,39 +1,38 @@
 /**
  * @comdigit/i18n
- * Message catalogs (en; si/ta later).
+ * Message catalogs (en complete; si/ta scaffolding).
  *
- * The real catalog machinery starts here (T07): user-facing strings live in a
- * per-locale catalog and are resolved with {@link t}, so no task hard-codes a
- * user-facing string (CLAUDE.md). The first consumer is the identity email
- * templates (apps/api). Sinhala/Tamil catalogs are added in a later task.
+ * User-facing strings live in a per-locale catalog and are resolved with
+ * {@link t}, so no task hard-codes a user-facing string (CLAUDE.md). The first
+ * consumer was the identity email templates (apps/api, T07); from T11 the design
+ * system (`packages/ui`) resolves its component strings here too. The flat,
+ * dot-namespaced shape is consumed directly by {@link t} and, from T11b, by
+ * next-intl in the Next.js admin shell (see {@link catalogs}).
  */
+import { en } from "./catalogs/en.js";
+import { si } from "./catalogs/si.js";
+import { ta } from "./catalogs/ta.js";
+import { type Catalog, DEFAULT_LOCALE, type Locale } from "./types.js";
+
 export const packageName = "@comdigit/i18n";
 
 export function describe(): string {
   return packageName;
 }
 
-export type Locale = "en";
-export const DEFAULT_LOCALE: Locale = "en";
+export {
+  type Catalog,
+  DEFAULT_LOCALE,
+  LOCALE_LABELS,
+  LOCALES,
+  type Locale,
+} from "./types.js";
 
-/** Message catalog: a flat map of message key → template with `{name}` slots. */
-export type Catalog = Record<string, string>;
+/** All catalogs, keyed by locale. `en` is the complete source; others are partial. */
+export const catalogs: Record<Locale, Catalog> = { en, si, ta };
 
-const en = {
-  "email.verify.subject": "Confirm your {appName} email",
-  "email.verify.heading": "Confirm your email",
-  "email.verify.body":
-    "Hi {name}, confirm your email address to activate your {appName} account. This link expires in {minutes} minutes.",
-  "email.verify.action": "Confirm email",
-  "email.reset.subject": "Reset your {appName} password",
-  "email.reset.heading": "Reset your password",
-  "email.reset.body":
-    "Hi {name}, we received a request to reset your {appName} password. This link expires in {minutes} minutes. If you did not request this, you can ignore this email.",
-  "email.reset.action": "Reset password",
-  "email.footer": "This is an automated message from {appName}. Please do not reply.",
-} satisfies Catalog;
-
-const catalogs: Record<Locale, Catalog> = { en };
+/** A message key known to the `en` catalogue. */
+export type MessageKey = keyof typeof en;
 
 /**
  * Resolve a message key for a locale, interpolating `{name}` placeholders from
