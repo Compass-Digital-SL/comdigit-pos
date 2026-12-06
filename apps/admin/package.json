@@ -4,20 +4,34 @@
   "private": true,
   "type": "module",
   "description": "Next.js back office + owner mobile dashboard + platform tools.",
-  "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
-  "exports": {
-    ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
-    }
-  },
   "scripts": {
+    "dev": "next dev",
+    "start": "next start",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "build": "tsc -p tsconfig.json"
+    "build": "next build",
+    "e2e": "playwright test",
+    "budget": "node scripts/bundle-budget.mjs"
+  },
+  "dependencies": {
+    "@comdigit/contracts": "workspace:*",
+    "@comdigit/i18n": "workspace:*",
+    "@comdigit/sdk": "workspace:*",
+    "@comdigit/ui": "workspace:*",
+    "@tanstack/react-query": "^5",
+    "next": "^16.4.6",
+    "next-intl": "^4",
+    "react": "^19",
+    "react-dom": "^19"
   },
   "devDependencies": {
+    "@playwright/test": "^1.49",
+    "@tailwindcss/postcss": "^4",
+    "@types/node": "^22",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "jsdom": "^26",
+    "tailwindcss": "^4",
     "typescript": "^7",
     "vitest": "^5"
   }

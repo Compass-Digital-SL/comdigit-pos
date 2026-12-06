@@ -1,0 +1,30 @@
+@import "tailwindcss";
+@import "@comdigit/ui/styles.css";
+
+/* The design system ships as source; scan it so its utility classes are
+ * generated into the admin bundle. Admin's own sources are auto-detected. */
+@source "../../../../packages/ui/src";
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  background-color: hsl(var(--background));
+  color: hsl(var(--foreground));
+  font-family:
+    system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+}
+
+/* Respect reduced-motion for the whole shell. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    /* biome-ignore lint/complexity/noImportantStyles: a reduced-motion reset must override component-level animations */
+    animation-duration: 0.001ms !important;
+    /* biome-ignore lint/complexity/noImportantStyles: a reduced-motion reset must override component-level transitions */
+    transition-duration: 0.001ms !important;
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "name": "COMDIGIT POS",
+  "short_name": "COMDIGIT",
+  "description": "COMDIGIT POS back office",
+  "start_url": "/dashboard",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "type": "image/svg+xml",
+      "sizes": "any",
+      "purpose": "any maskable"
+    }
+  ]
+}
