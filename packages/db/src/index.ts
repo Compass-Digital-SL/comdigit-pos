@@ -16,5 +16,6 @@ export * from "./schema/index.js";
 export * from "./seed/access.js";
 export { exampleItemsSeeder } from "./seed/example.js";
 export * from "./seed/index.js";
+export * from "./seed/licensing.js";
 export * from "./seed/tenancy.js";
 export * from "./synthetic/index.js";

@@ -1,4 +1,4 @@
-import { type Sql, seedDemoTenant } from "@comdigit/db";
+import { type Sql, seedDemoTenant, seedLicence, seedLicenceDoc } from "@comdigit/db";
 import { provisionTestCustomer, type TestCustomer } from "@comdigit/db/testing";
 import type { FastifyInstance } from "fastify";
 import { uuidv7 } from "uuidv7";
@@ -68,6 +68,7 @@ function configFor(databaseUrl: string): AppConfig {
     },
     // Shared database: the active tenant is chosen per request (x-tenant-id).
     tenant: { tenantId: undefined, multiTenant: true },
+    licencePublicKey: "u9DHFUpJHLdUZY7-f7Ssfqop7RTqnLdnlkVxA3mOV70",
   };
 }
 
@@ -116,6 +117,11 @@ beforeAll(async () => {
   });
   locationAId = a.locationIdsByCode.MAIN as string;
   locationBId = b.locationIdsByCode.MAIN as string;
+
+  // Install a permissive licence for each tenant so the T10 licence limits do
+  // not interfere with the T08 tenancy behaviour under test here.
+  await seedLicence(appSql, tenantA, seedLicenceDoc());
+  await seedLicence(appSql, tenantB, seedLicenceDoc());
 
   ({ app } = await buildApp(configFor(customer.creds.roles.app.url)));
   await app.ready();

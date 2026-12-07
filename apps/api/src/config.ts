@@ -1,3 +1,4 @@
+import { COMPASS_LICENCE_PUBLIC_KEY } from "@comdigit/modules";
 import { z } from "zod";
 
 /**
@@ -102,6 +103,15 @@ const EnvSchema = z.object({
   /** How often an active session is refreshed, seconds. Default 1 hour. */
   SESSION_REFRESH_AGE: z.coerce.number().int().nonnegative().default(3_600),
 
+  // --- Licensing (T10) ---
+  /**
+   * The Ed25519 public key used to verify an installed licence (PEM SPKI or a
+   * raw 32-byte base64/base64url key). Defaults to the key embedded in
+   * `@comdigit/modules`; a deployment may pin its own so Compass can rotate the
+   * signing key without rebuilding the image.
+   */
+  LICENCE_PUBLIC_KEY: z.string().min(1).default(COMPASS_LICENCE_PUBLIC_KEY),
+
   // --- Email (T07) ---
   EMAIL_PROVIDER: EmailProviderSchema.default("smtp"),
   EMAIL_FROM: z.string().default("no-reply@comdigit.local"),
@@ -165,6 +175,8 @@ export interface AppConfig {
   auth: AuthConfig;
   email: EmailSettings;
   tenant: TenantConfig;
+  /** Ed25519 public key material to verify installed licences (T10). */
+  licencePublicKey: string;
 }
 
 /** Tenancy resolution configuration slice (T08). */
@@ -245,5 +257,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       tenantId: e.TENANT_ID,
       multiTenant: e.MULTI_TENANT,
     },
+    licencePublicKey: e.LICENCE_PUBLIC_KEY,
   };
 }
