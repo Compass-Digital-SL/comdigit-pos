@@ -30,9 +30,10 @@ allowBuilds:
   "@swc/core": true
   esbuild: false
   lefthook: false
-  # Pulled in transitively (dev only): msw deeper in the dev/test tree. Its
-  # install script is not needed — recorded as `false` so `pnpm install` does
-  # not error on an undecided build.
+  # Pulled in transitively (dev only): @parcel/watcher by Next's dev file
+  # watcher, msw deeper in the dev tree. Neither install script is needed —
+  # recorded as `false` so `pnpm install` does not error on an undecided build.
+  "@parcel/watcher": false
   msw: false
 
 # --- Security overrides ---

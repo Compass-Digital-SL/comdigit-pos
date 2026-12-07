@@ -1,12 +1,12 @@
 # 1. Getting started — signing in, navigating and shortcuts
 
-> **Status:** this page describes the back-office experience delivered by the
-> design system (T11): how you move around, the keyboard shortcuts, and how the
-> layout adapts to your device. The actual back-office screens (sign-in page,
-> dashboard, navigation menu) are assembled in T11b; the behaviour below is what
-> they will use. Sign-in, two-factor and password reset are covered in detail in
-> [2. Users, roles and sign-in](02-users-and-roles.md). Screenshots are added in
-> T45.
+> **Status:** the back-office shell described here is built (T11b): the sign-in,
+> two-factor and password-reset screens, the capability-driven navigation, the
+> business/location switcher and the empty dashboard. Feature screens (catalogue,
+> inventory, sales, …) arrive with their own tasks and currently show a
+> placeholder. Sign-in, two-factor and password reset are covered in detail in
+> [2. Users, roles and sign-in](02-users-and-roles.md). Polished screenshots are
+> added to the manual site in T45.
 
 ## 1.1 Signing in
 

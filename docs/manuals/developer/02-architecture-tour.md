@@ -2,9 +2,8 @@
 
 This page tours the front-end foundation: the design system (`packages/ui`), the
 message catalogues (`packages/i18n`) and the typed API client (`packages/sdk`).
-These are the building blocks every admin/POS screen is assembled from. The
-Next.js admin shell that composes them (auth screens, capability-driven
-navigation, PWA, strict CSP) lands in T11b.
+These are the building blocks every admin/POS screen is assembled from, and the
+Next.js admin shell (`apps/admin`) that composes them — see the last section.
 
 ## `packages/ui` — the design system
 
@@ -85,3 +84,48 @@ OpenAPI document. React Query bindings live at `@comdigit/sdk/react`:
 `ApiProvider` supplies the client and a `QueryClient`; `useApiQuery` (GET) and
 `useApiMutation` (writes) wrap `useQuery`/`useMutation` with a stable query key
 derived from the request.
+
+## `apps/admin` — the Next.js admin shell (T11b)
+
+A Next.js 16 App Router PWA that composes the three packages above into the back
+office. Structure (`src/`):
+
+- **Routing.** A public `(auth)` group (`signin`, `two-factor`,
+  `forgot-password`, `reset-password`) and an authenticated `(app)` group
+  (`dashboard` + per-module placeholders). The `(app)` layout fetches
+  `/me/capabilities` server-side and redirects to `/signin` when there is no
+  session.
+- **BFF proxy.** The browser only ever talks to the admin origin. `app/bff/[...path]`
+  forwards to the backend API (`API_INTERNAL_URL`), passing the cookie up and
+  `Set-Cookie` back down, so Better Auth's `SameSite=Lax` session cookie stays
+  first-party and the CSP `connect-src` is `'self'`. The SDK client is pointed at
+  `/bff`; auth forms call `/bff/api/auth/*`.
+- **Capability-driven nav.** `lib/nav.ts` (`NAV_SPEC` + `buildNavItems`) filters
+  the navigation by the member's enabled **modules** and **permissions** (a
+  platform admin sees every enabled-module item). Each item is also registered as
+  a `Ctrl+K` command, so the palette reaches every page the member can open.
+- **Location switcher.** `(app)/switcher.tsx` stores the active location in the
+  `comdigit-location` cookie; the BFF and server-side API calls translate it to
+  the backend's `x-location-id` header, then the server data re-resolves.
+- **i18n.** next-intl without routing: `i18n/request.ts` reads the
+  `comdigit-locale` cookie and serves the `@comdigit/i18n` catalogue for that
+  locale, unflattened from dot-keys to the nested tree next-intl expects
+  (`i18n/messages.ts`). No admin string is hard-coded.
+- **Strict CSP.** `src/proxy.ts` (Next 16's `proxy` convention, formerly
+  middleware) sets a per-request nonce-based `Content-Security-Policy`
+  (`script-src 'self' 'nonce-…' 'strict-dynamic'`, no `'unsafe-inline'`); the
+  pure policy builder is `lib/csp.ts`, unit-tested.
+- **PWA.** `public/manifest.webmanifest` + a dependency-free `public/sw.js`
+  (precached shell, network-first navigations, API never cached), registered in
+  `app/providers.tsx`.
+- **Performance gates.** `scripts/bundle-budget.mjs` fails the build if any route
+  exceeds 200 KB gzipped JS; `lighthouserc.cjs` asserts the mobile LCP/INP
+  budgets. Both run in `.github/workflows/web-perf.yml`.
+- **Tests.** Vitest unit tests (`lib/csp`, `lib/nav`, `i18n/messages`) plus a
+  Playwright smoke (`e2e/`) at 360 / tablet / desktop with a self-contained mock
+  API (`e2e/mock-api.mjs`) — no database needed.
+
+> **TypeScript 7 note.** Next's in-build type checker does not support the repo's
+> pinned TS 7 native compiler, so `next.config.mjs` sets
+> `typescript.ignoreBuildErrors`; type safety comes from the workspace
+> `typecheck` task (`tsc --noEmit`), which is part of `pnpm verify`.

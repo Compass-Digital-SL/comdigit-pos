@@ -1,0 +1,66 @@
+name: Web performance
+
+# Admin shell performance gates (performance-budgets.md / CLAUDE.md §3):
+#   - per-route JS ≤ 200 KB gzipped (bundle-budget)
+#   - mobile LCP ≤ 2.0 s, INP ≤ 200 ms (Lighthouse CI)
+# Runs only when the admin app or the packages it bundles change, to stay inside
+# GitHub Free's minutes (ADR-0015).
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: web-perf-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+  pull-requests: read
+
+env:
+  TURBO_TELEMETRY_DISABLED: "1"
+  DO_NOT_TRACK: "1"
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      admin: ${{ steps.filter.outputs.admin }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            admin:
+              - 'apps/admin/**'
+              - 'packages/ui/**'
+              - 'packages/sdk/**'
+              - 'packages/i18n/**'
+              - 'packages/contracts/**'
+              - 'pnpm-lock.yaml'
+
+  web-perf:
+    needs: changes
+    if: needs.changes.outputs.admin == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build the admin shell (and its deps)
+        run: pnpm exec turbo run build --filter=@comdigit/admin
+      - name: Per-route JS budget (≤ 200 KB gzipped)
+        working-directory: apps/admin
+        run: node scripts/bundle-budget.mjs
+      - name: Lighthouse CI (mobile LCP/INP budgets)
+        working-directory: apps/admin
+        run: pnpm dlx @lhci/cli@0.15.x autorun --config=lighthouserc.cjs
+        env:
+          LHCI_BUILD_CONTEXT__CURRENT_HASH: ${{ github.sha }}
