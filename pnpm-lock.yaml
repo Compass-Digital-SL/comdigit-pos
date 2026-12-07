@@ -75,6 +75,9 @@ importers:
       '@comdigit/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
+      '@comdigit/modules':
+        specifier: workspace:*
+        version: link:../../packages/modules
       '@fastify/cookie':
         specifier: ^11
         version: 11.1.5
@@ -212,6 +215,9 @@ importers:
 
   packages/db:
     dependencies:
+      '@comdigit/modules':
+        specifier: workspace:*
+        version: link:../modules
       drizzle-orm:
         specifier: 0.45.3
         version: 0.45.3(@opentelemetry/api@1.10.0)(kysely@0.29.9)(pg@8.23.1)(postgres@3.4.9)

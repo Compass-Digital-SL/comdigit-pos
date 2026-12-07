@@ -24,7 +24,22 @@ export interface TenantGucs {
   locationId?: string | undefined;
 }
 
-/** The outcome of resolving a user's access to a tenant (T08 membership gate). */
+/** A role's discount ceiling, aggregated across a user's applicable roles. */
+export interface ResolvedDiscountLimits {
+  maxLinePpm: number;
+  maxOrderPpm: number;
+  /** Absolute per-line cap (minor units) as a string, or null. Reserved for T14. */
+  maxLineAmountMinor: string | null;
+}
+
+/**
+ * The outcome of resolving a user's access to a tenant (T08 membership gate +
+ * T09 RBAC). `permissions` is the effective set at `effectiveLocationId`: the
+ * union of the user's all-location role grants and the grants scoped to that
+ * location. A platform admin's set is empty here (the guard bypasses on
+ * `isPlatformAdmin`); callers that need to *list* a platform admin's effective
+ * permissions expand them from the catalogue.
+ */
 export interface TenantAccess {
   /** The user has an active membership of the tenant, or is a platform admin. */
   allowed: boolean;
@@ -32,6 +47,12 @@ export interface TenantAccess {
   isPlatformAdmin: boolean;
   /** The membership's default location, used when the request sets none. */
   defaultLocationId: string | undefined;
+  /** The location the permission set was resolved for (request override ?? default). */
+  effectiveLocationId: string | undefined;
+  /** Effective permission keys at `effectiveLocationId` (O(1) membership checks). */
+  permissions: Set<string>;
+  /** The most generous discount ceiling across the user's applicable roles. */
+  discountLimits: ResolvedDiscountLimits;
 }
 
 /**
@@ -82,7 +103,11 @@ export class TenantDatabase {
    * behind the "no active membership ⇒ no access" rule; cross-tenant *resource*
    * access is denied separately by RLS (a hidden row reads as 404, not 403).
    */
-  async resolveAccess(tenantId: string, userId: string): Promise<TenantAccess> {
+  async resolveAccess(
+    tenantId: string,
+    userId: string,
+    requestedLocationId?: string | undefined,
+  ): Promise<TenantAccess> {
     const reserved = await this.#sql.reserve();
     try {
       await reserved`begin`;
@@ -96,13 +121,52 @@ export class TenantDatabase {
         const admins = await reserved`
           select 1 from platform_admin where user_id = ${userId} limit 1
         `;
-        await reserved`commit`;
         const membership = members[0];
         const isPlatformAdmin = admins.length > 0;
+        const defaultLocationId = membership?.default_location_id ?? undefined;
+        // The location the effective permissions apply to: the request's
+        // location if set, else the membership default. A location-scoped grant
+        // only applies when this matches it (acceptance: location scoping).
+        const effectiveLocationId = requestedLocationId ?? defaultLocationId;
+        const loc = effectiveLocationId ?? null;
+
+        // One indexed query for the effective permission set. A role grant
+        // applies when it is all-location (location_id IS NULL) or scoped to the
+        // effective location.
+        const permRows = await reserved<{ permission: string }[]>`
+          select distinct rp.permission
+          from role_assignments ra
+          join role_permissions rp
+            on rp.tenant_id = ra.tenant_id and rp.role_id = ra.role_id
+          where ra.user_id = ${userId}
+            and (ra.location_id is null or ra.location_id = ${loc})
+        `;
+        const limitRows = await reserved<
+          { max_line_ppm: number; max_order_ppm: number; max_line_amount_minor: string | null }[]
+        >`
+          select
+            coalesce(max(r.max_line_ppm), 0)::int   as max_line_ppm,
+            coalesce(max(r.max_order_ppm), 0)::int  as max_order_ppm,
+            max(r.max_line_amount_minor)            as max_line_amount_minor
+          from role_assignments ra
+          join roles r on r.tenant_id = ra.tenant_id and r.id = ra.role_id
+          where ra.user_id = ${userId}
+            and (ra.location_id is null or ra.location_id = ${loc})
+        `;
+        await reserved`commit`;
+
+        const limits = limitRows[0];
         return {
           allowed: Boolean(membership) || isPlatformAdmin,
           isPlatformAdmin,
-          defaultLocationId: membership?.default_location_id ?? undefined,
+          defaultLocationId,
+          effectiveLocationId,
+          permissions: new Set(permRows.map((r) => r.permission)),
+          discountLimits: {
+            maxLinePpm: limits?.max_line_ppm ?? 0,
+            maxOrderPpm: limits?.max_order_ppm ?? 0,
+            maxLineAmountMinor: limits?.max_line_amount_minor ?? null,
+          },
         };
       } catch (err) {
         await reserved`rollback`;

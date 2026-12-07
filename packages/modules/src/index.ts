@@ -9,3 +9,6 @@ export const packageName = "@comdigit/modules";
 export function describe(): string {
   return packageName;
 }
+
+export * from "./permissions.js";
+export * from "./roles.js";

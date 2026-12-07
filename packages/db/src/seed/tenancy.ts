@@ -1,4 +1,6 @@
+import type { SystemRoleKey } from "@comdigit/modules";
 import type { Sql } from "../client.js";
+import { insertRoleAssignment, insertSystemRoles } from "./access.js";
 
 /**
  * Demo/organisation seeding (T08): populate a tenant with its self-tenancy row,
@@ -33,6 +35,13 @@ export interface DemoMemberSpec {
   userId: string;
   status?: EnrolmentStatus;
   defaultLocationCode?: string;
+  /** System roles to grant (default: ["owner"]). */
+  roleKeys?: SystemRoleKey[];
+  /**
+   * Scope the member's role assignments to this location only (by code). When
+   * omitted the roles are granted for all locations.
+   */
+  roleLocationCode?: string;
 }
 
 export interface DemoTenantSpec {
@@ -108,6 +117,9 @@ export async function seedDemoTenant(sql: Sql, spec: DemoTenantSpec): Promise<De
       terminalIdsByCode[t.code] = rows[0]?.id as string;
     }
 
+    // Seed the tenant's system roles (T09) so memberships can be given a role.
+    const roleIdsByKey = await insertSystemRoles(tx as unknown as Sql, spec.tenantId);
+
     for (const m of members) {
       const defaultLocationId = m.defaultLocationCode
         ? (locationIdsByCode[m.defaultLocationCode] ?? null)
@@ -116,6 +128,20 @@ export async function seedDemoTenant(sql: Sql, spec: DemoTenantSpec): Promise<De
         INSERT INTO memberships (tenant_id, user_id, default_location_id, status)
         VALUES (${spec.tenantId}, ${m.userId}, ${defaultLocationId}, ${m.status ?? "active"})
       `;
+
+      const roleKeys = m.roleKeys ?? ["owner"];
+      const roleLocationId = m.roleLocationCode
+        ? (locationIdsByCode[m.roleLocationCode] ?? null)
+        : null;
+      for (const roleKey of roleKeys) {
+        const roleId = roleIdsByKey[roleKey];
+        if (!roleId) throw new Error(`member ${m.userId} references unknown role ${roleKey}`);
+        await insertRoleAssignment(tx as unknown as Sql, spec.tenantId, {
+          userId: m.userId,
+          roleId,
+          locationId: roleLocationId,
+        });
+      }
     }
 
     return { tenantId: spec.tenantId, locationIdsByCode, terminalIdsByCode };

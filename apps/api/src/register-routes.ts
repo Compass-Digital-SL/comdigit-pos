@@ -1,11 +1,11 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { AppConfig } from "./config.js";
 import { resolveIdentity } from "./context.js";
-import type { TenantDatabase } from "./db.js";
+import type { TenantAccess, TenantDatabase } from "./db.js";
 import { ForbiddenError } from "./errors.js";
 import { withIdempotency } from "./idempotency.js";
 import type { Auth } from "./modules/identity/auth.js";
-import { stubPermissionGuard } from "./plugins/permission-guard.js";
+import { enforcePermission } from "./plugins/permission-guard.js";
 import { rateLimitConfigFor } from "./plugins/rate-limit.js";
 import type { AnyRouteDef, RouteContext } from "./registry/define-route.js";
 
@@ -60,23 +60,33 @@ export function registerRoute(
     },
     handler: async (request: FastifyRequest, reply: FastifyReply) => {
       const identity = await resolveIdentity(request, auth, config);
-      stubPermissionGuard(identity, def.permission, headerList(request, "x-deny-permissions"));
 
-      // T08 membership gate: an authenticated user must have an active
-      // membership of the resolved tenant (or be a platform admin) to use a
-      // tenant-scoped route. The `identity` module is exempt — a staff user is
-      // authenticated before selecting an organisation, so `/identity/*` must
-      // work without a membership. When no user is resolved (the legacy header
-      // stub still used by tests), the gate is skipped exactly as before.
-      if (def.module !== "identity" && identity.userId) {
-        const access = await db.resolveAccess(identity.tenantId, identity.userId);
-        if (!access.allowed) {
+      // T08 membership gate + T09 RBAC. For an authenticated user we resolve, in
+      // one query pass, whether they may act for this tenant and their effective
+      // permission set / discount ceiling at the request's location. The result
+      // is cached on the request so the guard check is an O(1) Set lookup.
+      //
+      // The `identity` module is exempt from the membership gate — a staff user
+      // is authenticated before selecting an organisation. When no user is
+      // resolved (the legacy header stub used by T05 tests), both gate and guard
+      // are skipped, exactly as before.
+      let access: TenantAccess | undefined;
+      if (identity.userId) {
+        access = await db.resolveAccess(identity.tenantId, identity.userId, identity.locationId);
+        if (def.module !== "identity" && !access.allowed) {
           throw new ForbiddenError("You have no active membership for this tenant.");
         }
-        if (!identity.locationId && access.defaultLocationId) {
-          identity.locationId = access.defaultLocationId;
+        if (!identity.locationId && access.effectiveLocationId) {
+          identity.locationId = access.effectiveLocationId;
         }
       }
+
+      enforcePermission({
+        module: def.module,
+        permission: def.permission,
+        access,
+        deny: headerList(request, "x-deny-permissions"),
+      });
 
       const input = {
         body: request.body,
@@ -93,6 +103,7 @@ export function registerRoute(
           tenantId: identity.tenantId,
           userId: identity.userId,
           locationId: identity.locationId,
+          access,
           request,
           reply,
         };
