@@ -1,0 +1,79 @@
+/*
+ * COMDIGIT POS design tokens (Tailwind v4).
+ *
+ * Imported once by a consuming app (the admin shell, T11b) alongside
+ * `@import "tailwindcss"`. Semantic colours are CSS custom properties so a
+ * tenant's branding can override them at runtime without a rebuild — set
+ * `--brand-primary` (and optionally the `--color-*` tokens) on a wrapper
+ * element or `:root`, and every component follows. Light is the default; add
+ * `class="dark"` (or `data-theme="dark"`) to a root element for dark mode.
+ *
+ * Values are HSL channel triplets ("H S% L%") used via `hsl(var(--token))`, so
+ * an override only needs to supply the three channels.
+ */
+
+@theme {
+  --breakpoint-phone: 360px;
+  --breakpoint-tablet: 768px;
+  --breakpoint-desktop: 1024px;
+
+  --radius-sm: 0.25rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+
+  --color-background: hsl(var(--background));
+  --color-foreground: hsl(var(--foreground));
+  --color-muted: hsl(var(--muted));
+  --color-muted-foreground: hsl(var(--muted-foreground));
+  --color-card: hsl(var(--card));
+  --color-card-foreground: hsl(var(--card-foreground));
+  --color-border: hsl(var(--border));
+  --color-input: hsl(var(--input));
+  --color-ring: hsl(var(--ring));
+  --color-primary: hsl(var(--brand-primary));
+  --color-primary-foreground: hsl(var(--brand-primary-foreground));
+  --color-danger: hsl(var(--danger));
+  --color-danger-foreground: hsl(var(--danger-foreground));
+  --color-success: hsl(var(--success));
+  --color-warning: hsl(var(--warning));
+}
+
+:root {
+  /* Branding hook: the two values a tenant most often overrides. */
+  --brand-primary: 221 83% 53%;
+  --brand-primary-foreground: 210 40% 98%;
+
+  --background: 0 0% 100%;
+  --foreground: 222 47% 11%;
+  --muted: 210 40% 96%;
+  --muted-foreground: 215 16% 47%;
+  --card: 0 0% 100%;
+  --card-foreground: 222 47% 11%;
+  --border: 214 32% 91%;
+  --input: 214 32% 91%;
+  --ring: 221 83% 53%;
+  --danger: 0 72% 51%;
+  --danger-foreground: 210 40% 98%;
+  --success: 142 71% 45%;
+  --warning: 38 92% 50%;
+}
+
+.dark,
+[data-theme="dark"] {
+  --brand-primary: 217 91% 60%;
+  --brand-primary-foreground: 222 47% 11%;
+
+  --background: 222 47% 11%;
+  --foreground: 210 40% 98%;
+  --muted: 217 33% 17%;
+  --muted-foreground: 215 20% 65%;
+  --card: 222 47% 13%;
+  --card-foreground: 210 40% 98%;
+  --border: 217 33% 24%;
+  --input: 217 33% 24%;
+  --ring: 224 76% 60%;
+  --danger: 0 63% 50%;
+  --danger-foreground: 210 40% 98%;
+  --success: 142 71% 45%;
+  --warning: 38 92% 50%;
+}

@@ -30,6 +30,10 @@ allowBuilds:
   "@swc/core": true
   esbuild: false
   lefthook: false
+  # Pulled in transitively (dev only): msw deeper in the dev/test tree. Its
+  # install script is not needed — recorded as `false` so `pnpm install` does
+  # not error on an undecided build.
+  msw: false
 
 # --- Security overrides ---
 
@@ -39,3 +43,16 @@ allowBuilds:
 # already resolved elsewhere in the tree, so this satisfies minimumReleaseAge.
 overrides:
   esbuild: ">=0.25.0"
+
+# --- Peer dependency rules ---
+# Narrow, dev-only exceptions to `strictPeerDependencies` (ADR-0016). Scoped to a
+# single `parent>child` edge so a real peer mismatch elsewhere still fails the
+# install. Both edges come only from `@ladle/react`, the local component
+# catalogue for `packages/ui` — never shipped to customers:
+#   - react-inspector still declares a React 16–18 peer but renders fine under
+#     React 19 (Ladle's own supported runtime).
+#   - tsconfck pins a TypeScript ^5 peer; the repo is on TypeScript 7.
+peerDependencyRules:
+  allowedVersions:
+    "react-inspector>react": "19"
+    "tsconfck>typescript": "7"
