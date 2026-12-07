@@ -30,6 +30,10 @@ allowBuilds:
   "@swc/core": true
   esbuild: false
   lefthook: false
+  # Pulled in transitively (dev only): msw deeper in the dev/test tree. Its
+  # install script is not needed — recorded as `false` so `pnpm install` does
+  # not error on an undecided build.
+  msw: false
 
 # --- Security overrides ---
 
