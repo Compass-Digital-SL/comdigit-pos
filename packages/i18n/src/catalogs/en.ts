@@ -23,6 +23,13 @@ export const en = {
   "email.reset.action": "Reset password",
   "email.footer": "This is an automated message from {appName}. Please do not reply.",
 
+  // --- Staff invitation email (T12) ---
+  "email.invite.subject": "You're invited to {appName}",
+  "email.invite.heading": "You've been invited",
+  "email.invite.body":
+    "{inviterName} has invited you to join {appName}. Accept the invitation to set your password and sign in. This invitation expires in {days} days.",
+  "email.invite.action": "Accept invitation",
+
   // --- Design-system components (T11) ---
   "ui.command.placeholder": "Type a command or search…",
   "ui.command.empty": "No results found.",

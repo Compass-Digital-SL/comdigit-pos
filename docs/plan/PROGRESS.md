@@ -25,7 +25,7 @@ Status values: `todo` · `in-progress` · `in-review` (PR open) · `done` (merge
 | T10 | Modules, licence and settings | done | TBD | #12 |
 | T11 | Design system and admin shell | done | TBD | #14 |
 | T11b | Admin shell (Next.js app, PWA, CSP, Playwright/Lighthouse) | done | TBD | #15 |
-| T12 | User management and platform tools | todo | TBD | |
+| T12 | User management and platform tools | in-review | TBD | |
 | T13 | Catalog model and API | todo | TBD | |
 | T14 | Pricing, tax, MRP, discount and loyalty-earn engine | todo | TBD | |
 | T15 | Catalog admin UI | todo | TBD | |
@@ -67,6 +67,34 @@ Status values: `todo` · `in-progress` · `in-review` (PR open) · `done` (merge
 - **No native mobile app in R1** (product-owner directive, 2026-12-04). Mobile = the **PWA in a browser**; the owner logs in via his phone's browser. The native **Tauri Android app** + **Bluetooth Classic SPP** printing are deferred to a future release. Mobile printing in R1 = **HTML print preview**; device printing tested later (T44). Recorded as **[ADR-0013-A1](../adr/0013-A1-defer-native-mobile-app.md)** (**Accepted**, ratified 2026-12-04); ADR-0013/0012 bodies, MASTER-PLAN §2/§7 and tasks T28/T36 updated to match.
 
 ## Handoff log (newest first)
+
+### T12 — User management and platform tools (backend) — 2026-12-08
+
+- **Scope split (user choice):** this PR is the **backend** (API + DB + tests +
+  manuals). The admin pages (Users / Roles / Audit / Support-access), the
+  impersonation banner and Playwright E2E are a stacked **UI follow-up**.
+- **New API modules** `users/` and `impersonation/`, plus roles CRUD in
+  `access/roles.ts`. Migration `0008` adds `invitations`, `user_pins`,
+  `impersonation_grants`, `impersonation_sessions` — all FORCE-RLS tenant tables
+  (isolation suite covers them).
+- **Acceptance (backend) proven** in `users.integration.test.ts` +
+  `impersonation.integration.test.ts`: invite-only sign-up with a 7-day expiring
+  link; deactivation revokes sessions + POS PINs; privilege-escalation guard (a
+  caller cannot grant permissions they lack); impersonation is impossible
+  without consent, auto-expires, and records both identities in the audit log;
+  2FA-by-role blocks Owner/Admin until set up.
+- **Pipeline changes:** `RouteContext.impersonatorUserId`; `x-impersonation-token`
+  resolved in `register-routes` via `db.resolveImpersonation`; 2FA gate when
+  `auth.require2fa`; app decorated with `appConfig` + `emailAdapter`; audit query
+  gained `from`/`to`; `ForbiddenError` takes a code.
+- **New perms:** `platform.impersonate` (platform-only), `users.invite.accept`
+  (self-service). Invite email + `email.invite.*` i18n (en).
+- **Docs:** `manuals/customer/02-users-and-roles.md` (§2.7–2.10),
+  `manuals/support/05-remote-support-and-diagnostics.md` (new), `security.md`
+  rows (impersonation / 2FA-by-role / audit coverage).
+- **Open follow-ups:** T12 UI + Playwright; `assertCreateWithinLicence(ctx,"user")`
+  seat limit on invite/accept (T10); regenerate `packages/sdk` for the UI task.
+- **Full detail:** `docs/plan/handoffs/T12.md`.
 
 ### Branch cleanup + merge of the T09→T11b stack — 2026-12-07
 

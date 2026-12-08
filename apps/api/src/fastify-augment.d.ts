@@ -1,5 +1,7 @@
 import "fastify";
+import type { AppConfig } from "./config.js";
 import type { Auth } from "./modules/identity/auth.js";
+import type { EmailAdapter } from "./modules/notifications/index.js";
 
 /**
  * Route registry metadata carried on each route's `config` so it is
@@ -16,6 +18,10 @@ declare module "fastify" {
   /** The Better Auth instance, decorated onto the app in `buildApp` (T07). */
   interface FastifyInstance {
     auth: Auth;
+    /** The resolved app configuration, decorated in `buildApp` (T12). */
+    appConfig: AppConfig;
+    /** The email adapter, decorated in `buildApp` (T12). */
+    emailAdapter: EmailAdapter;
     /** The Ed25519 public key material used to verify installed licences (T10). */
     licenceVerifyKey: string;
   }

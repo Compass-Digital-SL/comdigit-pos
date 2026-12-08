@@ -2,8 +2,10 @@ import { accessRoutes } from "./modules/access/index.js";
 import { auditRoutes } from "./modules/audit/index.js";
 import { exampleRoutes } from "./modules/example/index.js";
 import { identityRoutes } from "./modules/identity/index.js";
+import { impersonationRoutes } from "./modules/impersonation/index.js";
 import { settingsRoutes } from "./modules/settings/index.js";
 import { tenancyRoutes } from "./modules/tenancy/index.js";
+import { usersRoutes } from "./modules/users/index.js";
 import type { AnyRouteDef } from "./registry/define-route.js";
 
 /**
@@ -18,4 +20,6 @@ export const allRoutes: AnyRouteDef[] = [
   ...accessRoutes,
   ...auditRoutes,
   ...settingsRoutes,
+  ...usersRoutes,
+  ...impersonationRoutes,
 ];

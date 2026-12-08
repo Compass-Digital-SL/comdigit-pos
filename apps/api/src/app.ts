@@ -63,6 +63,12 @@ export async function buildApp(
   const auth = createAuth({ config, sql: authSql, email });
   // Expose the Better Auth instance to registry route handlers.
   app.decorate("auth", auth);
+  // The app configuration, for handlers that need instance-level settings
+  // (invite link base URL, 2FA-by-role enforcement flag — T12).
+  app.decorate("appConfig", config);
+  // The email adapter, for handlers that send mail outside Better Auth's own
+  // flows (staff invitations — T12).
+  app.decorate("emailAdapter", email);
   // The licence verification key (T10): embedded by default, pinnable per instance.
   app.decorate("licenceVerifyKey", config.licencePublicKey);
 
