@@ -1,5 +1,12 @@
+import { ReleaseChannel } from "@comdigit/contracts";
 import { describe, expect, it } from "vitest";
-import { parseManifest } from "./manifest.js";
+import { ChannelSchema, parseManifest } from "./manifest.js";
+
+// The agent keeps a runtime copy of the channel enum (its image ships without
+// workspace packages); this keeps it equal to the contracts source of truth.
+it("channel enum matches @comdigit/contracts ReleaseChannel", () => {
+  expect(ChannelSchema.options).toEqual(ReleaseChannel.options);
+});
 
 const valid = {
   schema: 1,

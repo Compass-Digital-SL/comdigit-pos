@@ -59,3 +59,7 @@ Thumbs.db
 
 # Claude Code local settings
 .claude/settings.local.json
+
+# Claude Code worktrees and Lighthouse CI output
+.claude/worktrees/
+.lighthouseci/

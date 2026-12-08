@@ -8,8 +8,7 @@ components: [api, admin, db]
 labels: [performance, module-advanced-reports, compliance]
 depends_on: [T30, T33]
 prerequisites: []
-jira: TBD
-branch: feature/<jira>-reporting
+branch: feature/T35-reporting
 ---
 # T35 — Reporting engine and standard reports
 

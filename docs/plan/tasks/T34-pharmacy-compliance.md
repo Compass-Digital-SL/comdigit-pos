@@ -9,8 +9,7 @@ labels: [compliance, module-pharmacy]
 depends_on: [T18, T22]
 prerequisites:
   - A pharmacist or regulatory adviser available to review the compliance checklist (sign-off gate)
-jira: TBD
-branch: feature/<jira>-pharmacy-compliance
+branch: feature/T34-pharmacy-compliance
 ---
 # T34 — Pharmacy compliance
 

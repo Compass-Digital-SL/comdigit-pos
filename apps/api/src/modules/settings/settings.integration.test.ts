@@ -7,8 +7,8 @@ import { uuidv7 } from "uuidv7";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { buildApp } from "../../app.js";
-import type { AppConfig } from "../../config.js";
 import { defineRoute } from "../../registry/define-route.js";
+import { insertUser, testConfig } from "../../test-support.js";
 import { _clearSettingsCaches } from "./service.js";
 
 /**
@@ -56,53 +56,7 @@ const priceLevelsProbe = defineRoute({
   handler: async () => ({ ok: true }),
 });
 
-function configFor(databaseUrl: string): AppConfig {
-  return {
-    nodeEnv: "test",
-    isProduction: false,
-    roles: ["api"],
-    runsApi: true,
-    runsWorker: false,
-    host: "127.0.0.1",
-    port: 0,
-    logLevel: "silent",
-    databaseUrl,
-    pgbossDatabaseUrl: databaseUrl,
-    corsOrigins: [],
-    cookieSecret: "test-cookie-secret-abcdef",
-    bodyLimit: 1_048_576,
-    auth: {
-      appName: "COMDIGIT POS",
-      secret: "test-auth-secret-abcdef-123456",
-      baseURL: "http://localhost:3000",
-      basePath: "/api/auth",
-      trustedOrigins: ["http://localhost:3000"],
-      require2fa: false,
-      totpIssuer: "COMDIGIT POS",
-      breachedPasswordCheck: false,
-      minPasswordLength: 10,
-      sessionIdleTimeoutSeconds: 28_800,
-      sessionAbsoluteTimeoutSeconds: 43_200,
-      sessionRefreshSeconds: 3_600,
-    },
-    email: {
-      provider: "capture",
-      from: "no-reply@comdigit.test",
-      smtpHost: "localhost",
-      smtpPort: 1025,
-      smtpSecure: false,
-    },
-    tenant: { tenantId: undefined, multiTenant: true },
-    licencePublicKey: pubRaw,
-  };
-}
-
-async function insertUser(sql: Sql, id: string): Promise<void> {
-  await sql`
-    INSERT INTO "user" (id, name, email, email_verified)
-    VALUES (${id}, ${`u-${id}`}, ${`${id}@example.test`}, true)
-  `;
-}
+const configFor = (url: string) => testConfig(url, { multiTenant: true, licencePublicKey: pubRaw });
 
 function req(
   method: "GET" | "POST" | "PUT",

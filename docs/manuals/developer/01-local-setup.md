@@ -66,8 +66,8 @@ docker compose -f docker-compose.dev.yml down -v       # stop + wipe data
 ## Git hooks (installed automatically by `pnpm install`)
 
 - **pre-commit** — Biome check on staged files; `gitleaks protect --staged`.
-- **commit-msg** — commitlint: Conventional Commits **and** a Jira key (`CDPOS-123`)
-  or task id (`T02`) in the subject or footer.
+- **commit-msg** — commitlint: Conventional Commits **and** a task id (`T02`, `T11b`)
+  in the subject, body or footer.
 - **pre-push** — `pnpm verify`.
 
 If a hook is skipped or misbehaves, re-run `pnpm install` (it runs `lefthook install`).

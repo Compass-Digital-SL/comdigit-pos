@@ -8,8 +8,7 @@ components: [api, admin, infra, db]
 labels: [delivery, security]
 depends_on: [T34, T37]
 prerequisites: []
-jira: TBD
-branch: feature/<jira>-templates-provisioning
+branch: feature/T38-templates-provisioning
 ---
 # T38 — Business templates, provisioning and provisioning tests
 

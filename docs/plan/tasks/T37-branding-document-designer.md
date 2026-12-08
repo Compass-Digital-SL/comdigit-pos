@@ -8,8 +8,7 @@ components: [admin, core]
 labels: [delivery, compliance]
 depends_on: [T26, T30]
 prerequisites: []
-jira: TBD
-branch: feature/<jira>-branding-designer
+branch: feature/T37-branding-designer
 ---
 # T37 — Branding and document designer
 

@@ -9,8 +9,7 @@ labels: [performance, offline, compliance]
 depends_on: [T14, T18, T21]
 prerequisites:
   - At least one USB HID barcode scanner (1D) on the dev machine
-jira: TBD
-branch: feature/<jira>-selling-screen
+branch: feature/T22-selling-screen
 ---
 # T22 — Desktop selling screen
 
