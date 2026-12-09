@@ -8,5 +8,9 @@ import type { Catalog } from "../types.js";
 export const si = {
   "admin.signin.submit": "පිවිසෙන්න",
   "admin.nav.dashboard": "උපකරණ පුවරුව",
+  "admin.users.title": "පරිශීලකයින්",
+  "admin.roles.title": "භූමිකා",
+  "admin.audit.title": "විගණන සටහන",
+  "admin.support.title": "සහාය ප්‍රවේශය",
   "ui.command.empty": "ප්‍රතිඵල නැත.",
 } satisfies Catalog;

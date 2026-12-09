@@ -47,6 +47,9 @@ importers:
       '@comdigit/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
+      '@comdigit/modules':
+        specifier: workspace:*
+        version: link:../../packages/modules
       '@comdigit/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk

@@ -92,9 +92,36 @@ Status values: `todo` · `in-progress` · `in-review` (PR open) · `done` (merge
 - **Docs:** `manuals/customer/02-users-and-roles.md` (§2.7–2.10),
   `manuals/support/05-remote-support-and-diagnostics.md` (new), `security.md`
   rows (impersonation / 2FA-by-role / audit coverage).
-- **Open follow-ups:** T12 UI + Playwright; `assertCreateWithinLicence(ctx,"user")`
-  seat limit on invite/accept (T10); regenerate `packages/sdk` for the UI task.
+- **Open follow-ups:** `assertCreateWithinLicence(ctx,"user")` seat limit on
+  invite/accept (T10). (UI + SDK regen landed — see below.)
 - **Full detail:** `docs/plan/handoffs/T12.md`.
+
+### T12 — User management UI (admin) — 2026-12-09
+
+- **Follow-up to the backend above, same PR #20/branch.** Admin pages under
+  `apps/admin/src/app/(app)/settings/`: **Users** (list, invite dialog with
+  role + location scope, resend/cancel, edit roles, deactivate/reactivate, reset
+  2FA, set PIN), **Roles** (system read-only + custom-role editor with a
+  module-grouped permission picker — permissions the caller lacks are disabled —
+  and discount limits), **Audit** (filter by actor/action/date), **Support
+  access** (consent grant/revoke). Invite-accept page at `(auth)/invite`
+  (matches the backend's `/invite?token=` link). Global **impersonation banner**
+  in the app shell polls `/impersonation/status`.
+- **Wiring:** the four admin tools live under one `Settings` hub (not the primary
+  nav), each a permission-gated card + a `Ctrl+K` command (`lib/nav.ts`
+  `SETTINGS_SECTIONS`, `buildSettingsSections`, `hasPermission`); server pages
+  guard via `lib/guard.ts` `requirePermission` (403 → `notFound`). Permission
+  catalogue for the picker comes from `@comdigit/modules` (new admin dep).
+- **SDK regen:** `packages/sdk` manifest regenerated from the API OpenAPI (47
+  endpoints). i18n: `admin.{users,roles,audit,support,invite,impersonation}.*`
+  (en), new section titles seeded in si/ta.
+- **Tests:** `apps/admin/e2e/user-management.spec.ts` — all four pages at
+  360/tablet/desktop, the invite→accept→sign in→2FA flow, and keyboard operation
+  of the invite dialog; `e2e/mock-api.mjs` extended. 33 e2e pass; `pnpm verify`
+  green (run tests serially — the monorepo's parallel test run is flaky on
+  Windows).
+- **How to test:** `pnpm --filter @comdigit/admin build && pnpm --filter
+  @comdigit/admin e2e`.
 
 ### Branch cleanup + merge of the T09→T11b stack — 2026-12-07
 
