@@ -45,7 +45,7 @@ Every task updates the rows it touches: set **Status** (`todo` / `partial` / `do
 | Response schema validation (no data leaks) | T05 | done | serializer compiler; `response-validation.test.ts` (extra field stripped) + `app.integration.test.ts` (no tenant_id/row_version leak) |
 | Parameterised SQL only (Drizzle / `sql` template); Semgrep rule bans raw string SQL | T03/T05 | partial | `.semgrep/comdigit.yml` rule `no-raw-string-sql` + fixtures; CI `semgrep` job (T03). API uses postgres.js tagged templates only (no string SQL) in T05 |
 | File uploads: type sniffing, size limits, image re-encode, no SVG execution | T13 | todo | |
-| Import files (CSV/XLSX): formula-injection safe on export | T16/T35 | todo | |
+| Import files (CSV/XLSX): formula-injection safe on export | T16/T35 | done (T16) | `@comdigit/core` `escapeFormulaInjection` prefixes a cell beginning `= + - @` (or tab/CR) with `'`; applied to every CSV export cell by `stringifyCsv({sanitize:true})`. XLSX exports write inline strings (never evaluated as formulas). `csv.test.ts` (escaping + predicate) + `import-export.integration.test.ts` (export asserts `'=SUM(A1)` and no bare leading `=`). Imports are validated row-by-row (Zod-typed coercion in `@comdigit/core`) with a dry run before any write |
 
 ## Web and API hardening
 | Item | Owner | Status | Evidence |
@@ -71,7 +71,7 @@ Every task updates the rows it touches: set **Status** (`todo` / `partial` / `do
 | Item | Owner | Status | Evidence |
 |---|---|---|---|
 | Append-only audit log (UPDATE/DELETE revoked) for sensitive actions | T09 | done | `audit_log` is a `tenantTable(..., { appendOnly: true })` → app role gets SELECT+INSERT only (`migrations/0006_access_audit.sql`, `schema/audit.ts`). Per-tenant SHA-256 hash chain (`apps/api/src/modules/audit/service.ts` `record`/`verifyChain`). `audit.integration.test.ts` (app role UPDATE/DELETE rejected; clean chain verifies; out-of-band edit detected) |
-| Audit coverage: overrides, voids, reversals, refunds, discount over limit, no-sale, price override, permission/licence changes, impersonation, data export | T09+ | partial | T09: override grant/use recorded via `audit.record()`. The `record()` helper + `sensitive` flags in the `@comdigit/modules` permission catalogue are the hooks later tasks call for voids/refunds/discounts/etc. |
+| Audit coverage: overrides, voids, reversals, refunds, discount over limit, no-sale, price override, permission/licence changes, impersonation, data export | T09+ | partial | T09: override grant/use recorded via `audit.record()`. The `record()` helper + `sensitive` flags in the `@comdigit/modules` permission catalogue are the hooks later tasks call for voids/refunds/discounts/etc. T16: **data import commit** and **data export** write audit entries (`data.import` / `data.export`, both `sensitive`) via `audit.record()`. |
 | Security events alert (lockouts, override spikes, revoked device contact) | T41 | todo | |
 
 ## Secrets and configuration

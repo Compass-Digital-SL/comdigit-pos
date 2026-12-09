@@ -49,6 +49,12 @@ export interface RouteDef<S extends RouteSchemas = RouteSchemas> {
   /** Permission string checked by the guard (T09 enforces; stub for now). */
   permission: string;
   rateClass: RateClass;
+  /**
+   * Optional per-route body size limit (bytes), overriding the app default. Used
+   * by the onboarding import upload (T16), which accepts large files; omitted
+   * everywhere else, so the app-wide limit applies.
+   */
+  bodyLimit?: number;
   summary?: string;
   description?: string;
   schema: S;

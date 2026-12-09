@@ -1,4 +1,5 @@
 import "fastify";
+import type { TenantDatabase } from "./db.js";
 import type { ImageStore } from "./modules/catalog/index.js";
 import type { Auth } from "./modules/identity/auth.js";
 
@@ -21,5 +22,7 @@ declare module "fastify" {
     licenceVerifyKey: string;
     /** Object storage for product images (T13); in-memory by default, overridable. */
     imageStore: ImageStore;
+    /** The tenant-scoped database (T16): background import commit opens its own txs. */
+    tenantDb: TenantDatabase;
   }
 }

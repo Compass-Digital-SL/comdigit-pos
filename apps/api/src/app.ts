@@ -70,6 +70,9 @@ export async function buildApp(
   app.decorate("licenceVerifyKey", config.licencePublicKey);
   // Product-image object store (T13): in-memory by default; a cell wires S3.
   app.decorate("imageStore", overrides.imageStore ?? new InMemoryImageStore());
+  // The tenant-scoped database (T16): import commit runs as a background task
+  // that opens its own per-batch transactions, so route handlers reach it here.
+  app.decorate("tenantDb", db);
 
   // Echo the request id so clients and logs can correlate.
   app.addHook("onSend", async (request, reply, payload) => {

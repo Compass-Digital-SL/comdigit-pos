@@ -10,6 +10,7 @@ export * from "./catalog.js";
 export * from "./example-items.js";
 export * from "./example-ledger.js";
 export * from "./idempotency.js";
+export * from "./import.js";
 export * from "./licensing.js";
 export * from "./outbox.js";
 export * from "./pricing.js";

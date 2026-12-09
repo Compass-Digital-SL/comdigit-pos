@@ -54,6 +54,7 @@ export function registerRoute(
     method: def.method,
     url: def.url,
     schema,
+    ...(def.bodyLimit ? { bodyLimit: def.bodyLimit } : {}),
     config: {
       rateLimit: rateLimitConfigFor(def.rateClass),
       module: def.module,

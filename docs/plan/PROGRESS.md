@@ -29,7 +29,7 @@ Status values: `todo` · `in-progress` · `in-review` (PR open) · `done` (merge
 | T13 | Catalog model and API | in-review | TBD | #21 |
 | T14 | Pricing, tax, MRP, discount and loyalty-earn engine | in-review | TBD | #22 |
 | T15 | Catalog admin UI | todo | TBD | |
-| T16 | Import/export and data migration tooling | todo | TBD | |
+| T16 | Import/export and data migration tooling | in-review | TBD | |
 | T17 | Inventory ledger, serials/IMEI and warranty | todo | TBD | |
 | T18 | Batches and expiry | todo | TBD | |
 | T19 | Transfers and stock-takes | todo | TBD | |
@@ -67,6 +67,120 @@ Status values: `todo` · `in-progress` · `in-review` (PR open) · `done` (merge
 - **No native mobile app in R1** (product-owner directive, 2026-12-04). Mobile = the **PWA in a browser**; the owner logs in via his phone's browser. The native **Tauri Android app** + **Bluetooth Classic SPP** printing are deferred to a future release. Mobile printing in R1 = **HTML print preview**; device printing tested later (T44). Recorded as **[ADR-0013-A1](../adr/0013-A1-defer-native-mobile-app.md)** (**Accepted**, ratified 2026-12-04); ADR-0013/0012 bodies, MASTER-PLAN §2/§7 and tasks T28/T36 updated to match.
 
 ## Handoff log (newest first)
+
+### T16 — Import/export and data migration tooling — 2026-12-09
+
+- **Branched from the T14 tip** (`feature/T16-import-export` off
+  `feature/T14-pricing-tax-engine` @ 016bf6d), not `main`. T16 `depends_on`
+  **[T11, T13]**, but the in-scope **prices** catalogue entity needs T14's
+  `prices`/`price_levels` tables, so the branch stacks on T14 (merge order
+  **T13 → T14 → T16**). T16 is a **sibling of T15** (both off T14; T16 does not
+  depend on T15, and the admin shell here is still the T11b placeholder shell —
+  T15's catalog UI is not on this branch). Migration is **`0011_import.sql`**
+  (0008=T12, 0009=T13, 0010=T14; no collision).
+- **Built — `@comdigit/core` (pure, cross-runtime, property + unit tested):**
+  - `csv.ts` — `parseCsv`/`stringifyCsv` (RFC 4180: quotes, embedded
+    commas/newlines, CRLF, BOM) and **`escapeFormulaInjection`** (prefixes a cell
+    beginning `= + - @`/tab/CR with `'`) + `isFormulaInjection`. `stringifyCsv`
+    formula-escapes every cell by default.
+  - `import.ts` — the format-agnostic framework: `EntitySpec`/`ColumnSpec`,
+    `ColumnMapping`, typed cell coercion (`parseFixedToMinor`/`formatMinorToFixed`
+    — **bigint minor units, no floats**), `coerceRow` (collects every cell error
+    with row+column+reason), `validateGrid` (the dry run — report + deduped
+    `ordered` good rows, last-write-wins per natural key), template helpers.
+- **Built — server (`@comdigit/db`, `@comdigit/contracts`, `apps/api`):**
+  - **`packages/db`** `0011_import.sql` + `schema/import.ts`: `import_jobs`
+    (entity, format, saved mapping, raw `bytea` source, progress counters, error
+    sample, status enum pending→validating→validated→committing→committed/failed)
+    and `import_mappings` (named reusable mapping, unique per tenant+entity+name).
+    Both `tenantTable()` (FORCE RLS + row_version + grants + isolation suite
+    automatic); neither is append-only (job state is mutable — the *opening
+    balances* an import writes land in the real ledgers via the T17/T31/T32
+    adapters).
+  - **`@comdigit/contracts`** `import.ts` — entity/column metadata DTOs, job +
+    row-error DTOs, upload/commit/mapping/template/export DTOs. File bytes travel
+    as **base64 in JSON** so every route keeps its Zod contract; the export
+    download is `{ filename, contentType, contentBase64 }` assembled client-side.
+  - **API `data` module** (`apps/api/src/modules/import-export/`): 9 routes
+    (entities, upload+dry-run, list/get job, commit, mappings list/save, template,
+    export). New always-on module **`data`** in the registry + permissions
+    **`data.import`/`data.export`** (both `sensitive`, audited; granted to
+    Owner/Admin/Manager). Route total now **89** (80 → 89).
+    - **`xlsx.ts`** — a **dependency-free** XLSX codec (no new dep; the popular
+      `xlsx` build has a security history). Writer: one sheet, inline strings, ZIP
+      **STORE** (+ a hand-rolled CRC32). Reader: parses the ZIP central directory,
+      inflates STORE/DEFLATE (`node:zlib`), resolves shared strings. Server-only
+      (keeps core free of Node builtins).
+    - **`adapters.ts`** — entity adapters (categories, products, variants,
+      barcodes, prices) that **upsert by natural key** in batched multi-row
+      `INSERT … ON CONFLICT` (products/barcodes batched for the perf target),
+      resolving code/SKU references to ids and reporting an unknown reference as a
+      row error. Products auto-create a default variant. Categories link parents in
+      a `finalize` pass. The **`ADAPTERS` registry is the T17/T18/T31/T32 seam**.
+    - **`service.ts`** — upload runs the dry run and stores the job+bytes; commit
+      is a **background task** (`runCommit`, exported for tests) that atomically
+      claims the job, re-reads the bytes, and upserts in per-batch transactions
+      **persisting progress after each batch** (durable, pollable). Export + audit.
+      Reached via `app.tenantDb` (new decoration) so batches get their own txs.
+  - **Registry**: added optional `RouteDef.bodyLimit` (passed through in
+    `register-routes`); the upload route raises it to **64 MiB** for large
+    onboarding files (the app default stays 1 MiB everywhere else).
+- **Built — `apps/admin` `/data` wizard** (`(app)/data/**`, client component via
+  the BFF `/bff/data/*`): Import tab (entity + format, download template, editable
+  **column mapping** defaulting to the template, file picker → dry-run **report**
+  with the row/column/reason error table → **commit** with live progress) and
+  Export tab. Nav item `data` (gate: module `data` + `data.export`), ~40
+  `admin.data.*` i18n keys (en; si/ta fall back).
+- **Decisions / deviations (reviewer's eye):**
+  1. **Base branch is T14, not T13**, despite `depends_on [T11, T13]` — the
+     in-scope `prices` entity needs T14's pricing tables. Documented above; merge
+     after T13+T14.
+  2. **Adapters write catalogue/pricing tables directly** (raw batched SQL) rather
+     than through the catalog/pricing per-row services. This is deliberate: the
+     bulk importer needs multi-row upserts to hit the perf target, and a background
+     job has no `RouteContext` to call the request-scoped services. It is the
+     data-migration tool writing opening data across modules (like seeds). A future
+     refinement is to expose bulk upsert helpers from each module's public index.
+  3. **XLSX is dependency-free** (hand-rolled ZIP+OOXML) to avoid a new dependency
+     with a poor security history. Scope: a single sheet of text cells. Styled
+     dates (serials) and formulas are read as their raw stored value.
+  4. **File bytes as base64 in JSON** (not multipart) keeps the route registry's
+     Zod body/response contract intact; the upload route raises its body limit.
+  5. **Formula-injection safety** is on CSV export (every cell escaped). XLSX
+     exports use inline strings, which a spreadsheet never evaluates as formulas.
+  6. **Dry run is format/required/duplicate only**; referential errors (unknown
+     category/variant) surface at **commit** (they need the DB) — still reported
+     per row with row/column/reason, and good rows commit regardless.
+  7. The generated SDK client was **not** regenerated for the new routes (the admin
+     uses raw `/bff` fetch); regenerate in a later task if the typed client needs
+     the `data.*` endpoints.
+- **Follow-ups:**
+  - Opening-stock / serial / batch / supplier / customer-credit / loyalty adapters
+    register against this framework in T17/T18/T31/T32 (opening balances as ledger
+    entries). The stock **cut-over procedure** is documented now
+    (`docs/manuals/support/02-data-migration.md`).
+  - Client-side header preview for XLSX mapping (today CSV/XLSX headers are mapped
+    by typing/defaulting to the template); si/ta strings for `admin.data.*`;
+    regenerate the SDK; expose module bulk-upsert helpers (deviation 2).
+- **How to test:**
+  - `pnpm verify` — lint, lint:money, boundaries, typecheck, unit, build all green
+    (the 25 pre-existing `image.ts` noNonNullAssertion **warnings** remain; Biome
+    `check` passes on warnings). Core adds `csv.test.ts` + `import.test.ts`
+    (RFC-4180 round-trip + formula escaping + fixed-point money round-trip
+    property); api adds `xlsx.test.ts` (codec round-trip). `pnpm --filter
+    @comdigit/api routes:check` → **89**.
+  - Integration (Postgres 18 on :5432, or set `PG*`):
+    `PGHOST=127.0.0.1 PGPORT=5432 PGUSER=postgres PGPASSWORD=postgres
+    PGDATABASE=postgres pnpm --filter @comdigit/api test:integration`.
+    `import-export.integration.test.ts` (dry run makes no changes + row-level
+    errors; commit + idempotent re-run; referential error; prices import; CSV
+    formula-injection-safe export; template). `pnpm --filter @comdigit/db
+    test:integration` — the isolation suite now also covers `import_jobs` /
+    `import_mappings`.
+  - **Performance AC**: `import-perf.integration.test.ts` runs a smaller synthetic
+    set by default; set **`RUN_IMPORT_PERF=1`** for the full **100k products +
+    300k barcodes** run — verified locally **well within the 10-min budget** (the
+    whole test, incl. provisioning + both imports, finished in ~110 s).
 
 ### T14 — Pricing, tax, MRP, discount and loyalty-earn engine — 2026-12-09
 

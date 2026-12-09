@@ -39,6 +39,7 @@ export type PermissionModule =
   | "audit"
   | "access"
   | "identity"
+  | "data"
   | "example";
 
 export interface Permission {
@@ -130,6 +131,11 @@ export const PERMISSIONS: readonly Permission[] = [
     assignable: false,
   }),
   perm("audit.read", "audit", "Read the audit log", { sensitive: true }),
+  // Import / export and data migration (T16). Both are audited: a bulk import
+  // changes master data wholesale, and an export removes data from the instance
+  // (security.md "data export" is a sensitive, audited action).
+  perm("data.import", "data", "Import data (bulk upload)", { sensitive: true }),
+  perm("data.export", "data", "Export data", { sensitive: true }),
   // Self-service (any authenticated member; not role-assignable)
   perm("identity.self.read", "identity", "Read own identity", {
     selfService: true,

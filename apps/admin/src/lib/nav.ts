@@ -29,6 +29,13 @@ export const NAV_SPEC: readonly NavSpecItem[] = [
   { id: "customers", labelKey: "admin.nav.customers", href: "/customers", module: "customers" },
   { id: "reports", labelKey: "admin.nav.reports", href: "/reports", module: "advanced-reports" },
   {
+    id: "data",
+    labelKey: "admin.nav.data",
+    href: "/data",
+    module: "data",
+    permission: "data.export",
+  },
+  {
     id: "settings",
     labelKey: "admin.nav.settings",
     href: "/settings",

@@ -8,7 +8,7 @@ For Compass Digital support and delivery staff: onboarding customers, keeping th
 | # | Chapter | File | Written by | Status |
 |---|---|---|---|---|
 | 1 | Onboarding playbook: requirements → hosting choice → provision → template → migrate → hardware → phone POS → training → go-live → hypercare | 01-onboarding-playbook.md | T38, T40 | todo |
-| 2 | Data migration: templates, mapping, dry run, stock cut-over | 02-data-migration.md | T16, T40 | todo |
+| 2 | Data migration: templates, mapping, dry run, stock cut-over | 02-data-migration.md | T16, T40 | partial (T16: import/export + cut-over written; opening-balance adapters follow with T17/T31/T32) |
 | 3 | Hardware install: printers, drawers, scanners, labels, Bluetooth pairing, UPS | 03-hardware-install.md | T27, T44 | todo |
 | 4 | Troubleshooting guides and alert → runbook map | 04-troubleshooting.md | T40, T41 | todo |
 | 5 | Remote support, diagnostics bundle, consented impersonation | 05-remote-support-and-diagnostics.md | T12, T40 | todo |
