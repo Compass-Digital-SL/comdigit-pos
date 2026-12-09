@@ -234,13 +234,18 @@ export async function runCommit(db: TenantDatabase, gucs: TenantGucs, id: string
     }
 
     const errorRows = report.errorRows + commitErrorRows.size;
+    // The authoritative committed count: every good (deduped) row minus those
+    // that failed at commit time. This also corrects an adapter like categories
+    // that counts a chunk row as ok before finalize rejects its parent — a row
+    // rejected at commit is never counted as both ok and error.
+    const committedOk = Math.max(0, good.length - commitErrorRows.size);
     await db.runInTenantTx(gucs, async (tx) => {
       await tx`
         update import_jobs set
           status = 'committed', dry_run = false, finished_at = now(),
           total_rows = ${report.totalRows},
           processed_rows = ${report.totalRows},
-          ok_rows = ${okRows},
+          ok_rows = ${committedOk},
           error_rows = ${errorRows},
           duplicate_rows = ${report.duplicateRows},
           errors = ${tx.json(errorSample as never)},
@@ -251,7 +256,7 @@ export async function runCommit(db: TenantDatabase, gucs: TenantGucs, id: string
         action: "data.import",
         entityType: loaded.job.entity,
         actorUserId: gucs.userId ?? null,
-        afterSummary: { okRows, errorRows, entity: loaded.job.entity },
+        afterSummary: { okRows: committedOk, errorRows, entity: loaded.job.entity },
       });
     });
   } catch (error) {
