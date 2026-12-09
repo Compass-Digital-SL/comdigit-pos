@@ -18,5 +18,6 @@ export * from "./seed/catalog.js";
 export { exampleItemsSeeder } from "./seed/example.js";
 export * from "./seed/index.js";
 export * from "./seed/licensing.js";
+export * from "./seed/pricing.js";
 export * from "./seed/tenancy.js";
 export * from "./synthetic/index.js";

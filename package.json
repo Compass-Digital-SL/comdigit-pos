@@ -11,6 +11,7 @@
   },
   "scripts": {
     "lint": "biome check .",
+    "lint:money": "node scripts/lint/no-float-money.mjs",
     "lint:fix": "biome check --write .",
     "format": "biome format --write .",
     "boundaries": "depcruise apps packages --config .dependency-cruiser.cjs",
@@ -19,7 +20,7 @@
     "test:integration": "turbo run test:integration",
     "e2e": "turbo run e2e",
     "build": "turbo run build",
-    "verify": "pnpm run lint && pnpm run boundaries && pnpm run typecheck && pnpm run test && pnpm run build",
+    "verify": "pnpm run lint && pnpm run lint:money && pnpm run boundaries && pnpm run typecheck && pnpm run test && pnpm run build",
     "prepare": "lefthook install"
   },
   "devDependencies": {

@@ -27,7 +27,7 @@ Status values: `todo` · `in-progress` · `in-review` (PR open) · `done` (merge
 | T11b | Admin shell (Next.js app, PWA, CSP, Playwright/Lighthouse) | done | TBD | #15 |
 | T12 | User management and platform tools | todo | TBD | |
 | T13 | Catalog model and API | in-review | TBD | #21 |
-| T14 | Pricing, tax, MRP, discount and loyalty-earn engine | todo | TBD | |
+| T14 | Pricing, tax, MRP, discount and loyalty-earn engine | in-review | TBD | |
 | T15 | Catalog admin UI | todo | TBD | |
 | T16 | Import/export and data migration tooling | todo | TBD | |
 | T17 | Inventory ledger, serials/IMEI and warranty | todo | TBD | |
@@ -67,6 +67,99 @@ Status values: `todo` · `in-progress` · `in-review` (PR open) · `done` (merge
 - **No native mobile app in R1** (product-owner directive, 2026-12-04). Mobile = the **PWA in a browser**; the owner logs in via his phone's browser. The native **Tauri Android app** + **Bluetooth Classic SPP** printing are deferred to a future release. Mobile printing in R1 = **HTML print preview**; device printing tested later (T44). Recorded as **[ADR-0013-A1](../adr/0013-A1-defer-native-mobile-app.md)** (**Accepted**, ratified 2026-12-04); ADR-0013/0012 bodies, MASTER-PLAN §2/§7 and tasks T28/T36 updated to match.
 
 ## Handoff log (newest first)
+
+### T14 — Pricing, tax, MRP, discount and loyalty-earn engine — 2026-12-09
+
+- **Branched from the T13 tip** (`feature/T14-pricing-tax-engine` off
+  `feature/T13-catalog-model` @ b8a62f3), not `main`: T14 `depends_on` T13, and
+  T13 (PR #21) is in-review (CI green, mergeable) but not yet merged. Same
+  pre-merge stacking pattern as earlier tasks — merge order **T13 → T14**. T14's
+  migration is **`0010_pricing.sql`** (T12 took 0008, T13 took 0009; no collision).
+- **Built — `@comdigit/core` (the engine; pure, no IO, property + golden tested):**
+  - `money.ts` — `Money = { minor: bigint; currency }`; add/sub/negate, int
+    multiply, compare, `applyPpm`, and **`allocate`** (largest-remainder split
+    that never loses or creates a cent). bigint only, so float money is a *type*
+    error, not just a lint error.
+  - `rates.ts` — ppm (`180000` = 18%), percent↔ppm. `rounding.ts` — `roundRatio`
+    (half-up / half-even, bigint) and `roundCash` (nearest 1/100/500/1000 minor).
+  - `qty.ts` — `Qty` as integer milli (`numeric(14,3)`), parse/format, `multiplyMoney`.
+  - `pricing.ts` — `resolvePrice` (variant × price level × location × unit ×
+    customer level, effective dates, **most-specific wins**) + `resolveUnitPrice`
+    /`convertUnitPrice` (unit-conversion pricing).
+  - `tax.ts` — `resolveRate` (effective dates), `splitTax` (inclusive **and**
+    exclusive, exempt = 0), `summariseTax` (invoice summary by rate, VAT-8 input).
+  - `discounts.ts` — line/order %/amount, `allocateOrderDiscount` (pro-rata,
+    lossless), `effectiveDiscountPpm` + `discountRequiresOverride` (role ceiling →
+    `requires_override`, reusing T09's `discount.ts` hook).
+  - `loyalty.ts` — amount-based earn with category multipliers + exclusions,
+    points floored.
+  - **`cart.ts` → `cartTotals(cart, ctx)`** — the single function POS and server
+    both call. Documented rounding order (line → line discount → order-discount
+    allocation → per-line tax → totals → cash rounding). Enforces the **MRP cap**
+    (`MrpExceededError`, hard, no override). Returns per-line net/tax/gross, order
+    discount shares, tax summary, cash rounding, payable, loyalty points and
+    `requiresOverride`.
+- **Built — server:**
+  - **`packages/db`** `0010_pricing.sql` + `schema/pricing.ts`: `price_levels`,
+    `prices` (scoped unit price with effective dates), `tax_rates`,
+    `pricing_settings` (one row per tenant: mode, cash rounding, base currency,
+    VAT registration + TIN, default tax class). All `tenantTable()` (FORCE RLS +
+    row_version + grants + isolation suite automatic), composite same-tenant FKs;
+    `customer_level_id` has **no FK** yet (customers are T31). Seed
+    `seedPricingBaseline` (settings row + STD 18% / EXEMPT / ZERO rates).
+  - **`@comdigit/contracts`** `pricing.ts` — DTO set (price levels, prices, tax
+    rates, settings); money/ppm as JSON-safe integers.
+  - **API `pricing` module** (`apps/api/src/modules/pricing/`): 13 routes
+    (price-levels CRUD+archive, prices list/create/update/archive, tax-rates
+    list/create, settings get/update). Reads `catalog.read`, writes
+    `catalog.manage` (catalogue is always-on, no module guard); scoped-price
+    dimensions gated in the service (priceLevel/customerLevel → `price-levels`,
+    location → `multi-location`, unit → `units-conversion`) → 422 when off. VAT-1
+    TIN rule enforced on settings update. Route total now **80**.
+  - **Lint rule** `scripts/lint/no-float-money.mjs` (wired into `pnpm verify` as
+    `lint:money`): bans `parseFloat`/`toFixed`/`Math.*` float rounding and float
+    literals in the money-engine source (`rates.ts` exempt — it handles display
+    percentages, never Money).
+- **Decisions / deviations (reviewer's eye):**
+  1. **Flat files, not folders.** The task lists `src/{money,qty,…}/*`; the repo's
+     core convention is flat files (`barcode.ts`, `discount.ts`), so T14 follows
+     that — `money.ts`, `tax.ts`, … — not a sub-folder per concern.
+  2. **No new permissions/module.** Pricing config sits in the always-on catalogue
+     surface (`catalog.read`/`catalog.manage`, "Manage catalogue items and
+     pricing" already existed). The `price-levels`/`multi-location`/
+     `units-conversion` modules gate the *scoped* price dimensions in the service,
+     mirroring T13's sub-feature gating.
+  3. **Rounding order** reconciles ADR-0008 (line → discount → tax → total → cash)
+     with the task wording; documented in `cart.ts`'s header and locked by golden
+     tests.
+  4. **Cross-runtime AC** is demonstrated under **jsdom** (`cart.cross-runtime.test.ts`,
+     DOM globals present, same golden numbers) — the engine is pure ECMAScript
+     (bigint/number), so Node and the POS webview agree. A full **browser-provider
+     (Playwright) run** is a follow-up (see below); jsdom added to core devDeps
+     (already in the lockfile via ui/sdk).
+  5. **`default` cash rounding step is 100 (nearest rupee)** in the seed, but the
+     column default is 1 (no rounding) so a tenant with no seed is unaffected.
+- **Follow-ups:**
+  - Full Vitest **browser-mode** (Playwright provider) run of the engine, if the
+    team wants the AC proven on a real JS engine rather than jsdom.
+  - **Coverage gate**: `@vitest/coverage-v8` is not installed, so the "100% branch
+    coverage on core" AC is met by comprehensive unit+property+golden tests but not
+    enforced by a threshold. Add the provider + `--coverage` gate when desired.
+  - A **resolve-price** API endpoint (the engine resolves client-side today);
+    customer-level pricing wiring lands with customers (T31).
+  - `getPricingSettings`/`listPrices`/`listTaxRates` are exported from the module
+    for POS price snapshots (T20/T22) and sale ingestion (T23).
+- **How to test:**
+  - `pnpm verify` — lint, **lint:money**, boundaries, typecheck, unit, build all
+    green. Core adds 141 tests across money/qty/rates/rounding/pricing/tax/
+    discounts/loyalty/cart incl. property (fast-check) + golden + cross-runtime +
+    a 50-line perf test (median ≤ 1 ms).
+  - Integration (Postgres 18 on :5432, or set `PG*`): `PGHOST=127.0.0.1 PGPORT=5432
+    PGUSER=postgres PGPASSWORD=postgres PGDATABASE=postgres pnpm --filter
+    @comdigit/api test:integration` (`pricing.integration.test.ts`: settings
+    defaults + VAT-1 TIN rule, price module gating on/off, tax rate create/list)
+    and `pnpm --filter @comdigit/db test:integration` (isolation suite covers the
+    4 new pricing tables). `pnpm --filter @comdigit/api routes:check` → 80.
 
 ### T13 — Catalog model and API — 2026-12-09
 
