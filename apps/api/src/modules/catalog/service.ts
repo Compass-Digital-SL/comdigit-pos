@@ -220,12 +220,16 @@ export async function updateBrand(
   id: string,
   body: UpdateBrand,
 ): Promise<Brand> {
-  const rows = (await ctx.tx`
-    update brands set code = ${body.code ?? ctx.tx`code`}, name = ${body.name ?? ctx.tx`name`}
-    where id = ${id} returning id, code, name, archived_at
-  `) as unknown as NamedRow[];
-  if (!rows[0]) throw new NotFoundError(`brand ${id} not found`);
-  return toNamed(rows[0]);
+  try {
+    const rows = (await ctx.tx`
+      update brands set code = ${body.code ?? ctx.tx`code`}, name = ${body.name ?? ctx.tx`name`}
+      where id = ${id} returning id, code, name, archived_at
+    `) as unknown as NamedRow[];
+    if (!rows[0]) throw new NotFoundError(`brand ${id} not found`);
+    return toNamed(rows[0]);
+  } catch (err) {
+    asDbError(err);
+  }
 }
 export async function archiveBrand(ctx: RouteContext, id: string): Promise<Brand> {
   const rows = (await ctx.tx`
@@ -262,12 +266,16 @@ export async function updateTaxClass(
   id: string,
   body: UpdateTaxClass,
 ): Promise<TaxClass> {
-  const rows = (await ctx.tx`
-    update tax_classes set code = ${body.code ?? ctx.tx`code`}, name = ${body.name ?? ctx.tx`name`}
-    where id = ${id} returning id, code, name, archived_at
-  `) as unknown as NamedRow[];
-  if (!rows[0]) throw new NotFoundError(`tax class ${id} not found`);
-  return toNamed(rows[0]);
+  try {
+    const rows = (await ctx.tx`
+      update tax_classes set code = ${body.code ?? ctx.tx`code`}, name = ${body.name ?? ctx.tx`name`}
+      where id = ${id} returning id, code, name, archived_at
+    `) as unknown as NamedRow[];
+    if (!rows[0]) throw new NotFoundError(`tax class ${id} not found`);
+    return toNamed(rows[0]);
+  } catch (err) {
+    asDbError(err);
+  }
 }
 export async function archiveTaxClass(ctx: RouteContext, id: string): Promise<TaxClass> {
   const rows = (await ctx.tx`
@@ -317,13 +325,17 @@ export async function createUnit(ctx: RouteContext, body: CreateUnit): Promise<U
   }
 }
 export async function updateUnit(ctx: RouteContext, id: string, body: UpdateUnit): Promise<Unit> {
-  const rows = (await ctx.tx`
-    update units set code = ${body.code ?? ctx.tx`code`}, name = ${body.name ?? ctx.tx`name`},
-      allows_decimal = ${body.allowsDecimal ?? ctx.tx`allows_decimal`}
-    where id = ${id} returning id, code, name, allows_decimal, archived_at
-  `) as unknown as UnitRow[];
-  if (!rows[0]) throw new NotFoundError(`unit ${id} not found`);
-  return toUnit(rows[0]);
+  try {
+    const rows = (await ctx.tx`
+      update units set code = ${body.code ?? ctx.tx`code`}, name = ${body.name ?? ctx.tx`name`},
+        allows_decimal = ${body.allowsDecimal ?? ctx.tx`allows_decimal`}
+      where id = ${id} returning id, code, name, allows_decimal, archived_at
+    `) as unknown as UnitRow[];
+    if (!rows[0]) throw new NotFoundError(`unit ${id} not found`);
+    return toUnit(rows[0]);
+  } catch (err) {
+    asDbError(err);
+  }
 }
 export async function archiveUnit(ctx: RouteContext, id: string): Promise<Unit> {
   const rows = (await ctx.tx`
@@ -473,18 +485,22 @@ export async function updateCustomFieldDef(
   id: string,
   body: UpdateCustomFieldDef,
 ): Promise<CustomFieldDef> {
-  const rows = (await ctx.tx`
-    update custom_field_defs set
-      label = ${body.label ?? ctx.tx`label`},
-      field_type = ${body.fieldType ?? ctx.tx`field_type`},
-      options = ${body.options === undefined ? ctx.tx`options` : ctx.tx.json(body.options as never)},
-      required = ${body.required ?? ctx.tx`required`},
-      sort_order = ${body.sortOrder ?? ctx.tx`sort_order`}
-    where id = ${id}
-    returning id, entity, key, label, field_type, options, required, sort_order, archived_at
-  `) as unknown as CustomDefRow[];
-  if (!rows[0]) throw new NotFoundError(`custom field ${id} not found`);
-  return toCustomDef(rows[0]);
+  try {
+    const rows = (await ctx.tx`
+      update custom_field_defs set
+        label = ${body.label ?? ctx.tx`label`},
+        field_type = ${body.fieldType ?? ctx.tx`field_type`},
+        options = ${body.options === undefined ? ctx.tx`options` : ctx.tx.json(body.options as never)},
+        required = ${body.required ?? ctx.tx`required`},
+        sort_order = ${body.sortOrder ?? ctx.tx`sort_order`}
+      where id = ${id}
+      returning id, entity, key, label, field_type, options, required, sort_order, archived_at
+    `) as unknown as CustomDefRow[];
+    if (!rows[0]) throw new NotFoundError(`custom field ${id} not found`);
+    return toCustomDef(rows[0]);
+  } catch (err) {
+    asDbError(err);
+  }
 }
 
 export async function archiveCustomFieldDef(
@@ -872,17 +888,21 @@ export async function updateVariant(
   id: string,
   body: UpdateVariant,
 ): Promise<Variant> {
-  const rows = (await ctx.tx`
-    update variants set
-      sku = ${body.sku ?? ctx.tx`sku`},
-      name = ${body.name === undefined ? ctx.tx`name` : (body.name ?? null)},
-      attributes = ${body.attributes === undefined ? ctx.tx`attributes` : ctx.tx.json(body.attributes as never)},
-      is_default = ${body.isDefault ?? ctx.tx`is_default`}
-    where id = ${id}
-    returning id, product_id, sku, name, attributes, is_default, archived_at
-  `) as unknown as VariantRow[];
-  if (!rows[0]) throw new NotFoundError(`variant ${id} not found`);
-  return toVariant(rows[0]);
+  try {
+    const rows = (await ctx.tx`
+      update variants set
+        sku = ${body.sku ?? ctx.tx`sku`},
+        name = ${body.name === undefined ? ctx.tx`name` : (body.name ?? null)},
+        attributes = ${body.attributes === undefined ? ctx.tx`attributes` : ctx.tx.json(body.attributes as never)},
+        is_default = ${body.isDefault ?? ctx.tx`is_default`}
+      where id = ${id}
+      returning id, product_id, sku, name, attributes, is_default, archived_at
+    `) as unknown as VariantRow[];
+    if (!rows[0]) throw new NotFoundError(`variant ${id} not found`);
+    return toVariant(rows[0]);
+  } catch (err) {
+    asDbError(err);
+  }
 }
 
 export async function archiveVariant(ctx: RouteContext, id: string): Promise<Variant> {
@@ -1036,7 +1056,9 @@ export async function searchProducts(
   // query is lowercased to match the column; accent-folding applies to the stored
   // text (so ASCII queries match accented names). Rank by trigram similarity.
   const norm = q.toLowerCase();
-  const pattern = `%${norm}%`;
+  // Escape LIKE metacharacters so a query containing % _ or \ matches them
+  // literally rather than acting as wildcards (default backslash escape char).
+  const pattern = `%${norm.replace(/[\\%_]/g, "\\$&")}%`;
   const rows = (await ctx.tx`
     select id, sku, name, similarity(search_text, ${norm}) as rank
     from products
@@ -1120,25 +1142,39 @@ export async function uploadProductImage(
         "Only JPEG, PNG, GIF and WebP images are accepted (SVG and other files are rejected).",
     });
   }
-  if ((sniffed.width ?? 0) > MAX_IMAGE_DIMENSION || (sniffed.height ?? 0) > MAX_IMAGE_DIMENSION) {
+  // Reject when dimensions are unreadable as well as when they exceed the cap: a
+  // null here means the header could not be parsed, so the decompression-bomb
+  // guard cannot be satisfied and the image must not be trusted.
+  if (
+    sniffed.width == null ||
+    sniffed.height == null ||
+    sniffed.width > MAX_IMAGE_DIMENSION ||
+    sniffed.height > MAX_IMAGE_DIMENSION
+  ) {
     throw new ApiError({
       status: 422,
       code: "image-dimensions",
       title: "Unprocessable Entity",
-      detail: `Image dimensions exceed ${MAX_IMAGE_DIMENSION}px.`,
+      detail: `Image dimensions are unreadable or exceed ${MAX_IMAGE_DIMENSION}px.`,
     });
   }
 
   const stored = await store.put(ctx.tenantId, bytes, sniffed.contentType);
-  const rows = (await ctx.tx`
-    insert into product_images (tenant_id, product_id, storage_key, content_type, byte_size,
-      width, height, is_primary)
-    values (nullif(current_setting('app.tenant_id', true), '')::uuid, ${body.productId},
-      ${stored.key}, ${stored.contentType}, ${stored.byteSize}, ${sniffed.width},
-      ${sniffed.height}, ${body.isPrimary ?? false})
-    returning id, product_id, storage_key, content_type, byte_size, width, height, sort_order, is_primary
-  `) as unknown as ImageRow[];
-  return toImage(rows[0] as ImageRow);
+  try {
+    const rows = (await ctx.tx`
+      insert into product_images (tenant_id, product_id, storage_key, content_type, byte_size,
+        width, height, is_primary)
+      values (nullif(current_setting('app.tenant_id', true), '')::uuid, ${body.productId},
+        ${stored.key}, ${stored.contentType}, ${stored.byteSize}, ${sniffed.width},
+        ${sniffed.height}, ${body.isPrimary ?? false})
+      returning id, product_id, storage_key, content_type, byte_size, width, height, sort_order, is_primary
+    `) as unknown as ImageRow[];
+    return toImage(rows[0] as ImageRow);
+  } catch (err) {
+    // The blob is already in the store; drop it so a failed insert leaves no orphan.
+    await store.delete(stored.key).catch(() => {});
+    asDbError(err);
+  }
 }
 
 export async function deleteProductImage(

@@ -203,6 +203,30 @@ describe("CRUD + archive", () => {
     });
     expect(all.json().products.find((p: { id: string }) => p.id === id)).toBeDefined();
   });
+
+  it("maps a duplicate code on update to 409, not 500", async () => {
+    const a = await req("POST", "/catalog/brands", {
+      tenant: tenantDemo,
+      user: uDemo,
+      payload: { code: "BR-A", name: "Brand A" },
+    });
+    expect(a.statusCode).toBe(201);
+    const b = await req("POST", "/catalog/brands", {
+      tenant: tenantDemo,
+      user: uDemo,
+      payload: { code: "BR-B", name: "Brand B" },
+    });
+    expect(b.statusCode).toBe(201);
+
+    // Renaming B's code to A's collides on the unique (tenant, code) index: the
+    // update path must surface a friendly 409, the same as the create path.
+    const clash = await req("PATCH", `/catalog/brands/${b.json().brand.id}`, {
+      tenant: tenantDemo,
+      user: uDemo,
+      payload: { code: "BR-A" },
+    });
+    expect(clash.statusCode).toBe(409);
+  });
 });
 
 describe("barcodes", () => {
@@ -424,5 +448,28 @@ describe("search", () => {
     // Accent-insensitive: "cafe" matches "Café".
     const accent = await req("GET", "/catalog/search?q=cafe", { tenant: tenantLic, user: uLic });
     expect(accent.json().results.some((r: { name: string }) => r.name.includes("Café"))).toBe(true);
+  });
+
+  it("treats LIKE metacharacters in the query as literals", async () => {
+    for (const [sku, name] of [
+      ["W-PCT", "Promo 20% off"],
+      ["W-2K", "Widget 2000"],
+    ]) {
+      await req("POST", "/catalog/products", {
+        tenant: tenantLic,
+        user: uLic,
+        payload: { sku, name },
+      });
+    }
+    // "20%" must match the literal "20%" product, not act as a wildcard that also
+    // pulls in "Widget 2000" (which merely contains "20").
+    const res = await req("GET", `/catalog/search?q=${encodeURIComponent("20%")}`, {
+      tenant: tenantLic,
+      user: uLic,
+    });
+    expect(res.statusCode).toBe(200);
+    const names = res.json().results.map((r: { name: string }) => r.name);
+    expect(names).toContain("Promo 20% off");
+    expect(names).not.toContain("Widget 2000");
   });
 });
