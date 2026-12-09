@@ -1,12 +1,11 @@
 # 3. Products
 
 > **Status:** the catalogue — categories, brands, units, products, variants,
-> barcodes, pharmacy fields, custom fields and images (T13) — and **prices, tax,
-> discounts and the MRP cap** (T14) are written here. The **product screens** in
-> the back office (T15) and **import/export** (T16) are added by those tasks;
-> **stock and batches** are covered in their own chapters. Screenshots are added
-> in T45. In R1 the catalogue and prices are managed through the API; the
-> back-office screens arrive in T15.
+> barcodes, pharmacy fields, custom fields and images (T13) — **prices, tax,
+> discounts and the MRP cap** (T14) and the **back-office catalogue screens**
+> (T15, below in §3.14) are written here. **Import/export** (T16) is added by that
+> task; **stock and batches** are covered in their own chapters. Screenshots are
+> added in T45.
 
 Everything you sell is a **product**. A product belongs to your shop only — another
 shop never sees it. Products are **archived, never deleted**, so your sales history
@@ -144,3 +143,40 @@ For a medicine with a **Maximum Retail Price**, the final price per unit — aft
 every discount and tax — can **never exceed the MRP**. This is a hard stop at the
 till, offline included: there is no override. A discount can bring the price below
 the MRP, never a surcharge above it.
+
+## 3.14 Managing the catalogue in the back office
+
+The **Catalog** section of the back office is where you set all of the above up on
+screen. It works on a phone, a tablet and a desktop.
+
+- **Products list.** Every product, searchable by name or SKU as you type. Filter
+  by category, show or hide archived items, and select several rows to **archive
+  them** or **move them to another category** in one go. The list stays fast even
+  with a very large catalogue.
+- **Product editor.** Open a product (or press **New**, or `N`) to edit it across
+  tabs: **General** (code, name, category, brand, tax class, base unit and the
+  option flags above), **Variants**, **Barcodes** (type one, or **scan** it with
+  the camera, or **generate** an internal one), **Prices** (one per level, location
+  or unit, with a start date), **Pharmacy** (only for a pharmacy shop), **Custom
+  fields** and **Images**. A field or tab only appears when your shop is licensed
+  for it — a retail shop never sees the pharmacy fields.
+- **Supporting lists.** Separate screens manage **categories** (shown as a tree),
+  **brands**, **units**, **tax classes**, **price levels** and **custom-field
+  definitions**.
+- **Keyboard.** `Ctrl+K` opens the command palette and reaches every catalogue
+  screen and action; `N` starts a new item and `/` jumps to search. Every screen
+  can be worked without a mouse.
+
+### Phone quick-add and price lookup
+
+Two screens are built for the shop floor:
+
+- **Quick add** — point the camera at a barcode, type a **name** and a **price**,
+  and tap **Save**. The product, its barcode and a base price are created in one
+  step, so a new item can be added from the floor in well under a minute.
+- **Price lookup** — scan a barcode to see the product and its price straight away,
+  without opening the full editor.
+
+Validation problems from the server (for example a duplicate SKU or a missing
+required field) are shown **next to the field** they concern, so a correction is
+obvious.

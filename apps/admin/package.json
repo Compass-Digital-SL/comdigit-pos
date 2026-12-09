@@ -22,7 +22,8 @@
     "next": "^16.4.6",
     "next-intl": "^4",
     "react": "^19",
-    "react-dom": "^19"
+    "react-dom": "^19",
+    "zod": "^4"
   },
   "devDependencies": {
     "@playwright/test": "^1.49",

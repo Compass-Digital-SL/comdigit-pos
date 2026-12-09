@@ -28,7 +28,7 @@ Status values: `todo` · `in-progress` · `in-review` (PR open) · `done` (merge
 | T12 | User management and platform tools | todo | TBD | |
 | T13 | Catalog model and API | in-review | TBD | #21 |
 | T14 | Pricing, tax, MRP, discount and loyalty-earn engine | in-review | TBD | #22 |
-| T15 | Catalog admin UI | todo | TBD | |
+| T15 | Catalog admin UI | in-review | TBD | |
 | T16 | Import/export and data migration tooling | todo | TBD | |
 | T17 | Inventory ledger, serials/IMEI and warranty | todo | TBD | |
 | T18 | Batches and expiry | todo | TBD | |
@@ -67,6 +67,82 @@ Status values: `todo` · `in-progress` · `in-review` (PR open) · `done` (merge
 - **No native mobile app in R1** (product-owner directive, 2026-12-04). Mobile = the **PWA in a browser**; the owner logs in via his phone's browser. The native **Tauri Android app** + **Bluetooth Classic SPP** printing are deferred to a future release. Mobile printing in R1 = **HTML print preview**; device printing tested later (T44). Recorded as **[ADR-0013-A1](../adr/0013-A1-defer-native-mobile-app.md)** (**Accepted**, ratified 2026-12-04); ADR-0013/0012 bodies, MASTER-PLAN §2/§7 and tasks T28/T36 updated to match.
 
 ## Handoff log (newest first)
+
+### T15 — Catalog admin UI — 2026-12-09
+
+- **Branched from the T14 tip** (`feature/T15-catalog-admin-ui` off
+  `feature/T14-pricing-tax-engine` @ 016bf6d), not `main`: T15 `depends_on` T13 +
+  T14, both in-review (PRs #21/#22) and not yet merged. Same pre-merge stacking
+  pattern — merge order **T13 → T14 → T15**. No migration (UI-only task).
+- **Built — `apps/admin` catalog section (`src/app/(app)/catalog/**`), a Next.js
+  App-Router feature composing `@comdigit/ui` + `sdk` + `i18n`:**
+  - **Products list** (`_components/products-list.tsx`): virtualised `DataTable`,
+    debounced search hitting the **indexed server search** (`/catalog/search`, T13,
+    p95 ≤ 50 ms → well inside the ≤ 200 ms filter budget), category filter, archived
+    toggle, paged browse ("Load more"), and **bulk archive / move-to-category** over
+    selected rows. `N` = new, `/` = focus search, both also `Ctrl+K` commands.
+  - **Product editor** (`_components/product-editor.tsx` + `editor/*`): tabbed —
+    **General** (identity, classification, module-gated flags + warranty),
+    **Variants**, **Barcodes** (type / **camera scan** / generate internal EAN-13 /
+    delete), **Prices** (per variant, scoped by level/location/unit where those
+    modules are on, MoneyInput minor units, archive), **Pharmacy** (gated),
+    **Custom fields** (renders the tenant's product field defs), **Images** (upload
+    base64, primary, delete). New products show only General until saved, then the
+    create response's id reveals the rest.
+  - **Master-data screens**: categories (indented **tree** view via
+    `lib/catalog-tree.ts`, parent select), brands, units, tax classes, price levels
+    (`/pricing/*`), custom-field definitions — all through one generic
+    `_components/resource-manager.tsx` (list + create/edit dialog + archive + `N`
+    hotkey + inline problem+json errors).
+  - **Phone screens**: `quick-add` (scan → name → price → **one-tap save** that
+    creates product + barcode + base price; the ≤ 30 s shop-floor flow) and `lookup`
+    (scan → product + price). Both camera-first with `touch`-size controls.
+  - **Shared libs**: `lib/problem.ts` (problem+json → inline field errors +
+    message), `lib/capabilities.ts` (client `useCapabilities` for module gating),
+    `lib/catalog-tree.ts` (pure tree flattening). i18n: ~130 `catalog.*` keys added
+    to `packages/i18n` `en` (si/ta fall back).
+- **Decisions / deviations (reviewer's eye):**
+  1. **Response DTOs typed structurally.** Many `List*Response` contracts export
+     only the zod schema (a value), not a type alias, so the client code types
+     query results with the exported **item** types (`{ products: Product[] }`)
+     rather than importing the response schema. `zod` added to `apps/admin` deps for
+     the handful of UI-only form schemas (category parent "", custom-field options
+     string, product general form).
+  2. **Category/custom-field editors use a small UI schema** (not the API Create
+     schema) so a `""` parent select and a comma-separated options string validate
+     client-side, then map to the API shape in `toBody`. Server cycle/validation
+     errors still surface inline.
+  3. **100k-products AC** is met by **server-side search** (fast filter) + a
+     **virtualised** list + paged browse; the category filter is applied client-side
+     over the loaded page set (the list endpoint has no category param). Loading the
+     *entire* 100k set client-side for offline category filtering is a follow-up.
+  4. **Barcode "set primary" / variant edit** are create+delete only for now (no
+     PATCH barcode route; variant PATCH exists but the UI only adds/lists) — add
+     when needed.
+  5. **Image tiles show metadata, not thumbnails** — the stored bytes have no
+     serve/stream endpoint yet (a T13 follow-up).
+  6. **Mock API extended** (`e2e/mock-api.mjs`) with an in-memory catalog so the
+     Playwright create→variant→barcode flow runs with no backend; capabilities now
+     enable `variants` + `price-levels`.
+- **Follow-ups:**
+  - Image serve/stream endpoint + real thumbnails; drag/drop category reorder
+    (today reparenting is via the editor's parent select, keyboard-accessible);
+    barcode primary toggle + variant rename/matrix editing; client-side full-catalog
+    category filter if offline browsing of 100k is wanted; real si/ta strings for
+    `catalog.*`.
+- **How to test:**
+  - `pnpm verify` — lint (0 errors; the 25 `image.ts` noNonNullAssertion are
+    pre-existing T13 **warnings**), lint:money, boundaries, typecheck, unit, build
+    all green. Admin unit adds `lib/problem.test.ts` + `lib/catalog-tree.test.ts`
+    (node env, matching the admin convention). The one known flake —
+    `apps/api/response-validation.test.ts` cold-import > 5 s under parallel turbo —
+    passes run alone (`pnpm --filter @comdigit/api test` → 41/41).
+  - `pnpm --filter @comdigit/admin build` then (from `apps/admin`)
+    `node scripts/bundle-budget.mjs` → all routes 167.5 KB ≤ 200 KB.
+  - `pnpm --filter @comdigit/admin exec playwright install chromium` then
+    (from `apps/admin`) `CI=1 pnpm exec playwright test` → **24 passed** (shell +
+    catalog, incl. **create product with variant + barcode** at 360/tablet/desktop;
+    screenshots in `apps/admin/e2e/screenshots/`).
 
 ### T14 — Pricing, tax, MRP, discount and loyalty-earn engine — 2026-12-09
 
