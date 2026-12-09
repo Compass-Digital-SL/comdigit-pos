@@ -2,6 +2,7 @@
 
 import type { EndImpersonationResponse, ImpersonationStatusResponse } from "@comdigit/contracts";
 import { useApiMutation, useApiQuery, useQueryClient } from "@comdigit/sdk/react";
+import { useToast } from "@comdigit/ui";
 import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 
@@ -17,6 +18,7 @@ import { useEffect, useState } from "react";
  */
 export function ImpersonationBanner() {
   const t = useTranslations("admin");
+  const toast = useToast();
   const queryClient = useQueryClient();
   const { data } = useApiQuery<ImpersonationStatusResponse>(
     { path: "/impersonation/status" },
@@ -58,6 +60,7 @@ export function ImpersonationBanner() {
           end.mutate(
             {},
             {
+              onError: () => toast.toast({ variant: "danger", title: t("error.generic") }),
               onSettled: () =>
                 queryClient.invalidateQueries({
                   queryKey: ["/impersonation/status", {}, {}],

@@ -140,7 +140,16 @@ function toQuery(filters: Filters): Record<string, string> {
   const query: Record<string, string> = {};
   if (filters.action) query.action = filters.action;
   if (filters.actorUserId) query.actorUserId = filters.actorUserId;
-  if (filters.from) query.from = new Date(filters.from).toISOString();
-  if (filters.to) query.to = new Date(filters.to).toISOString();
+  const from = toIso(filters.from);
+  const to = toIso(filters.to);
+  if (from) query.from = from;
+  if (to) query.to = to;
   return query;
+}
+
+/** A local datetime-local value → ISO 8601, or null when empty/unparseable. */
+function toIso(local: string): string | null {
+  if (!local) return null;
+  const date = new Date(local);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
