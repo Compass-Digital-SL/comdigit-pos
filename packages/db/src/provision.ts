@@ -127,6 +127,35 @@ export async function createCustomerDatabase(
 }
 
 /**
+ * Mark the functions the catalogue's trigram search relies on as LEAKPROOF, so
+ * the GIN index on `products.search_text` is usable under FORCE ROW LEVEL
+ * SECURITY (T13). This is a **superuser** action (only a superuser may set
+ * LEAKPROOF), so it runs on the admin connection **after** migrate() has created
+ * `immutable_unaccent`, not inside a migrator-run migration.
+ *
+ * Both functions are pure pattern/normalisation routines that raise no
+ * argument-dependent errors, so asserting leakproofness is safe:
+ *   - `immutable_unaccent(text)` — our IMMUTABLE unaccent wrapper (0009);
+ *   - `pg_catalog.textlike(text, text)` — the `~~` (LIKE) operator's function,
+ *     which the search uses against the lower+unaccented `search_text` column.
+ *
+ * Idempotent and safe to re-run. `adminUrl` must authenticate as a superuser and
+ * point at the customer database.
+ */
+export async function applySearchLeakproof(
+  adminUrl: string,
+  admin: AdminConnection,
+): Promise<void> {
+  const sql = openSql(adminUrl, { user: admin.user, password: admin.password });
+  try {
+    await sql.unsafe("ALTER FUNCTION immutable_unaccent(text) LEAKPROOF");
+    await sql.unsafe("ALTER FUNCTION pg_catalog.textlike(text, text) LEAKPROOF");
+  } finally {
+    await sql.end();
+  }
+}
+
+/**
  * Drop a customer's database and roles. **Tests only** — production data is
  * never dropped (CLAUDE.md). Uses DROP DATABASE … WITH FORCE (PG13+) to evict
  * live connections.

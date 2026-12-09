@@ -66,6 +66,51 @@ with 403, while cross-tenant resource ids read as 404 under RLS. No child table
 has a FK to `tenants.tenant_id`: the tenant is addressed only through the RLS GUC,
 so the isolation probe can insert a probe row keyed by `tenant_id` alone.
 
+## Catalog (built T13)
+
+The `catalog` module (always-on) is the first tenant data after tenancy/licensing.
+All tables are built with `tenantTable()` (FORCE RLS + row_version + grants), carry
+`archived_at` for master data (archived, never deleted), and use composite
+same-tenant foreign keys to `(tenant_id, id)`.
+
+- **`categories`** — a tree (nullable self-referential `parent_id`), `code` unique
+  per tenant, `is_medicine` flag (drives the pharmacy-attributes requirement).
+- **`brands`**, **`tax_classes`** — reference data (`code` unique per tenant). Tax
+  *rates* with effective dates are configured by the tax engine (T14); T13 holds
+  only the class a product belongs to.
+- **`units`** (`allows_decimal`) and **`unit_conversions`** — 1 fromUnit =
+  `factor_milli`/1000 toUnit (integer **milli units**, no floats). The conversion
+  graph is validated in `@comdigit/core` (`validateUnitConversions`): positive
+  integer factors, no self-conversion, **no cycles**.
+- **`products`** — `sku` unique per tenant; flags `track_serial`, `track_batch`,
+  `sell_by_decimal`, `rx_only`, `controlled_schedule`; warranty (`warranty_months`,
+  `warranty_type`); `custom` JSONB validated against `custom_field_defs`. A stored
+  generated `search_text` column (lower + unaccented name/SKU) backs search.
+- **`variants`** — attribute values (shade/size); every product gets one default
+  variant so a simple product is sellable without the variants module.
+- **`barcodes`** — many per variant, optionally per unit (box vs piece); **`code`
+  unique per tenant**; symbology classified by `@comdigit/core` (`parseBarcode`).
+  Internal EAN-13s (prefix `2xx` + check digit) are generated in core.
+- **`pharmacy_attributes`** — one row per product (PH-1): generic name, strength,
+  dosage form, pack size, NMRA reg. no., and **MRP** in minor units (PH-2). Required
+  when the pharmacy module is on and the product is in a medicine category.
+- **`custom_field_defs`** — tenant-defined extra fields on products/variants.
+- **`product_images`** — metadata for validated, re-encoded images; the bytes live
+  in an object store (`ImageStore`, in-memory in dev, S3-compatible in a cell).
+
+**Feature gating.** The catalogue is always-on, but advanced fields are honoured
+only when their module is enabled (checked in the service, not the DB): variants →
+`variants`; decimal selling → `units-conversion`; serial/warranty →
+`serials-warranty`; batch tracking → `batches-expiry`; pharmacy attributes →
+`pharmacy`. A field set while its module is off is rejected (422).
+
+**Search.** Accent-insensitive trigram search (`pg_trgm`) over the stored
+`search_text` column, ranked by similarity, archived excluded. Under FORCE RLS the
+GIN index is usable only once `immutable_unaccent` and the `~~` (LIKE) function are
+marked **LEAKPROOF** — a superuser step at provisioning (`applySearchLeakproof`),
+not a migrator-run migration. ≤ 50 ms p95 over 100k products (EXPLAIN shows the
+index scan).
+
 ## Ledgers and balances
 | Ledger | Balance derived | Maintained by |
 |---|---|---|

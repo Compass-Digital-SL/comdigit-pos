@@ -1,4 +1,5 @@
 import "fastify";
+import type { ImageStore } from "./modules/catalog/index.js";
 import type { Auth } from "./modules/identity/auth.js";
 
 /**
@@ -18,5 +19,7 @@ declare module "fastify" {
     auth: Auth;
     /** The Ed25519 public key material used to verify installed licences (T10). */
     licenceVerifyKey: string;
+    /** Object storage for product images (T13); in-memory by default, overridable. */
+    imageStore: ImageStore;
   }
 }

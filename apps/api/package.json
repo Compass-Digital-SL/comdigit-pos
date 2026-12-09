@@ -27,6 +27,7 @@
   },
   "dependencies": {
     "@comdigit/contracts": "workspace:*",
+    "@comdigit/core": "workspace:*",
     "@comdigit/db": "workspace:*",
     "@comdigit/i18n": "workspace:*",
     "@comdigit/modules": "workspace:*",

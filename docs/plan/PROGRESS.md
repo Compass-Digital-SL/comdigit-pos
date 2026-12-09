@@ -26,7 +26,7 @@ Status values: `todo` · `in-progress` · `in-review` (PR open) · `done` (merge
 | T11 | Design system and admin shell | done | TBD | #14 |
 | T11b | Admin shell (Next.js app, PWA, CSP, Playwright/Lighthouse) | done | TBD | #15 |
 | T12 | User management and platform tools | todo | TBD | |
-| T13 | Catalog model and API | todo | TBD | |
+| T13 | Catalog model and API | in-review | TBD | |
 | T14 | Pricing, tax, MRP, discount and loyalty-earn engine | todo | TBD | |
 | T15 | Catalog admin UI | todo | TBD | |
 | T16 | Import/export and data migration tooling | todo | TBD | |
@@ -67,6 +67,87 @@ Status values: `todo` · `in-progress` · `in-review` (PR open) · `done` (merge
 - **No native mobile app in R1** (product-owner directive, 2026-12-04). Mobile = the **PWA in a browser**; the owner logs in via his phone's browser. The native **Tauri Android app** + **Bluetooth Classic SPP** printing are deferred to a future release. Mobile printing in R1 = **HTML print preview**; device printing tested later (T44). Recorded as **[ADR-0013-A1](../adr/0013-A1-defer-native-mobile-app.md)** (**Accepted**, ratified 2026-12-04); ADR-0013/0012 bodies, MASTER-PLAN §2/§7 and tasks T28/T36 updated to match.
 
 ## Handoff log (newest first)
+
+### T13 — Catalog model and API — 2026-12-09
+
+- **Branched from `main`** (d66320e), not the T12 stack: T13 depends only on
+  T08/T10 (both merged). T12 (#20) is still in-review; it uses `0008_user_management`,
+  so this task's migration is **`0009_catalog.sql`** (no collision — both land fine).
+- **Built:**
+  - **`@comdigit/core`** (pure, property-tested): `barcode.ts` — EAN-13 check
+    digit, `generateInternalBarcode` (prefix `2xx` + check digit) and `parseBarcode`
+    (EAN-13/EAN-8/UPC-A/Code128, internal-prefix detection; scale barcodes are R3).
+    `units.ts` — `validateUnitConversions` (positive integer milli factors, no
+    self-conversion, **cycle detection**, returns the cycle path). `image.ts` —
+    `sniffImage` (magic-byte classifier for JPEG/PNG/GIF/WebP + dimensions; **SVG
+    and non-images → null**). 35 unit tests incl. fast-check round-trips.
+  - **`packages/db`** — `0009_catalog.sql` + `schema/catalog.ts`: `categories`
+    (tree), `brands`, `tax_classes`, `units`, `unit_conversions`, `products`,
+    `variants`, `barcodes`, `pharmacy_attributes`, `custom_field_defs`,
+    `product_images` — all `tenantTable()` (FORCE RLS + row_version + grants,
+    isolation suite covers them automatically), `archived_at` on master data,
+    composite same-tenant FKs to `(tenant_id, id)`. Seeds: `seedCatalogBaseline`
+    (tax classes + units) and `seedTemplateCategories`/`seedTemplateCatalog` with
+    `TEMPLATE_CATEGORY_SETS` per R1 template. Synthetic: `loadSyntheticCatalog`
+    bulk-loads the real `products` table for the search perf test.
+  - **`@comdigit/contracts`** `catalog.ts` — full DTO set (CRUD + archive, barcode
+    generate/resolve, image upload, search). MRP/factors are JSON-safe integers.
+  - **API `catalog` module** (`apps/api/src/modules/catalog/`): 42 routes
+    (`catalog.read`/`catalog.manage`; the module is always-on so no module guard),
+    service, and an `ImageStore` seam (in-memory default, decorated on the app;
+    S3-compatible in a cell). Route total now **67**.
+- **Decisions / deviations (reviewer's eye):**
+  1. **Search under FORCE RLS needed LEAKPROOF.** A trigram GIN index is **not**
+     used under FORCE RLS for a non-leakproof qual (it would evaluate before the
+     tenant security check), so search uses a **stored generated column**
+     `products.search_text` (lower+unaccented name/SKU) matched with a leakproof
+     `LIKE` and a single bound `%q%` pattern. The GIN index becomes usable only
+     after `immutable_unaccent` and `pg_catalog.textlike` are marked **LEAKPROOF**
+     — a **superuser** step (`applySearchLeakproof` in `provision.ts`), run
+     post-migrate (a migrator-run migration can't set LEAKPROOF). The test harness
+     calls it automatically; **production provisioning must run it too** (follow-up).
+     Verified: 100k products, p95 ≤ 50 ms, EXPLAIN shows `products_search_trgm_idx`.
+  2. **Accent-insensitivity folds the stored column, not the query.** The typed
+     query is lowercased in JS (can't unaccent in JS), so an ASCII query matches an
+     accented name ("cafe" → "Café"); typing accented characters to match is a
+     follow-up (needs unaccent on the query, which reintroduces the non-constant
+     pattern / leakproof interplay).
+  3. **Images are validated + stored, not yet re-encoded.** Sniff (bytes, not the
+     claimed type) + size cap (5 MiB) + dimension cap; SVG/non-image rejected
+     (415). Resize/re-encode with a native lib (sharp) is a **follow-up** — the
+     `ImageStore` stores the validated original under a content-addressed key.
+  4. **`unit_conversions.factor_milli > 0` is a core/service rule, not a DB CHECK**
+     (the generated isolation probe inserts `0` into a NOT NULL no-default numeric
+     column, which a `> 0` CHECK would reject). `from <> to` stays a CHECK
+     (probe-safe).
+  5. **Every product gets one default variant** on create, so a simple product is
+     sellable even without the `variants` module; creating *extra* variants needs it.
+  6. **Sub-feature gating in the service** (not the route guard): `variants` field →
+     `variants`; `sellByDecimal` → `units-conversion`; `trackSerial`/warranty →
+     `serials-warranty`; `trackBatch` → `batches-expiry`; pharmacy attrs →
+     `pharmacy`. A field set while its module is off → 422 (`isModuleEnabled`, new
+     export from the settings module).
+- **Follow-ups:**
+  - Production provisioning must call `applySearchLeakproof` post-migrate (document
+    in the hosting runbook / fold into the agent's `provision`).
+  - Image resize/re-encode (sharp) + a real S3 `ImageStore` adapter; serve/stream
+    endpoint for stored images.
+  - Query-side unaccenting for accent-typed searches.
+  - Pricing/tax (T14), catalog admin UI (T15), import/export (T16), stock (T17)
+    build on these tables; `getProduct`/`listProducts`/`resolveBarcode`/
+    `searchProducts` are exported from the module for them.
+- **How to test:**
+  - `pnpm verify` — lint, boundaries, typecheck, unit, build all green. (`@comdigit/
+    config`'s `boundaries.test.ts` can flake under parallel turbo load — the known
+    depcruise-fixture timeout; passes run alone, as does the api `response-validation`
+    cold-import flake noted in earlier handoffs.)
+  - Integration (Postgres 18 on :5432, or set `PG*`): `PGHOST=127.0.0.1 PGPORT=5432
+    PGUSER=postgres PGPASSWORD=postgres PGDATABASE=postgres pnpm run test:integration`.
+    `catalog.integration.test.ts` (8): CRUD+archive, barcode uniqueness + many/unit
+    barcodes + generate + resolve, module gating on/off, conversion cycle rejection,
+    pharmacy MRP requirement, image SVG/non-image/oversize rejection, accent search.
+    `catalog-search.perf.integration.test.ts`: 100k products, p95 ≤ 50 ms + EXPLAIN
+    index use. The generated isolation suite covers all 11 new catalogue tables.
 
 ### Branch cleanup + merge of the T09→T11b stack — 2026-12-07
 

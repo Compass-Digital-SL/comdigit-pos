@@ -17,6 +17,7 @@ export {
   getSettings,
   installLicence,
   invalidateTenant,
+  isModuleEnabled,
   licensingSnapshot,
   listModules,
   ModuleDisabledError,

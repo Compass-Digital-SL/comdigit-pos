@@ -101,3 +101,77 @@ export async function generateSynthetic(
 
   return { products: products.length, barcodes: barcodes.length, ms: performance.now() - start };
 }
+
+// --- Real catalog loader (T13 search performance) --------------------------
+
+const NAME_WORDS = [
+  "Paracetamol",
+  "Amoxicillin",
+  "Shampoo",
+  "Cable",
+  "Battery",
+  "Notebook",
+  "Charger",
+  "Vitamin",
+  "Lotion",
+  "Adapter",
+  "Keyboard",
+  "Syrup",
+  "Tablet",
+  "Lipstick",
+  "Hammer",
+];
+const NAME_SUFFIX = [
+  "500mg",
+  "Blue",
+  "XL",
+  "Pro",
+  "Mini",
+  "Plus",
+  "100ml",
+  "2024",
+  "Classic",
+  "Red",
+];
+
+export interface CatalogLoadOptions {
+  tenantId: string;
+  products: number;
+  chunkSize?: number;
+}
+
+/**
+ * Bulk-load the **real** `products` table with varied, searchable names for the
+ * T13 search-performance test (≤ 50 ms p95 over 100k products with index use).
+ * Runs under the tenant GUC so RLS is satisfied; names draw from a small word
+ * list so a trigram ILIKE search returns a realistic subset. Returns timing.
+ */
+export async function loadSyntheticCatalog(
+  sql: Sql,
+  opts: CatalogLoadOptions,
+): Promise<SyntheticResult> {
+  const chunkSize = opts.chunkSize ?? 2_000;
+  const start = performance.now();
+
+  const rows: { id: string; tenant_id: string; sku: string; name: string }[] = [];
+  for (let i = 0; i < opts.products; i++) {
+    const word = NAME_WORDS[i % NAME_WORDS.length];
+    const suffix = NAME_SUFFIX[(i * 7) % NAME_SUFFIX.length];
+    rows.push({
+      id: uuidv7(),
+      tenant_id: opts.tenantId,
+      sku: `SKU-${i.toString().padStart(7, "0")}`,
+      name: `${word} ${suffix} ${i}`,
+    });
+  }
+
+  await sql.begin(async (tx) => {
+    await tx`SELECT set_config('app.tenant_id', ${opts.tenantId}, true)`;
+    for (let i = 0; i < rows.length; i += chunkSize) {
+      const chunk = rows.slice(i, i + chunkSize);
+      await tx`INSERT INTO products ${tx(chunk, "id", "tenant_id", "sku", "name")}`;
+    }
+  });
+
+  return { products: rows.length, barcodes: 0, ms: performance.now() - start };
+}

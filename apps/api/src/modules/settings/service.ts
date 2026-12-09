@@ -166,6 +166,23 @@ export async function assertModuleAvailable(
   if (snapshot.disabled.has(moduleId)) throw new ModuleDisabledError(moduleId);
 }
 
+/**
+ * A non-throwing module check for sub-feature gating inside a service (T13: the
+ * catalog is always on, but its variant/unit-conversion/pharmacy fields are only
+ * honoured when the relevant module is enabled). Always-on modules are always
+ * true. Unlike {@link assertModuleAvailable}, this returns a boolean so a caller
+ * can conditionally include a field rather than reject the whole request.
+ */
+export async function isModuleEnabled(
+  tx: RouteContext["tx"],
+  tenantId: string,
+  moduleId: string,
+): Promise<boolean> {
+  if (!isLicensableModule(moduleId)) return true;
+  const snapshot = await licensingSnapshot(tx, tenantId);
+  return isModuleLicensed(snapshot.effective.payload, moduleId) && !snapshot.disabled.has(moduleId);
+}
+
 function licenceStatus(effective: EffectiveLicence, installed: boolean): LicenceStatusResponse {
   const p = effective.payload;
   return {
