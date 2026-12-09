@@ -80,7 +80,7 @@ const toPriceLevel = (r: PriceLevelRow): PriceLevel => ({
 export async function listPriceLevels(ctx: RouteContext): Promise<PriceLevel[]> {
   const rows = (await ctx.tx`
     select id, code, name, sort_order, archived_at
-    from price_levels order by sort_order asc, code asc limit 1000
+    from price_levels where archived_at is null order by sort_order asc, code asc limit 1000
   `) as unknown as PriceLevelRow[];
   return rows.map(toPriceLevel);
 }
@@ -176,7 +176,8 @@ export async function listPrices(ctx: RouteContext, variantId: string): Promise<
   const rows = (await ctx.tx`
     select id, variant_id, price_level_id, location_id, unit_id, customer_level_id,
            effective_from, effective_to, unit_price, currency, archived_at
-    from prices where variant_id = ${variantId} order by effective_from desc limit 1000
+    from prices where variant_id = ${variantId} and archived_at is null
+    order by effective_from desc limit 1000
   `) as unknown as PriceRow[];
   return rows.map(toPrice);
 }
