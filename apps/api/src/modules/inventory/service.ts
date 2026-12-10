@@ -357,8 +357,19 @@ export async function createAdjustment(
   // Oversell policy: 'warn' blocks going negative; 'allow' permits and flags.
   let oversold = false;
   if (body.qtyMilli < 0) {
-    const level = await getLevel(ctx, body.variantId, body.locationId);
-    const after = (level?.qtyMilli ?? 0) + body.qtyMilli;
+    // Lock the level row (FOR UPDATE) before deciding, so a concurrent negative
+    // adjustment on the same key cannot slip past the 'warn' guard between the
+    // read and the write — the lock is held until this transaction commits,
+    // serialising with the upsert in recordMovements below. (If no level row
+    // exists yet, there is nothing to lock; `after` is then negative and both
+    // racers are blocked under 'warn' anyway.)
+    const locked = (await ctx.tx`
+      select qty_milli from stock_levels
+      where variant_id = ${body.variantId} and location_id = ${body.locationId}
+      for update
+    `) as unknown as { qty_milli: string }[];
+    const current = locked[0] ? numQty(locked[0].qty_milli) : 0;
+    const after = current + body.qtyMilli;
     if (after < 0) {
       if (settings.oversellPolicy === "warn") {
         throw new ConflictError(
