@@ -80,11 +80,21 @@ export function ProductEditor({ productId }: { productId: string | null }) {
         </nav>
       )}
 
-      {(isNew || tab === "general") && (
+      {isNew && (
+        <GeneralForm product={null} onCreated={(id) => router.replace(`/catalog/products/${id}`)} />
+      )}
+
+      {!isNew && tab === "general" && product && (
+        // Keyed by the product id so the form re-initialises from real data once
+        // the async fetch resolves (useZodForm captures its defaults at mount).
         <GeneralForm
+          key={product.id}
           product={product}
           onCreated={(id) => router.replace(`/catalog/products/${id}`)}
         />
+      )}
+      {!isNew && tab === "general" && !product && (
+        <p className="text-sm text-muted-foreground">{t("catalog.common.loading")}</p>
       )}
 
       {!isNew && product && (

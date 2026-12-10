@@ -2,10 +2,11 @@
 
 import type { Barcode, Price, Product, Variant } from "@comdigit/contracts";
 import { useApiClient } from "@comdigit/sdk/react";
-import { Button, CameraScanner, formatMinorUnits } from "@comdigit/ui";
+import { Button, CameraScanner, formatMinorUnits, useToast } from "@comdigit/ui";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
+import { problemMessage } from "../../../../lib/problem";
 
 interface ResolveBarcodeResponse {
   match: { barcode: Barcode; variant: Variant; product: Product } | null;
@@ -20,6 +21,7 @@ interface LookupResult {
 /** Phone camera price lookup: scan a barcode and see the product and its prices. */
 export default function LookupPage() {
   const t = useTranslations();
+  const { toast } = useToast();
   const client = useApiClient();
   const router = useRouter();
 
@@ -31,26 +33,31 @@ export default function LookupPage() {
     setScanning(false);
     setNotFound(null);
     setResult(null);
-    const resolved = await client.get<ResolveBarcodeResponse>("/catalog/barcodes/resolve", {
-      query: { code },
-    });
-    if (!resolved.match) {
-      setNotFound(code);
-      return;
+    try {
+      const resolved = await client.get<ResolveBarcodeResponse>("/catalog/barcodes/resolve", {
+        query: { code },
+      });
+      if (!resolved.match) {
+        setNotFound(code);
+        return;
+      }
+      const { variant, product } = resolved.match;
+      const prices = await client.get<{ prices: Price[] }>("/pricing/prices", {
+        query: { variantId: variant.id },
+      });
+      setResult({
+        name: product.name,
+        sku: product.sku,
+        prices: prices.prices.map((p) => ({
+          id: p.id,
+          currency: p.currency,
+          unitPrice: p.unitPrice,
+        })),
+      });
+    } catch (error) {
+      toast({ variant: "danger", description: problemMessage(error, t("admin.error.generic")) });
+      setScanning(true);
     }
-    const { variant, product } = resolved.match;
-    const prices = await client.get<{ prices: Price[] }>("/pricing/prices", {
-      query: { variantId: variant.id },
-    });
-    setResult({
-      name: product.name,
-      sku: product.sku,
-      prices: prices.prices.map((p) => ({
-        id: p.id,
-        currency: p.currency,
-        unitPrice: p.unitPrice,
-      })),
-    });
   }
 
   function again() {
