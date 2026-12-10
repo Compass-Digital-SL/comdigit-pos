@@ -2,7 +2,7 @@ import { PgBoss } from "pg-boss";
 import type { AppConfig } from "../config.js";
 import type { TenantDatabase } from "../db.js";
 import type { OutboxConsumer } from "../outbox.js";
-import { dispatchAllTenants } from "./dispatcher.js";
+import { dispatchAllTenants, verifyLevelsForTenants } from "./dispatcher.js";
 
 /**
  * The worker role (ADR-0002: `ROLE=worker`). Background jobs run on pg-boss.
@@ -17,6 +17,7 @@ import { dispatchAllTenants } from "./dispatcher.js";
  */
 
 export const OUTBOX_DISPATCH_QUEUE = "outbox.dispatch";
+export const STOCK_VERIFY_QUEUE = "inventory.verify-levels";
 
 export interface WorkerOptions {
   config: AppConfig;
@@ -28,6 +29,8 @@ export interface WorkerOptions {
   consume?: OutboxConsumer;
   /** Dispatch schedule (cron). Default: every minute. */
   schedule?: string;
+  /** Nightly stock-level verification schedule (cron). Default: 02:30 daily. */
+  stockVerifySchedule?: string;
 }
 
 export interface RunningWorker {
@@ -62,6 +65,17 @@ export async function buildWorker(opts: WorkerOptions): Promise<RunningWorker> {
   // Fire on a schedule, and once immediately so a fresh worker drains backlog.
   await boss.schedule(OUTBOX_DISPATCH_QUEUE, opts.schedule ?? "* * * * *");
   await boss.send(OUTBOX_DISPATCH_QUEUE, {});
+
+  // Nightly stock-level verification: recompute levels from the ledger and audit
+  // any drift (T17). Scheduled only; it does not fire immediately on startup.
+  await boss.createQueue(STOCK_VERIFY_QUEUE);
+  await boss.work(STOCK_VERIFY_QUEUE, async () => {
+    const tenantIds = await opts.tenants();
+    await verifyLevelsForTenants(opts.db, tenantIds, (r) => {
+      console.warn(`[inventory] level drift for tenant ${r.tenantId}: ${r.driftCount} key(s)`);
+    });
+  });
+  await boss.schedule(STOCK_VERIFY_QUEUE, opts.stockVerifySchedule ?? "30 2 * * *");
 
   return {
     boss,

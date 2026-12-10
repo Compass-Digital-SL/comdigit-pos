@@ -1,4 +1,6 @@
 import type { TenantDatabase } from "../db.js";
+import { record } from "../modules/audit/index.js";
+import { verifyStockLevels } from "../modules/inventory/index.js";
 import { dispatchTenantOutbox, idempotentConsumer, type OutboxConsumer } from "../outbox.js";
 
 /**
@@ -28,4 +30,44 @@ export async function dispatchAllTenants(
     total += await db.runInTenantTx({ tenantId }, (tx) => dispatchTenantOutbox(tx, consumer));
   }
   return total;
+}
+
+/** One tenant's level-drift result from the nightly verification job. */
+export interface LevelVerifyResult {
+  tenantId: string;
+  checked: number;
+  driftCount: number;
+}
+
+/**
+ * The nightly stock-level verification job (T17): for each tenant, recompute
+ * every level from the append-only ledger and compare it to the stored level.
+ * Runs inside the tenant transaction (RLS-scoped). On drift it writes an audit
+ * row (`inventory.level_drift`) so the manager is alerted; the stored level is
+ * left as-is for support to reconcile (the ledger is the source of truth).
+ * Returns a per-tenant summary. Tenant discovery is injected (stub, as the
+ * outbox dispatcher's is).
+ */
+export async function verifyLevelsForTenants(
+  db: TenantDatabase,
+  tenantIds: readonly string[],
+  onDrift?: (result: LevelVerifyResult) => void,
+): Promise<LevelVerifyResult[]> {
+  const results: LevelVerifyResult[] = [];
+  for (const tenantId of tenantIds) {
+    const result = await db.runInTenantTx({ tenantId }, async (tx) => {
+      const { checked, drift } = await verifyStockLevels(tx);
+      if (drift.length > 0) {
+        await record(tx, tenantId, {
+          action: "inventory.level_drift",
+          entityType: "stock_levels",
+          afterSummary: { checked, drift: drift.slice(0, 50) },
+        });
+      }
+      return { tenantId, checked, driftCount: drift.length };
+    });
+    results.push(result);
+    if (result.driftCount > 0) onDrift?.(result);
+  }
+  return results;
 }

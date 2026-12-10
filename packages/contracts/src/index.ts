@@ -13,5 +13,6 @@ export function describe(): string {
 export * from "./access.js";
 export * from "./catalog.js";
 export * from "./identity.js";
+export * from "./inventory.js";
 export * from "./modules.js";
 export * from "./tenancy.js";

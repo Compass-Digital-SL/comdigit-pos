@@ -111,6 +111,47 @@ marked **LEAKPROOF** — a superuser step at provisioning (`applySearchLeakproof
 not a migrator-run migration. ≤ 50 ms p95 over 100k products (EXPLAIN shows the
 index scan).
 
+## Inventory (built T17)
+
+The `inventory` module (always-on spine) is the stock ledger and the serial
+lifecycle. All tables are built with `tenantTable()`; the two ledgers are
+**append-only** (`appendOnly: true` → the app role has SELECT + INSERT only).
+DDL is `migrations/0012_inventory.sql` (0010/0011 reserved for the in-review T14
+/ T16 sibling branches). Money is `bigint` minor units; quantities `numeric(14,3)`
+as signed milli units.
+
+- **`stock_movements`** — the **append-only ledger**: one signed `qty_milli`
+  movement per stock event (`reason`: opening, sale, return, adjustment,
+  transfer_out/in, grn, supplier_return, count_variance, reversal). Carries a
+  `unit_cost_minor` (receipt cost, or the weighted-average snapshot stamped on an
+  outbound movement for margin), optional `serial_id`/`batch_id` (batch is T18),
+  a `ref_type`/`ref_id` to the source document and a `reverses_id` (a reversal is
+  a new linked row). Composite same-tenant FKs to `variants`/`locations`.
+- **`stock_levels`** — the **derived** on-hand quantity and **weighted-average
+  cost** per variant × location (batch dimension deferred to T18), plus
+  `reorder_point_milli`/`reorder_qty_milli`. Maintained in the **same
+  transaction** as each movement via an atomic `INSERT … ON CONFLICT DO UPDATE`
+  that increments under the level's row lock (so concurrent sales never lose an
+  update) and recomputes the weighted average in SQL with the same half-up
+  formula as `@comdigit/core.weightedAverageCost`. A nightly job recomputes every
+  level from the ledger and audits any drift. Unique `(tenant_id, variant_id,
+  location_id)`; partial indexes back the low-stock and negative-stock lists.
+- **`inventory_settings`** — one row per tenant: the `oversell_policy` (`allow`
+  and flag — default — or `warn`; ADR-0007 C1).
+- **`serials`** — one physical serialised unit: `serial_no` (unique per tenant),
+  `serial_type` (serial/imei, IMEI Luhn-validated in core), `status`
+  (in_stock/sold/returned/in_transit/rma/written_off), location, sale/customer
+  refs (nullable uuids — sales T23, customers T31) and the warranty window.
+- **`serial_events`** — the **append-only** history of a serial's status
+  transitions (the serial history view).
+- **`serial_conflicts`** — the sync serial-conflict queue (ADR-0007 C5): the same
+  serial sold twice offline; a manager resolves (swap serial / reverse one /
+  dismiss). Resolution is audited.
+
+**Feature gating.** Inventory levels/movements/adjustments are always-on; the
+serial surface is gated by the `serials-warranty` module (checked in the service,
+422 when off), mirroring the catalogue's field gating.
+
 ## Ledgers and balances
 | Ledger | Balance derived | Maintained by |
 |---|---|---|

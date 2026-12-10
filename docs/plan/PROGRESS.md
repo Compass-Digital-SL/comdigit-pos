@@ -30,7 +30,7 @@ Status values: `todo` · `in-progress` · `in-review` (PR open) · `done` (merge
 | T14 | Pricing, tax, MRP, discount and loyalty-earn engine | todo | TBD | |
 | T15 | Catalog admin UI | todo | TBD | |
 | T16 | Import/export and data migration tooling | todo | TBD | |
-| T17 | Inventory ledger, serials/IMEI and warranty | todo | TBD | |
+| T17 | Inventory ledger, serials/IMEI and warranty | in-review | TBD | |
 | T18 | Batches and expiry | todo | TBD | |
 | T19 | Transfers and stock-takes | todo | TBD | |
 | T20 | Sync server and device enrolment | todo | TBD | |
@@ -67,6 +67,108 @@ Status values: `todo` · `in-progress` · `in-review` (PR open) · `done` (merge
 - **No native mobile app in R1** (product-owner directive, 2026-12-04). Mobile = the **PWA in a browser**; the owner logs in via his phone's browser. The native **Tauri Android app** + **Bluetooth Classic SPP** printing are deferred to a future release. Mobile printing in R1 = **HTML print preview**; device printing tested later (T44). Recorded as **[ADR-0013-A1](../adr/0013-A1-defer-native-mobile-app.md)** (**Accepted**, ratified 2026-12-04); ADR-0013/0012 bodies, MASTER-PLAN §2/§7 and tasks T28/T36 updated to match.
 
 ## Handoff log (newest first)
+
+### T17 — Inventory ledger, serials/IMEI and warranty — 2026-12-10
+
+- **Branched from the T13 tip** (`feature/CDPOS-T17-inventory-ledger` off
+  `feature/T13-catalog-model` @ b8a62f3), not `main`. T17 `depends_on` **[T13]**
+  only — it needs the catalogue (`variants`, `locations`, `products.warranty_*`)
+  and nothing from T14/T16 — so it is a **sibling of T14/T16**, not stacked on
+  them. **Merge order: T13 → T17.** Migration is **`0012_inventory.sql`**; numbers
+  **0010 (T14)** and **0011 (T16)** are deliberately **reserved/skipped** so the
+  three in-review sibling branches never collide on a migration filename (same
+  cross-branch number coordination T16 used). No `packages/modules` change was
+  needed: `inventory` is already an always-on module and `inventory.read` /
+  `inventory.manage` already exist (T09) and are assigned to Owner/Admin/Manager/
+  Stock Keeper; the serial surface is gated by the existing `serials-warranty`
+  licensable module.
+- **Built — `@comdigit/core` (pure, property + unit tested):**
+  - `stock.ts` — `sumQtyMilli` (a level is the ledger sum — the invariant),
+    `weightedAverageCost` (half-up, **bigint** intermediates so qty×cost never
+    overflows a float; matches the SQL path), `isLowStock`, `wouldOversell`,
+    `OversellPolicy`.
+  - `serial.ts` — `luhnValid`, `isValidImei` (15 digits + Luhn), `validateSerial`,
+    `canSellSerial`, the `SerialStatus`/`SerialType` sets.
+- **Built — `packages/db`:** `0012_inventory.sql` + `schema/inventory.ts`:
+  - `stock_movements` (**append-only** ledger: signed `qty_milli`, `unit_cost_minor`,
+    `reason` enum, `serial_id`/`batch_id`, `ref_type`/`ref_id`, `reverses_id`),
+    `stock_levels` (**derived**: qty + weighted-avg cost + reorder point/qty, unique
+    per variant×location), `inventory_settings` (oversell policy), `serials`
+    (serial_no unique per tenant, type/status/location/sale+customer refs/warranty
+    window), `serial_events` (**append-only** history) and `serial_conflicts` (C5
+    queue). All `tenantTable()` → FORCE RLS + row_version + grants + isolation suite
+    automatic; the two ledgers are `appendOnly` (SELECT+INSERT only). **Batch
+    dimension of a level is deferred to T18** (T17 levels are per variant×location;
+    `stock_movements.batch_id` is already carried).
+- **Built — `@comdigit/contracts`** `inventory.ts` — levels, movements,
+  adjustments, reorder, oversell settings, level-verify, serials, warranty lookup,
+  serial history and the conflict queue. Quantities are JSON-safe integer **milli
+  units**, money **minor units**.
+- **Built — API `inventory` module** (`apps/api/src/modules/inventory/`): **15
+  routes** (route total **67 → 82**). `recordMovements()` is the public engine
+  (sales T23 / transfers T19 / GRN T33 call it): it inserts movements and
+  maintains levels in the **same tx** via an atomic `INSERT … ON CONFLICT DO
+  UPDATE` that increments under the level row lock and recomputes the weighted
+  average **in SQL** (half-up `round(...)::bigint`, same formula as core).
+  Adjustments carry a reason + are **audited** and enforce the oversell policy;
+  serial routes are gated by `serials-warranty` in the service (400 when off);
+  serial sell rejects a second online sale (409) and, with `offlineConflict`,
+  queues a C5 conflict; warranty lookup + history + conflict resolution (audited).
+  A `GET /inventory/levels/verify` recomputes levels from the ledger and reports
+  drift.
+- **Built — worker:** a nightly `inventory.verify-levels` pg-boss queue
+  (`verifyLevelsForTenants`, default cron `30 2 * * *`) recomputes every tenant's
+  levels from the ledger and writes an `inventory.level_drift` audit row on drift.
+  Tenant discovery is the same injected stub as the outbox dispatcher (follow-up).
+- **Decisions / deviations (reviewer's eye):**
+  1. **Base branch is T13, not the T16 tip** — T17 depends only on T13. Migration
+     **0012** (0010/0011 reserved). Documented above.
+  2. **No `qty_milli <> 0` CHECK** on `stock_movements`: the generated isolation
+     probe inserts `0` into a NOT NULL no-default numeric column, which such a
+     CHECK rejects (identical to T13's `unit_conversions.factor` decision).
+     Non-zero is a **core/contract/service** rule (`CreateAdjustment` refines it;
+     serial movements use ±1 unit).
+  3. **Weighted-average cost is computed in SQL** inside the locked `ON CONFLICT DO
+     UPDATE` (not read-modify-write in TS) so it is atomic under concurrency and
+     mirrors `@comdigit/core.weightedAverageCost`. The outbound cost snapshot is
+     the post-update average (unchanged on a sale).
+  4. **Level batch dimension deferred to T18.** `stock_levels` is per
+     variant×location in T17; the ledger already carries `batch_id`.
+  5. **Serial `sale_ref`/`customer_ref` are nullable uuids, no FK** (sales T23,
+     customers T31). Warranty lookup returns those refs + the warranty end date; a
+     real join to the sale/customer lands with those modules.
+  6. **Offline double-sale is simulated** via an `offlineConflict` flag on the sell
+     route (until the sync server T20 drives it), which queues a real
+     `serial_conflicts` row — enough to demonstrate C5 and exercise resolution.
+- **Follow-ups:**
+  - Opening-stock / serial adapters for the T16 import framework (register against
+    `ADAPTERS`) so opening balances land as ledger entries — T16 noted this seam.
+  - Batch-aware levels + FEFO (T18); transfer_in/out movement pairing (T19); GRN
+    receipts driving `recordMovements` (T33); sale ingestion driving it (T23).
+  - Wire real tenant discovery into the nightly verify job (shared with the outbox
+    dispatcher stub). A notification channel for drift alerts (T36/T41).
+  - Admin stock screens (catalogue UI track).
+- **How to test:**
+  - `pnpm verify` — lint, boundaries, typecheck, unit, build all green (the
+    pre-existing `image.ts` noNonNullAssertion warnings remain; Biome passes on
+    warnings). Core adds `stock.test.ts` + `serial.test.ts` (property: level =
+    ledger sum; WAC within cost bounds + hand-calc fixtures; Luhn/IMEI). `pnpm
+    --filter @comdigit/api routes:check` → **82**.
+  - Integration (Postgres 18 on :5432, or set `PG*`): `PGHOST=127.0.0.1 PGPORT=5432
+    PGUSER=postgres PGPASSWORD=postgres PGDATABASE=postgres pnpm --filter
+    @comdigit/api test:integration` (all **88** pass). `inventory.integration.test.ts`
+    (ledger=level + WAC fixtures; app role cannot UPDATE a movement; oversell
+    allow→negative list / warn→blocked; reorder/low-stock; verify no-drift;
+    IMEI reject + register; sell-once + second-online-409; offline conflict queued
+    + resolved; warranty lookup; history; module-off gating).
+    `inventory-concurrency.integration.test.ts` (50 parallel sales → exactly −50,
+    no lost updates, no drift). `pnpm --filter @comdigit/db test:integration` — the
+    isolation suite covers all **6** new inventory tables (append-only grants
+    included).
+  - **Performance AC**: `inventory-perf.integration.test.ts` runs 5k by default;
+    set **`RUN_INVENTORY_PERF=1`** for the full **100k variants** run — single-level
+    lookup **p95 ≤ 20 ms** (index probe; EXPLAIN asserts the index), verified
+    locally (the whole test incl. 100k bulk load finished in ~27 s).
 
 ### T13 — Catalog model and API — 2026-12-09
 
