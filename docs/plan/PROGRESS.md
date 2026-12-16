@@ -32,7 +32,7 @@ Status values: `todo` · `in-progress` · `in-review` (PR open) · `done` (merge
 | T13 | Catalog model and API | in-review | #21 |
 | T14 | Pricing, tax, MRP, discount and loyalty-earn engine | in-review | #22 |
 | T15 | Catalog admin UI | todo | |
-| T16 | Import/export and data migration tooling | todo | |
+| T16 | Import/export and data migration tooling | in-review | #24 |
 | T17 | Inventory ledger, serials/IMEI and warranty | todo | |
 | T18 | Batches and expiry | todo | |
 | T19 | Transfers and stock-takes | todo | |

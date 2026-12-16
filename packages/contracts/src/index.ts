@@ -14,6 +14,7 @@ export * from "./access.js";
 export * from "./catalog.js";
 export * from "./identity.js";
 export * from "./impersonation.js";
+export * from "./import.js";
 export * from "./modules.js";
 export * from "./pricing.js";
 export * from "./release.js";

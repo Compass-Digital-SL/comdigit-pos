@@ -3,6 +3,7 @@ import { auditRoutes } from "./modules/audit/index.js";
 import { catalogRoutes } from "./modules/catalog/index.js";
 import { identityRoutes } from "./modules/identity/index.js";
 import { impersonationRoutes } from "./modules/impersonation/index.js";
+import { dataRoutes } from "./modules/import-export/index.js";
 import { pricingRoutes } from "./modules/pricing/index.js";
 import { settingsRoutes } from "./modules/settings/index.js";
 import { tenancyRoutes } from "./modules/tenancy/index.js";
@@ -26,6 +27,7 @@ export const allRoutes: AnyRouteDef[] = [
   ...settingsRoutes,
   ...catalogRoutes,
   ...pricingRoutes,
+  ...dataRoutes,
   ...usersRoutes,
   ...impersonationRoutes,
 ];

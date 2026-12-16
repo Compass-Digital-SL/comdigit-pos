@@ -93,6 +93,8 @@ export const SYSTEM_ROLES: readonly SystemRole[] = [
       "reports.view",
       "customers.read",
       "customers.manage",
+      "data.import",
+      "data.export",
       "tenancy.location.read",
       "tenancy.terminal.read",
     ],

@@ -97,6 +97,16 @@ const alwaysOn: ModuleDefinition[] = [
   defineModule({ id: "audit", label: "Audit log", licensable: false }),
   defineModule({ id: "sync", label: "Sync", licensable: false }),
   defineModule({ id: "printing", label: "Printing", licensable: false }),
+  // Import/export and data migration tooling (T16). Always-on onboarding spine;
+  // its own module so the route guard and audit reason by it. Entity adapters
+  // for catalogue ship now; stock/credit/loyalty adapters register in later tasks.
+  defineModule({
+    id: "data",
+    label: "Import & export",
+    licensable: false,
+    permissions: ["data.import", "data.export"],
+    nav: [{ path: "/data", label: "data.nav.importExport", permission: "data.export" }],
+  }),
 ];
 
 // --- R1 licensable catalogue (empty feature stubs) -------------------------

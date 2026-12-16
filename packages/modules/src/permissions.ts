@@ -39,6 +39,7 @@ export type PermissionModule =
   | "audit"
   | "access"
   | "identity"
+  | "data"
   | "platform"
   | "example";
 
@@ -131,6 +132,11 @@ export const PERMISSIONS: readonly Permission[] = [
     assignable: false,
   }),
   perm("audit.read", "audit", "Read the audit log", { sensitive: true }),
+  // Import / export and data migration (T16). Both are audited: a bulk import
+  // changes master data wholesale, and an export removes data from the instance
+  // (security.md "data export" is a sensitive, audited action).
+  perm("data.import", "data", "Import data (bulk upload)", { sensitive: true }),
+  perm("data.export", "data", "Export data", { sensitive: true }),
   // Support impersonation (T12). Granting/revoking consent and seeing its state
   // is a tenant-admin action gated by `users.manage`; starting or ending an
   // impersonation session is a Compass platform action — like `licence.install`,
