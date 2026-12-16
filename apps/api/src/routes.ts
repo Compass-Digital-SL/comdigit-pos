@@ -1,6 +1,5 @@
 import { accessRoutes } from "./modules/access/index.js";
 import { auditRoutes } from "./modules/audit/index.js";
-import { exampleRoutes } from "./modules/example/index.js";
 import { identityRoutes } from "./modules/identity/index.js";
 import { impersonationRoutes } from "./modules/impersonation/index.js";
 import { settingsRoutes } from "./modules/settings/index.js";
@@ -12,9 +11,12 @@ import type { AnyRouteDef } from "./registry/define-route.js";
  * The full set of registry routes, aggregated from each module's public
  * entrypoint. `app.ts` registers these on Fastify; `routes:check` validates
  * them. A module is wired in by adding its `*Routes` array here.
+ *
+ * `modules/example` is deliberately absent: it is the reference module the
+ * pipeline tests register via `buildApp(config, { extraRoutes: exampleRoutes })`,
+ * so it never ships as a live route.
  */
 export const allRoutes: AnyRouteDef[] = [
-  ...exampleRoutes,
   ...identityRoutes,
   ...tenancyRoutes,
   ...accessRoutes,

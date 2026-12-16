@@ -8,8 +8,7 @@ components: [api, core]
 labels: [offline, security, module-sync]
 depends_on: [T08, T14, T17]
 prerequisites: []
-jira: TBD
-branch: feature/<jira>-sync-server
+branch: feature/T20-sync-server
 ---
 # T20 — Sync server and device enrolment
 

@@ -10,7 +10,11 @@
  */
 import { z } from "zod";
 
-/** The four release channels (ADR-0015). Staging updates on every merge. */
+/**
+ * The four release channels (ADR-0015). Staging updates on every merge.
+ * Runtime copy of `ReleaseChannel` in `@comdigit/contracts`; `manifest.test.ts`
+ * fails if they drift.
+ */
 export const ChannelSchema = z.enum(["staging", "beta", "stable", "security-only"]);
 export type Channel = z.infer<typeof ChannelSchema>;
 

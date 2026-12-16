@@ -10,8 +10,7 @@ depends_on: [T39]
 prerequisites:
   - Jira Service Management Free site (3 agents) or decision to use an alternative
   - Decision on remote desktop tool (self-hosted RustDesk recommended, or AnyDesk)
-jira: TBD
-branch: feature/<jira>-support-tooling
+branch: feature/T40-support-tooling
 ---
 # T40 — Support tooling and procedures
 

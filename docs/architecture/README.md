@@ -4,6 +4,7 @@ These describe **how** COMDIGIT POS is built. The **why** lives in `docs/adr/`. 
 
 | Doc | What it covers | Primary tasks |
 |---|---|---|
+| [file-map.md](file-map.md) | Where code, schema, routes, auth, config and env vars live | all |
 | [overview.md](overview.md) | System context, components, modules, request flow | all |
 | [hosting-and-cells.md](hosting-and-cells.md) | Cells, self-owned servers, isolation, provisioning, agent update flow | T04, T06, T39 |
 | [data-model.md](data-model.md) | Conventions, entities per module, ledgers, RLS template | T04, T08, T13, T17 |

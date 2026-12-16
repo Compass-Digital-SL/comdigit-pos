@@ -9,8 +9,7 @@ labels: [ci, security]
 depends_on: [T02]
 prerequisites:
   - Repo admin access to set repository secrets and the RELEASE_MANAGERS variable
-jira: TBD
-branch: chore/<jira>-ci-pipeline
+branch: chore/T03-ci-pipeline
 ---
 # T03 — CI pipeline, quality gates and release automation
 
@@ -25,7 +24,7 @@ Set up GitHub Actions CI, the security scanners, the repo hygiene files and rele
 **In:**
 - `ci.yml`, `nightly.yml`, `release-please.yml`, and a `release.yml` skeleton (build + sign comes in T06/T21/T28).
 - Scanners; PR and issue templates; CODEOWNERS; Renovate config.
-- A branch-name and Jira-key check.
+- A branch-name and task-id check.
 - A direct-push detector.
 - Repo settings documented.
 
@@ -43,7 +42,7 @@ Set up GitHub Actions CI, the security scanners, the repo hygiene files and rele
   - abort unless `github.actor` is in `vars.RELEASE_MANAGERS`;
   - the tag must be reachable from `main`.
 - `.github/pull_request_template.md` with the Definition of Done checklist, `CODEOWNERS`, issue templates (bug, task) and `renovate.json` (grouped, majors manual, respects minimumReleaseAge).
-- A PR title/branch check: branch matches `^(feature|fix|chore)/(CDPOS-\d+|T\d\d)-`.
+- A PR title/branch check: branch matches `^(feature|fix|chore)/T\d\db?-`.
 
 ## Acceptance criteria
 - [ ] A PR runs CI and all jobs pass on the scaffold; total CI time ≤ 10 min.

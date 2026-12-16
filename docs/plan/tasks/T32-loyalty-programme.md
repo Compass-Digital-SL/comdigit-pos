@@ -8,8 +8,7 @@ components: [api, admin, pos-desktop, pos-mobile, core]
 labels: [offline, module-loyalty]
 depends_on: [T14, T31]
 prerequisites: []
-jira: TBD
-branch: feature/<jira>-loyalty
+branch: feature/T32-loyalty
 ---
 # T32 — Loyalty programme
 

@@ -8,8 +8,7 @@ components: [admin, api, pos-desktop, pos-mobile]
 labels: [compliance, offline, module-customers, module-customer-credit]
 depends_on: [T11, T23]
 prerequisites: []
-jira: TBD
-branch: feature/<jira>-customers-credit
+branch: feature/T31-customers-credit
 ---
 # T31 — Customers and customer credit
 

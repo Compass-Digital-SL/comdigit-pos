@@ -9,8 +9,7 @@ labels: [ops, security, performance]
 depends_on: [T39]
 prerequisites:
   - Sentry organisation (free/team plan) and DSNs per app
-jira: TBD
-branch: feature/<jira>-observability
+branch: feature/T41-observability
 ---
 # T41 — Observability
 
