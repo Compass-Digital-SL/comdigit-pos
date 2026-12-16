@@ -267,6 +267,9 @@ importers:
       fast-check:
         specifier: ^4.10.0
         version: 4.11.0
+      jsdom:
+        specifier: ^26
+        version: 26.1.0
       typescript:
         specifier: ^7
         version: 7.0.2
@@ -4475,6 +4478,7 @@ packages:
 
   po-parser@2.2.0:
     resolution: {integrity: sha512-NdTrKgh0oO7+y+RFX8KKhOB438x/j94UGXEFzl/7pHH0JjWSn42iJ9tgmPksIO6n1JKDHmNDcejPJfKspljB9g==}
+    deprecated: Moved to @eloqnt/po-parser, which continues from 2.2.1 with the same API
 
   postcss@8.5.23:
     resolution: {integrity: sha512-g50586zr4bZmwFiTlflMu8E0bDTb5I5gertgwAKmsdUlTQIhZtunzUlD1WSzwcVWPoAVpsrA6vlfCD7oXvRwgg==}

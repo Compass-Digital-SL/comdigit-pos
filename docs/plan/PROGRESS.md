@@ -30,7 +30,7 @@ Status values: `todo` · `in-progress` · `in-review` (PR open) · `done` (merge
 | T11b | Admin shell (Next.js app, PWA, CSP, Playwright/Lighthouse) | done | #15 |
 | T12 | User management and platform tools | in-review | #20 |
 | T13 | Catalog model and API | in-review | #21 |
-| T14 | Pricing, tax, MRP, discount and loyalty-earn engine | todo | |
+| T14 | Pricing, tax, MRP, discount and loyalty-earn engine | in-review | #22 |
 | T15 | Catalog admin UI | todo | |
 | T16 | Import/export and data migration tooling | todo | |
 | T17 | Inventory ledger, serials/IMEI and warranty | todo | |

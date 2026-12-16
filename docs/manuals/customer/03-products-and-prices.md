@@ -1,11 +1,12 @@
 # 3. Products
 
 > **Status:** the catalogue — categories, brands, units, products, variants,
-> barcodes, pharmacy fields, custom fields and images (T13) — is written here.
-> **Prices and tax** (T14), the **product screens** in the back office (T15) and
-> **import/export** (T16) are added by those tasks; **stock and batches** are
-> covered in their own chapters. Screenshots are added in T45. In R1 the catalogue
-> is managed through the API; the back-office screens arrive in T15.
+> barcodes, pharmacy fields, custom fields and images (T13) — and **prices, tax,
+> discounts and the MRP cap** (T14) are written here. The **product screens** in
+> the back office (T15) and **import/export** (T16) are added by those tasks;
+> **stock and batches** are covered in their own chapters. Screenshots are added
+> in T45. In R1 the catalogue and prices are managed through the API; the
+> back-office screens arrive in T15.
 
 Everything you sell is a **product**. A product belongs to your shop only — another
 shop never sees it. Products are **archived, never deleted**, so your sales history
@@ -91,3 +92,55 @@ one marked as the main image.
 Product search matches on **name and SKU**, ignores accents (searching "cafe" finds
 "Café"), and ranks the closest matches first. Archived products are left out. Search
 stays fast even with a very large catalogue.
+
+## 3.9 Prices and price levels
+
+A **price** is the selling price of a variant, held as a whole number of cents (no
+rounding errors, ever). You can keep more than one price for the same item and let
+the system pick the right one at the till:
+
+- **Price level** — e.g. Retail, Wholesale, Trade. A level price applies when the
+  sale is made at that level. (Needs the **Price levels** feature.)
+- **Location** — a different price at a particular shop. (Needs **Multiple
+  locations**.)
+- **Unit** — a price for a selling unit (e.g. a box) distinct from the base unit.
+  If you have not set a box price, the system works it out from the base price and
+  the conversion. (Needs **Units & conversion**.)
+- **Customer level** — a price for a customer tier (arrives with customers, T31).
+- **Effective dates** — each price has a start, and optionally an end. The system
+  always uses the price in force at the time of sale.
+
+When several prices could apply, the **most specific** one wins (a customer-level
+price beats a price-level price, which beats a location price, and so on), and the
+most recently started price breaks a tie.
+
+## 3.10 Tax and VAT
+
+- Your shop is set as **VAT-registered** or not, with your **9-digit TIN** (a
+  registered shop must have one).
+- Each **tax class** (set on the product) has a **rate** with effective dates —
+  the standard preset is **18%**; exempt and zero-rated classes are 0%.
+- You choose whether your prices are **tax-inclusive** (the shelf price already
+  contains the tax) or **tax-exclusive** (tax is added at the till). Tax is worked
+  out **per line** and summarised by rate on the invoice.
+
+## 3.11 Discounts
+
+A discount can be a **percentage** or a **fixed amount**, applied to a **line** or
+to the **whole order**. An order discount is shared across the lines in proportion
+to their value, so each line's tax stays correct and not a cent is lost. Every role
+has a **discount ceiling**; a discount above an operator's ceiling is not refused —
+it is flagged as needing a **manager override** (see Users & roles).
+
+## 3.12 Cash rounding
+
+Because the smallest coin can be larger than one cent, the **cash total** can be
+rounded to the nearest 1, 5 or 10 rupees (your choice). Only cash tenders are
+rounded; card and other tenders are charged the exact amount.
+
+## 3.13 The MRP cap (pharmacy)
+
+For a medicine with a **Maximum Retail Price**, the final price per unit — after
+every discount and tax — can **never exceed the MRP**. This is a hard stop at the
+till, offline included: there is no override. A discount can bring the price below
+the MRP, never a surcharge above it.

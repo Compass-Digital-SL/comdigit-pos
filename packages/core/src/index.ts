@@ -11,7 +11,17 @@ export function describe(): string {
 }
 
 export * from "./barcode.js";
+export * from "./cart.js";
 export * from "./discount.js";
+export * from "./discounts.js";
 export * from "./image.js";
+export * from "./loyalty.js";
+// T14 — pricing, tax, MRP, discount and loyalty-earn engine.
+export * from "./money.js";
+export * from "./pricing.js";
+export * from "./qty.js";
+export * from "./rates.js";
+export * from "./rounding.js";
+export * from "./tax.js";
 export * from "./tenancy.js";
 export * from "./units.js";

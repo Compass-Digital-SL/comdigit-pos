@@ -18,6 +18,17 @@ Approach: ADR-0018. **Rules are configuration**, with presets verified by a prof
 | VAT-9 | POS receipts for non-registered or retail sales show the configured tax lines; a tax invoice can be issued from a POS sale on request | T29, T30 |
 | VAT-10 | **Sign-off:** an accountant reviews sample invoices and the VAT report | T30, T46 |
 
+**Evidence (T14):** VAT-1/2/3 are implemented. The tenant VAT registration flag and
+9-digit TIN live in `pricing_settings` (API `PATCH /pricing/settings`; a registered
+tenant must supply a 9-digit TIN — rule enforced server-side). Rates with effective
+dates live in `tax_rates` (preset 18% / exempt / zero-rated seeded by
+`seedPricingBaseline`). Inclusive/exclusive pricing and per-line tax with the
+documented rounding order are computed in `@comdigit/core` (`tax.ts`, `cart.ts`),
+shared by the POS (offline) and the server, and covered by golden hand-calculated
+invoices and fast-check property tests (`packages/core/src/cart.golden.test.ts`,
+`cart.property.test.ts`). The A4 gazette-format invoice (VAT-4..7) and the VAT report
+(VAT-8) build on this structured output in T30/T35.
+
 ## 2. Personal Data Protection Act No. 9 of 2022 (PDPA)
 Core provisions in force from **1 Jan 2027**. The customer is the **controller**; Compass is a **processor** for Compass-hosted customers and when doing support.
 
@@ -49,6 +60,14 @@ Core provisions in force from **1 Jan 2027**. The customer is the **controller**
 | PH-9 | Pharmacist role; who-dispensed recorded on each Rx sale | T09, T34 |
 | PH-10 | MRP violation report (attempted overrides, imports above MRP) | T34 |
 | PH-11 | **Sign-off:** a pharmacist or regulatory adviser reviews the checklist before a pharmacy customer goes live | T34, T46 |
+
+**Evidence (T14):** PH-2's MRP cap is enforced in `@comdigit/core` (`cart.ts`):
+for a line with an MRP, the final per-unit price after all discounts and tax may
+not exceed the MRP — a hard `MrpExceededError` with no override, computed the same
+offline on the POS and online on the server. Property-tested at the boundary
+(`cart.property.test.ts`: the MRP set to the computed unit price passes; one cent
+below throws). MRP itself is stored per product (`pharmacy_attributes`, T13); the
+terminal-side enforcement on the selling screen is T22.
 
 ## 4. Cosmetics
 - Batch/expiry tracking and near-expiry alerts (T18).
