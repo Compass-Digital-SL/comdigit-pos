@@ -18,6 +18,7 @@
     "build": "tsc -p tsconfig.json"
   },
   "devDependencies": {
+    "fast-check": "^4.10.0",
     "typescript": "^7",
     "vitest": "^5"
   }

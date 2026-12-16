@@ -21,6 +21,7 @@ export {
   assertModuleAvailable,
   getLicenceStatus,
   installLicence,
+  isModuleEnabled,
   licensingSnapshot,
   ModuleDisabledError,
   ModuleNotLicensedError,

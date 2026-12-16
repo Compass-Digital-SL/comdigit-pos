@@ -6,6 +6,7 @@
 export * from "./_helpers.js";
 export * from "./access.js";
 export * from "./audit.js";
+export * from "./catalog.js";
 export * from "./example-items.js";
 export * from "./example-ledger.js";
 export * from "./idempotency.js";

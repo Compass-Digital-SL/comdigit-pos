@@ -10,5 +10,8 @@ export function describe(): string {
   return packageName;
 }
 
+export * from "./barcode.js";
 export * from "./discount.js";
+export * from "./image.js";
 export * from "./tenancy.js";
+export * from "./units.js";

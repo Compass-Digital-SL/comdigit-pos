@@ -1,8 +1,9 @@
 import { randomBytes } from "node:crypto";
 import { openSql, type Sql } from "../client.js";
-import { type AdminConnection, adminConnection } from "../env.js";
+import { type AdminConnection, adminConnection, roleUrl } from "../env.js";
 import { migrate } from "../migrate.js";
 import {
+  applySearchLeakproof,
   type CustomerCredentials,
   createCustomerDatabase,
   dropCustomerDatabase,
@@ -41,6 +42,14 @@ export async function provisionTestCustomer(
 
   if (opts.migrateDb !== false) {
     await migrate(creds.roles.migrator.url, slug);
+    // Superuser step (post-migrate): make the catalogue search path leakproof so
+    // its GIN index is usable under FORCE RLS (T13). Mirrors production
+    // provisioning. Best-effort — skipped if the admin role lacks superuser.
+    try {
+      await applySearchLeakproof(roleUrl(admin, admin.user, admin.password, creds.database), admin);
+    } catch {
+      // Non-superuser admin (rare in tests): search still works, just seq-scans.
+    }
   }
 
   const clients: Sql[] = [];

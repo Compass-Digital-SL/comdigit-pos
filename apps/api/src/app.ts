@@ -8,6 +8,7 @@ import { TenantDatabase } from "./db.js";
 import { registerErrorHandler } from "./errors.js";
 import { registerHealthRoutes } from "./health.js";
 import { loggerOptions } from "./logger.js";
+import { type ImageStore, InMemoryImageStore } from "./modules/catalog/index.js";
 import { type Auth, createAuth } from "./modules/identity/auth.js";
 import { createEmailAdapter } from "./modules/notifications/email/index.js";
 import type { EmailAdapter } from "./modules/notifications/email/types.js";
@@ -36,6 +37,8 @@ export interface BuildAppOverrides {
   email?: EmailAdapter;
   /** Extra routes appended to the registry (used by tests to exercise the guard). */
   extraRoutes?: AnyRouteDef[];
+  /** Product-image object store (T13); defaults to an in-memory store. */
+  imageStore?: ImageStore;
 }
 
 export async function buildApp(
@@ -71,6 +74,8 @@ export async function buildApp(
   app.decorate("emailAdapter", email);
   // The licence verification key (T10): embedded by default, pinnable per instance.
   app.decorate("licenceVerifyKey", config.licencePublicKey);
+  // Product-image object store (T13): in-memory by default; a cell wires S3.
+  app.decorate("imageStore", overrides.imageStore ?? new InMemoryImageStore());
 
   // Echo the request id so clients and logs can correlate.
   app.addHook("onSend", async (request, reply, payload) => {
