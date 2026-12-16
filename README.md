@@ -20,7 +20,7 @@ One codebase covers every customer. Each new shop is delivered by **configuratio
 - **Architecture decisions:** [docs/adr/](docs/adr/)
 - **Architecture docs:** [docs/architecture/](docs/architecture/)
 - **Manuals:** [customer](docs/manuals/customer/README.md) · [developer & delivery](docs/manuals/developer/README.md) · [support](docs/manuals/support/README.md)
-- **Jira import:** [docs/plan/jira/](docs/plan/jira/)
+- **Task handoffs:** [docs/plan/handoffs/](docs/plan/handoffs/)
 - **Rules for contributors and Claude sessions:** [CLAUDE.md](CLAUDE.md)
 
 ## Licence

@@ -64,15 +64,14 @@ real scan and from Biome.
 Dashboard approval** (never auto-merged), `minimumReleaseAge: 7 days`
 (mirrors `.npmrc`/`pnpm-workspace.yaml`), weekly schedule (Asia/Colombo),
 lockfile maintenance, and GitHub Actions pins kept current. Security
-(OSV) alerts bypass the age delay. Commits are `chore: … CDPOS-T03` (no scope,
+(OSV) alerts bypass the age delay. Commits are `chore: … T03` (no scope,
 plus a task reference) so they satisfy `commitlint.config.mjs`.
 
 ## Branch, commit and PR conventions
 
-- **Branch:** `(feature|fix|chore)/<task-ref>-<kebab-slug>`, checked by
-  `scripts/ci/check-branch-name.sh`. `<task-ref>` is a Jira key `CDPOS-<n>`, or
-  the interim `T<nn>` / `CDPOS-T<nn>` placeholder used while Jira is TBD (the
-  same reference `commitlint` accepts).
+- **Branch:** `(feature|fix|chore)/T<nn>-<kebab-slug>`, checked by
+  `scripts/ci/check-branch-name.sh`. The task id may carry a `b` suffix (`T11b`):
+  the same reference `commitlint` accepts (ADR-0015-A1).
 - **Commit:** Conventional Commits + a task reference (enforced by the
   `commit-msg` hook).
 - **PR:** use `.github/pull_request_template.md` (Definition of Done checklist);

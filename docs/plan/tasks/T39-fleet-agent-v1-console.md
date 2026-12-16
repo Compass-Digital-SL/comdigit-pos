@@ -8,8 +8,7 @@ components: [agent, infra, admin]
 labels: [ops, security]
 depends_on: [T06, T10]
 prerequisites: []
-jira: TBD
-branch: feature/<jira>-fleet-agent-console
+branch: feature/T39-fleet-agent-console
 ---
 # T39 — Fleet: agent v1 and fleet console
 

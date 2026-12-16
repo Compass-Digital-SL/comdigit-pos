@@ -8,8 +8,7 @@ components: [admin, api]
 labels: [security, module-access]
 depends_on: [T09, T11]
 prerequisites: []
-jira: TBD
-branch: feature/<jira>-user-management
+branch: feature/T12-user-management
 ---
 # T12 — User management and platform tools
 

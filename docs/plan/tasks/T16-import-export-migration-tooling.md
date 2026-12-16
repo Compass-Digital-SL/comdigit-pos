@@ -8,8 +8,7 @@ components: [api, admin]
 labels: [onboarding, security]
 depends_on: [T11, T13]
 prerequisites: []
-jira: TBD
-branch: feature/<jira>-import-export
+branch: feature/T16-import-export
 ---
 # T16 — Import/export and data migration tooling
 

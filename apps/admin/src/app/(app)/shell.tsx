@@ -6,10 +6,12 @@ import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import type { ResolvedNavItem } from "../../lib/nav";
+import { ImpersonationBanner } from "./impersonation-banner";
 import { LocationSwitcher } from "./switcher";
 
 interface AppShellProps {
   navItems: ResolvedNavItem[];
+  settingsSections: ResolvedNavItem[];
   locations: Location[];
   activeLocationId: string | null;
   serviceStatus: ServiceStatusDto;
@@ -24,6 +26,7 @@ interface AppShellProps {
  */
 export function AppShell({
   navItems,
+  settingsSections,
   locations,
   activeLocationId,
   serviceStatus,
@@ -36,6 +39,9 @@ export function AppShell({
   return (
     <div className="flex min-h-dvh flex-col tablet:flex-row">
       {navItems.map((item) => (
+        <NavCommand key={item.id} item={item} group={t("nav.group")} />
+      ))}
+      {settingsSections.map((item) => (
         <NavCommand key={item.id} item={item} group={t("nav.group")} />
       ))}
       <CommandPalette />
@@ -58,6 +64,7 @@ export function AppShell({
             <SignOutButton label={t("signout")} />
           </div>
         </header>
+        <ImpersonationBanner />
         <main className="flex-1 overflow-auto p-4 pb-24 tablet:pb-4">{children}</main>
       </div>
     </div>

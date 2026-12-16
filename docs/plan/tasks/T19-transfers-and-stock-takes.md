@@ -8,8 +8,7 @@ components: [api, admin]
 labels: [module-transfers, module-stock-take, mobile]
 depends_on: [T11, T17]
 prerequisites: []
-jira: TBD
-branch: feature/<jira>-transfers-stock-takes
+branch: feature/T19-transfers-stock-takes
 ---
 # T19 — Transfers and stock-takes
 

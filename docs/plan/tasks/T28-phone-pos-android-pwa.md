@@ -10,8 +10,7 @@ depends_on: [T22, T26]
 prerequisites:
   - Google Play Console account ($25 one-time) and an Android upload/signing key stored securely (not in the repo, not in CI secrets in plain form)
   - 2 reference low-end Android phones, 1 iPhone, 2 Bluetooth portable printers (Classic SPP + BLE)
-jira: TBD
-branch: feature/<jira>-phone-pos
+branch: feature/T28-phone-pos
 ---
 # T28 — Phone POS (Android app + PWA)
 

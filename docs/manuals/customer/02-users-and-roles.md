@@ -1,6 +1,6 @@
 # 2. Users, roles and sign-in
 
-> **Status:** sign-in, two-factor authentication, password reset (T07) and **roles, permissions and manager override** (T09, section 2.6) are written here. Staff invitations and the role-management screens (T12), and POS PINs (T20–T21), are added by those tasks. Screenshots are added in T45.
+> **Status:** sign-in, two-factor authentication, password reset (T07), **roles, permissions and manager override** (T09, section 2.6), and **staff invitations, user management, custom roles, POS PINs and support access** (T12, sections 2.7–2.10) are written here. The back-office *screens* for T12 (the Users, Roles and Audit pages, and the support-consent screen) arrive with the admin UI; this chapter describes how they behave. On-terminal PIN entry is T20–T21. Screenshots are added in T45.
 
 Your COMDIGIT account is an **email address and password**. Each shop (customer) has its own user list — your login works only on your own shop's system.
 
@@ -38,7 +38,7 @@ Two-factor authentication adds a 6-digit code from an authenticator app (Google 
 
 **Sign in with 2FA:** after your password, enter the current 6-digit code. If you have lost your authenticator, select **Use a recovery code** and enter one of your saved codes.
 
-> Your shop may **require** 2FA for owners, admins and managers. When it is required and you have not set it up, you are prompted to do so at sign-in. (Requirement by role is configured from T09/T12.)
+> Your shop may **require** 2FA for **owners and admins** (and Compass platform staff). When it is required and you have not set it up, you **cannot use the back office** until you do — you are sent straight to the 2FA setup screen. Reading your own profile and setting up 2FA are the only things you can do until then.
 
 ## 2.4 Reset your password
 
@@ -89,4 +89,35 @@ Some actions are restricted (voiding a sale, a price override, a discount above 
 
 ### The audit log
 
-Every sensitive action is written to an **append-only audit log**: who did it, when, from which terminal, and a before/after summary. The log can never be edited or deleted — not even by the owner — and it is **tamper-evident** (a built-in check detects any change made outside the system). Owners and admins can read it; the screens to browse it arrive with the back office.
+Every sensitive action is written to an **append-only audit log**: who did it, when, from which terminal, and a before/after summary. The log can never be edited or deleted — not even by the owner — and it is **tamper-evident** (a built-in check detects any change made outside the system). Owners and admins can read it and filter by **who** (actor), **what** (action) and **date range**. When an action is performed under support access (2.10), the log shows **both** the Compass staff member and the user they were acting as.
+
+## 2.7 Manage users and invitations
+
+Anyone with the **Manage users** permission (Owner and Admin by default) manages staff from **Settings → Users**.
+
+**Invite someone.** Enter their **email**, pick a **role**, and choose whether the role applies to **all locations** or specific ones. They get a **"You're invited to &lt;shop&gt;"** email with a link that works **once** and expires after **7 days**. They set their own name and password on that link — this is the **only** way a new staff account is created; nobody can sign up without an invitation. You can **resend** (issues a fresh link) or **cancel** a pending invitation.
+
+**Edit a user.** Change their **roles** and **location scope** at any time. You can only grant a role whose permissions you yourself hold — you can never hand out more access than you have.
+
+**Deactivate / reactivate.** Deactivating a user **signs them out of every device immediately** and **revokes their POS PIN** (the terminal wipes it at its next sync). Their history is kept. Reactivate to restore access (they set a PIN again).
+
+**Reset two-factor.** If someone loses their authenticator, reset their 2FA from their user row. Their old enrolment is cleared and — if their role requires 2FA — they must set it up again before they can use the back office.
+
+## 2.8 POS PINs
+
+A **PIN** (4–6 digits) lets a cashier unlock the till quickly on a shared terminal. Set or reset a user's PIN from their row in **Settings → Users**. The PIN is stored only as a secure hash and is delivered to enrolled terminals at sync time (on-terminal entry and lockout are part of the POS). A PIN is never a login on its own — it only unlocks a session on an already-enrolled device.
+
+## 2.9 Custom roles
+
+Beyond the seven system roles (which cannot be changed), anyone with **Manage roles** can create **custom roles** from **Settings → Roles**: give the role a name, tick the **permissions** it grants (grouped by area) and set its **discount ceiling**. You can only tick permissions you hold yourself. A custom role can be edited, and deleted once no user is assigned to it. System roles are read-only.
+
+## 2.10 Support access (Compass impersonation)
+
+Compass support can only act inside your shop with your **explicit, time-limited consent**.
+
+1. From **Settings → Support access**, an Owner or Admin **grants consent** for a chosen period (up to **4 hours**), optionally with a note.
+2. While consent is active, a Compass support agent can **act as a user in your shop** to diagnose a problem. A **banner** shows on screen the whole time.
+3. **Every action is audited** showing both the Compass agent and the user they acted as.
+4. Access **ends automatically** when the time is up — and you can **revoke** it at any moment, which ends any live support session immediately.
+
+Without an active consent, support **cannot** act in your shop at all.

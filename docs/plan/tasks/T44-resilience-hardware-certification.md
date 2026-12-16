@@ -10,8 +10,7 @@ depends_on: [T28, T29, T39]
 prerequisites:
   - Full hardware lab from docs/architecture/hardware-certification.md, including UPS and switched power strip
   - Reference PCs (HDD, SSD, NVMe) and reference phones
-jira: TBD
-branch: feature/<jira>-resilience-hardware-cert
+branch: feature/T44-resilience-hardware-cert
 ---
 # T44 — Resilience and hardware certification
 

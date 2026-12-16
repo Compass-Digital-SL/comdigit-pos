@@ -8,8 +8,7 @@ components: [api, db, core]
 labels: [module-inventory, module-serials-warranty, performance]
 depends_on: [T13]
 prerequisites: []
-jira: TBD
-branch: feature/<jira>-inventory-ledger
+branch: feature/T17-inventory-ledger
 ---
 # T17 — Inventory ledger, serials/IMEI and warranty
 
