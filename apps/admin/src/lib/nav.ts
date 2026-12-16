@@ -50,13 +50,61 @@ export interface ResolvedNavItem {
   href: string;
 }
 
+/**
+ * The Settings sub-sections (T12 user-management and platform tools). These live
+ * under the single `Settings` nav entry rather than crowding the primary nav;
+ * each is gated by the permission the matching API routes require, so a member
+ * only sees (and only the command palette only offers) the tools they can use.
+ */
+export const SETTINGS_SECTIONS: readonly NavSpecItem[] = [
+  {
+    id: "users",
+    labelKey: "admin.users.title",
+    href: "/settings/users",
+    permission: "users.manage",
+  },
+  {
+    id: "roles",
+    labelKey: "admin.roles.title",
+    href: "/settings/roles",
+    permission: "roles.manage",
+  },
+  {
+    id: "audit",
+    labelKey: "admin.audit.title",
+    href: "/settings/audit",
+    permission: "audit.read",
+  },
+  {
+    id: "support-access",
+    labelKey: "admin.support.title",
+    href: "/settings/support-access",
+    permission: "users.manage",
+  },
+] as const;
+
+/** True when the member holds `permission` (a platform admin holds every one). */
+export function hasPermission(caps: CapabilitiesResponse, permission: string): boolean {
+  return caps.isPlatformAdmin || caps.permissions.includes(permission);
+}
+
 /** True when the capabilities permit the given nav spec item to be shown. */
 export function isNavItemVisible(item: NavSpecItem, caps: CapabilitiesResponse): boolean {
   if (item.module && !caps.modules.includes(item.module)) return false;
-  if (item.permission && !caps.isPlatformAdmin && !caps.permissions.includes(item.permission)) {
-    return false;
-  }
+  if (item.permission && !hasPermission(caps, item.permission)) return false;
   return true;
+}
+
+/** The visible Settings sub-sections for this member (gated by permission). */
+export function buildSettingsSections(
+  caps: CapabilitiesResponse,
+  label: (key: string) => string,
+): ResolvedNavItem[] {
+  return SETTINGS_SECTIONS.filter((item) => isNavItemVisible(item, caps)).map((item) => ({
+    id: item.id,
+    label: label(item.labelKey),
+    href: item.href,
+  }));
 }
 
 /**

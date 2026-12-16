@@ -8,8 +8,7 @@ components: [docs]
 labels: [documentation]
 depends_on: [T38]
 prerequisites: []
-jira: TBD
-branch: feature/<jira>-docs-site-manuals
+branch: feature/T45-docs-site-manuals
 ---
 # T45 — Documentation site and manuals
 

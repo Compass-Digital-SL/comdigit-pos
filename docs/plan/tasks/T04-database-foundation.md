@@ -8,8 +8,7 @@ components: [db]
 labels: [security, performance]
 depends_on: [T02]
 prerequisites: []
-jira: TBD
-branch: feature/<jira>-database-foundation
+branch: feature/T04-database-foundation
 ---
 # T04 — Database foundation
 

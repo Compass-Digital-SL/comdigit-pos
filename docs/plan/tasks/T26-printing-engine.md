@@ -9,8 +9,7 @@ labels: [hardware, performance]
 depends_on: [T21]
 prerequisites:
   - Lab printers from docs/architecture/hardware-certification.md (desk receipt printers at minimum) and an RJ11 cash drawer
-jira: TBD
-branch: feature/<jira>-printing-engine
+branch: feature/T26-printing-engine
 ---
 # T26 — Printing engine
 

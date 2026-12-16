@@ -9,8 +9,7 @@ labels: [offline, security, performance]
 depends_on: [T11, T20]
 prerequisites:
   - Windows code-signing certificate ordered (needed by T46; use self-signed for internal builds until then)
-jira: TBD
-branch: feature/<jira>-desktop-pos-shell
+branch: feature/T21-desktop-pos-shell
 ---
 # T21 — Desktop POS shell (Tauri + PWA)
 

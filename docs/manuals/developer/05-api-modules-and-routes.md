@@ -108,7 +108,14 @@ events. The boundary is enforced by `dependency-cruiser` (`pnpm run boundaries`)
 5. Add `...<name>Routes` to `src/routes.ts`.
 
 See `src/modules/example/` for the reference implementation (list / get / create,
-with Idempotency-Key and an outbox event on create).
+with Idempotency-Key and an outbox event on create). It is **not** in `src/routes.ts`,
+so it never ships as a live route: `app.integration.test.ts` registers it with
+`buildApp(config, { extraRoutes: exampleRoutes })` to exercise the request pipeline.
+
+Split a service that grows past ~300 lines along its concerns and keep
+`service.ts` as the re-exporting surface (see `src/modules/settings/`: `licensing`,
+`module-state`, `settings`, `capabilities`, `cache`). Shared integration-test
+helpers (`testConfig`, `insertUser`) live in `src/test-support.ts`.
 
 ## Outbox and the worker
 

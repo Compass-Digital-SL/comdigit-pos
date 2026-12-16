@@ -4,7 +4,7 @@ import type { FastifyInstance } from "fastify";
 import { uuidv7 } from "uuidv7";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../../app.js";
-import type { AppConfig } from "../../config.js";
+import { insertUser, testConfig } from "../../test-support.js";
 
 /**
  * T08 acceptance, against a real multi-tenant database (two tenants in one DB,
@@ -30,54 +30,7 @@ const userPlatform = uuidv7(); // Compass platform admin
 let locationAId: string;
 let locationBId: string;
 
-function configFor(databaseUrl: string): AppConfig {
-  return {
-    nodeEnv: "test",
-    isProduction: false,
-    roles: ["api"],
-    runsApi: true,
-    runsWorker: false,
-    host: "127.0.0.1",
-    port: 0,
-    logLevel: "silent",
-    databaseUrl,
-    pgbossDatabaseUrl: databaseUrl,
-    corsOrigins: [],
-    cookieSecret: "test-cookie-secret-abcdef",
-    bodyLimit: 1_048_576,
-    auth: {
-      appName: "COMDIGIT POS",
-      secret: "test-only-auth-secret-abcdef",
-      baseURL: "http://localhost:3000",
-      basePath: "/api/auth",
-      trustedOrigins: ["http://localhost:3000"],
-      require2fa: false,
-      totpIssuer: "COMDIGIT POS",
-      breachedPasswordCheck: false,
-      minPasswordLength: 10,
-      sessionIdleTimeoutSeconds: 28_800,
-      sessionAbsoluteTimeoutSeconds: 43_200,
-      sessionRefreshSeconds: 3_600,
-    },
-    email: {
-      provider: "capture",
-      from: "no-reply@comdigit.test",
-      smtpHost: "localhost",
-      smtpPort: 1025,
-      smtpSecure: false,
-    },
-    // Shared database: the active tenant is chosen per request (x-tenant-id).
-    tenant: { tenantId: undefined, multiTenant: true },
-    licencePublicKey: "u9DHFUpJHLdUZY7-f7Ssfqop7RTqnLdnlkVxA3mOV70",
-  };
-}
-
-async function insertUser(sql: Sql, id: string): Promise<void> {
-  await sql`
-    INSERT INTO "user" (id, name, email, email_verified)
-    VALUES (${id}, ${`u-${id}`}, ${`${id}@example.test`}, true)
-  `;
-}
+const configFor = (url: string) => testConfig(url, { multiTenant: true });
 
 function req(
   method: "GET" | "POST",

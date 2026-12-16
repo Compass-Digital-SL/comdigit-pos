@@ -53,6 +53,8 @@ export interface TenantAccess {
   permissions: Set<string>;
   /** The most generous discount ceiling across the user's applicable roles. */
   discountLimits: ResolvedDiscountLimits;
+  /** Whether the user has completed TOTP 2FA enrolment (T12 by-role gate). */
+  twoFactorEnabled: boolean;
 }
 
 /**
@@ -121,6 +123,10 @@ export class TenantDatabase {
         const admins = await reserved`
           select 1 from platform_admin where user_id = ${userId} limit 1
         `;
+        // 2FA enrolment flag (RLS-free identity table) for the by-role gate (T12).
+        const twofa = await reserved<{ two_factor_enabled: boolean | null }[]>`
+          select two_factor_enabled from "user" where id = ${userId} limit 1
+        `;
         const membership = members[0];
         const isPlatformAdmin = admins.length > 0;
         const defaultLocationId = membership?.default_location_id ?? undefined;
@@ -167,7 +173,54 @@ export class TenantDatabase {
             maxOrderPpm: limits?.max_order_ppm ?? 0,
             maxLineAmountMinor: limits?.max_line_amount_minor ?? null,
           },
+          twoFactorEnabled: twofa[0]?.two_factor_enabled ?? false,
         };
+      } catch (err) {
+        await reserved`rollback`;
+        throw err;
+      }
+    } finally {
+      reserved.release();
+    }
+  }
+
+  /**
+   * Resolve an active support-impersonation session (T12). Given the
+   * authenticated platform user and the `x-impersonation-token`, returns the
+   * tenant user to act *as* when: the authenticated user is a platform admin,
+   * and the token names a live (unexpired, un-ended) session they started in
+   * this tenant. Any other case returns null and the request proceeds normally.
+   * The lookup is tenant-scoped (RLS) so a token is only ever honoured within
+   * the tenant that issued it.
+   */
+  async resolveImpersonation(
+    tenantId: string,
+    authUserId: string,
+    tokenHash: string,
+  ): Promise<{ impersonatorUserId: string; targetUserId: string } | null> {
+    const reserved = await this.#sql.reserve();
+    try {
+      await reserved`begin`;
+      try {
+        await reserved`select set_config('app.tenant_id', ${tenantId}, true)`;
+        const admins = await reserved`
+          select 1 from platform_admin where user_id = ${authUserId} limit 1
+        `;
+        if (admins.length === 0) {
+          await reserved`commit`;
+          return null;
+        }
+        const rows = await reserved<{ target_user_id: string }[]>`
+          select target_user_id from impersonation_sessions
+          where token_hash = ${tokenHash}
+            and platform_user_id = ${authUserId}
+            and ended_at is null
+            and expires_at > now()
+          limit 1
+        `;
+        await reserved`commit`;
+        const row = rows[0];
+        return row ? { impersonatorUserId: authUserId, targetUserId: row.target_user_id } : null;
       } catch (err) {
         await reserved`rollback`;
         throw err;

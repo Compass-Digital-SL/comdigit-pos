@@ -8,8 +8,7 @@ components: [api, db]
 labels: [security, module-tenancy]
 depends_on: [T04, T07]
 prerequisites: []
-jira: TBD
-branch: feature/<jira>-tenancy-organisation
+branch: feature/T08-tenancy-organisation
 ---
 # T08 — Tenancy and organisation
 

@@ -1,12 +1,12 @@
 # ADR-0015: CI/CD and release channels on GitHub Free
-- **Status:** Accepted
+- **Status:** Accepted — amended by **[0015-A1](0015-A1-drop-jira.md) (Accepted)**: Jira is not used; branches and commits carry the task id. The Decision below is updated to match.
 - **Date:** 2026-12-04
 
 ## Context
 The org stays on **GitHub Free with a private repo**. On that plan, protected branches, rulesets, environment secrets and environment approvals aren't available for private repos. CodeQL and secret scanning need paid Advanced Security. Actions minutes are limited to 2,000 per month, and Windows minutes count double.
 
 ## Decision
-- **Trunk-based:** short-lived branches `feature|fix|chore/CDPOS-<n>-slug` → PR → **squash merge** to `main`. Repo settings: squash-only, delete branch on merge.
+- **Trunk-based:** short-lived branches `feature|fix|chore/T<nn>-slug` → PR → **squash merge** to `main`. Repo settings: squash-only, delete branch on merge.
 - **CI (`ci.yml`)** on PRs and `main`:
   - Turbo-affected lint (Biome), typecheck, unit and integration tests (Postgres 18 service container), build.
   - Scanners: gitleaks, osv-scanner, Semgrep CE; Trivy on images.

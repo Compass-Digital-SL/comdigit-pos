@@ -46,6 +46,17 @@ extension** (`import { x } from "./thing.js"`), even from `.ts` sources.
 | Unit tests | Vitest 5 | `pnpm test` |
 | Property tests | fast-check 4 | (in `packages/core`) |
 | Module boundaries | dependency-cruiser 18 | `pnpm boundaries` |
+| Handoff size (≤ 2 KB) | `scripts/check-handoffs.mjs` | `pnpm check:handoffs` |
+
+Fast, targeted checks (prefer these while iterating; run `pnpm verify` before pushing):
+
+| Check | Command |
+|---|---|
+| Everything, errors only | `pnpm verify:quiet` |
+| Only packages changed vs `main` | `pnpm verify:affected` |
+| Lint/format some files | `pnpm check <file…>` |
+| One test file | `pnpm --filter <pkg> exec vitest run <path>` |
+| One package's types | `pnpm --filter <pkg> typecheck` |
 
 > **TypeScript 7 note:** dependency-cruiser 18 does not support the TS 7.0 native
 > compiler API (it needs `<7.0 || >=7.1`). The boundary lint therefore parses with
@@ -57,18 +68,18 @@ extension** (`import { x } from "./thing.js"`), even from `.ts` sources.
 Conventional Commits with a task reference (CLAUDE.md §4), enforced by commitlint:
 
 ```
-<type>(<scope>): <subject> CDPOS-123
+<type>(<scope>): <subject> T13
 ```
 
 - **type:** feat, fix, chore, docs, refactor, test, build, ci, perf, …
 - **scope** (one of): `api, admin, pos, mobile, agent, fleet, core, db, ui, printing, infra, docs, ci`
-- **task reference** (required somewhere in subject/body/footer): a Jira key
-  `CDPOS-\d+` or a task id `T\d\d`.
+- **task reference** (required somewhere in subject/body/footer): a task id
+  `T\d\d`, optionally with a `b` suffix (`T11b`).
 
 A commit missing the task reference, or using an unknown scope, is rejected by the
 `commit-msg` hook.
 
 ## Definition of done
 
-See CLAUDE.md §6. The machine-checkable core is **`pnpm verify` green** — lint,
-module boundaries, typecheck, unit tests and build all passing, locally and in CI.
+The checklist in [`.github/pull_request_template.md`](../../../.github/pull_request_template.md).
+The machine-checkable core is **`pnpm verify` green**, locally and in CI.

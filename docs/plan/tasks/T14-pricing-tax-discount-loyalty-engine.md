@@ -8,8 +8,7 @@ components: [core, api]
 labels: [compliance, offline, module-pricing]
 depends_on: [T13]
 prerequisites: []
-jira: TBD
-branch: feature/<jira>-pricing-tax-engine
+branch: feature/T14-pricing-tax-engine
 ---
 # T14 — Pricing, tax, MRP, discount and loyalty-earn engine
 

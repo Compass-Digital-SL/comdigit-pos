@@ -20,7 +20,11 @@
     "test:integration": "turbo run test:integration",
     "e2e": "turbo run e2e",
     "build": "turbo run build",
-    "verify": "pnpm run lint && pnpm run lint:money && pnpm run boundaries && pnpm run typecheck && pnpm run test && pnpm run build",
+    "verify": "pnpm run lint && pnpm run lint:money && pnpm run boundaries && pnpm run check:handoffs && pnpm run typecheck && pnpm run test && pnpm run build",
+    "verify:quiet": "pnpm -s run lint && pnpm -s run lint:money && pnpm -s run boundaries && pnpm -s run check:handoffs && turbo run typecheck test build --output-logs=errors-only",
+    "verify:affected": "turbo run typecheck test build --affected --output-logs=errors-only",
+    "check": "biome check",
+    "check:handoffs": "node scripts/check-handoffs.mjs",
     "prepare": "lefthook install"
   },
   "devDependencies": {

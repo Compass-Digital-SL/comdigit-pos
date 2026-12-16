@@ -8,8 +8,7 @@ components: [api, admin]
 labels: [module-purchasing, module-grn, module-supplier-returns, mobile]
 depends_on: [T11, T17, T18]
 prerequisites: []
-jira: TBD
-branch: feature/<jira>-purchasing-grn
+branch: feature/T33-purchasing-grn
 ---
 # T33 — Purchasing, GRN and supplier returns
 

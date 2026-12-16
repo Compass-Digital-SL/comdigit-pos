@@ -12,7 +12,7 @@ Strategy: **retail first, design wide, build narrow.** Release 1 locks every fou
 | R4 Hospitality | v1.3 | Restaurant/café: menus, tables, kitchen tickets, KDS | Task list below |
 | R5 Commerce | v1.4 | E-commerce backend, payment gateways, storefront, website kit | Task list below |
 
-## Release 1 milestones (Jira Fix Versions)
+## Release 1 milestones (fix versions)
 
 | Milestone | Fix version | Tasks | Outcome |
 |---|---|---|---|

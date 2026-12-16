@@ -8,8 +8,7 @@ components: [pos-desktop, api, core]
 labels: [offline, module-sales, module-payments]
 depends_on: [T22]
 prerequisites: []
-jira: TBD
-branch: feature/<jira>-checkout-payments
+branch: feature/T23-checkout-payments
 ---
 # T23 — Checkout, payments and sale ingestion
 

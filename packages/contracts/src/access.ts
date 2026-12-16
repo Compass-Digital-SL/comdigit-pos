@@ -101,6 +101,10 @@ export const AuditQuery = z.object({
   entityType: z.string().optional(),
   entityId: z.string().optional(),
   actorUserId: z.string().optional(),
+  /** Only rows at or after this instant (ISO 8601). */
+  from: z.string().datetime().optional(),
+  /** Only rows at or before this instant (ISO 8601). */
+  to: z.string().datetime().optional(),
   /** Page size (default 100, max 500). */
   limit: z.coerce.number().int().min(1).max(500).optional(),
   /** Return rows with row_version below this cursor (for paging, newest first). */

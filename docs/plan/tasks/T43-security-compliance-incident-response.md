@@ -10,8 +10,7 @@ depends_on: [T38]
 prerequisites:
   - A lawyer for the PDPA review and the hosting-location (cross-border transfer) opinion
   - Time from management for the incident tabletop exercise
-jira: TBD
-branch: feature/<jira>-security-compliance
+branch: feature/T43-security-compliance
 ---
 # T43 — Security, compliance and incident response
 
@@ -45,7 +44,7 @@ Reach the ASVS L2 baseline with evidence, fix all high and critical findings, fi
 - [ ] Threat model written; every high risk has a mitigation or an accepted risk signed by management.
 - [ ] security.md: every ASVS L2 row is `done` with evidence or has an approved exception.
 - [ ] claude-security scan: zero open high/critical findings.
-- [ ] Tabletop exercise done; actions logged in Jira.
+- [ ] Tabletop exercise done; actions logged as GitHub issues.
 - [ ] PDPA pack documents exist in `docs/compliance/` and are reviewed by the lawyer.
 - [ ] Hosting-location legal opinion recorded; the hosting default adjusted if needed (ADR amendment).
 
