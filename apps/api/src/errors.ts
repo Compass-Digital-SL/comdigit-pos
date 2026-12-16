@@ -96,8 +96,8 @@ export class UnauthorizedError extends ApiError {
 }
 
 export class ForbiddenError extends ApiError {
-  constructor(detail = "You do not have permission to perform this action.") {
-    super({ status: 403, code: "forbidden", title: "Forbidden", detail });
+  constructor(detail = "You do not have permission to perform this action.", code = "forbidden") {
+    super({ status: 403, code, title: "Forbidden", detail });
   }
 }
 

@@ -179,6 +179,8 @@ export async function query(
       and (${filter.entityType ?? null}::text is null or entity_type = ${filter.entityType ?? null})
       and (${filter.entityId ?? null}::text is null or entity_id = ${filter.entityId ?? null})
       and (${filter.actorUserId ?? null}::text is null or actor_user_id = ${filter.actorUserId ?? null})
+      and (${filter.from ?? null}::timestamptz is null or occurred_at >= ${filter.from ?? null}::timestamptz)
+      and (${filter.to ?? null}::timestamptz is null or occurred_at <= ${filter.to ?? null}::timestamptz)
       and (${filter.beforeRowVersion ?? null}::bigint is null
            or row_version < ${filter.beforeRowVersion ?? null}::bigint)
     order by row_version desc
