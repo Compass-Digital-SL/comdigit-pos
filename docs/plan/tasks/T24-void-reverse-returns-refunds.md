@@ -8,8 +8,7 @@ components: [pos-desktop, api]
 labels: [offline, security, module-sales]
 depends_on: [T23]
 prerequisites: []
-jira: TBD
-branch: feature/<jira>-void-reverse-returns
+branch: feature/T24-void-reverse-returns
 ---
 # T24 — Void, reverse sale, returns and refunds
 

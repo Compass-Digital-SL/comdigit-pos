@@ -12,8 +12,7 @@ prerequisites:
   - DigitalOcean (or chosen VPS provider) account for the Compass staging/demo cell
   - A product domain
   - An offline place (password manager or hardware key) for the release signing key
-jira: TBD
-branch: feature/<jira>-hosting-blueprint-agent
+branch: feature/T06-hosting-blueprint-agent
 ---
 # T06 — Hosting blueprint, Compass ops and agent v0
 

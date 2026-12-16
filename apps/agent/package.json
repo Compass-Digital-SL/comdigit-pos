@@ -25,6 +25,7 @@
     "zod": "^4"
   },
   "devDependencies": {
+    "@comdigit/contracts": "workspace:*",
     "@types/node": "^26",
     "typescript": "^7",
     "vitest": "^5"

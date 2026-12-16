@@ -9,8 +9,7 @@ labels: [compliance, module-quotations-invoices, mobile]
 depends_on: [T11, T23]
 prerequisites:
   - An accountant available to review sample tax invoices and the VAT split rules (sign-off gate)
-jira: TBD
-branch: feature/<jira>-sales-backoffice-invoices
+branch: feature/T30-sales-backoffice-invoices
 ---
 # T30 — Sales back office, quotations and A4 VAT invoices
 

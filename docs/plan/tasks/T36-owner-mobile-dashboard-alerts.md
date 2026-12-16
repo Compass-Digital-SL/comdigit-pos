@@ -8,8 +8,7 @@ components: [admin, api]
 labels: [mobile, performance]
 depends_on: [T11, T23]
 prerequisites: []
-jira: TBD
-branch: feature/<jira>-owner-dashboard
+branch: feature/T36-owner-dashboard
 ---
 # T36 — Owner mobile dashboard and alerts
 

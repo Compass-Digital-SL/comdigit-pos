@@ -10,8 +10,7 @@ depends_on: [T38]
 prerequisites:
   - A temporary 8 GB load-test VPS and a 2 GB VPS (destroy after the run)
   - Reference PC and reference phones available
-jira: TBD
-branch: feature/<jira>-performance-load-tests
+branch: feature/T42-performance-load-tests
 ---
 # T42 — Realistic performance and load testing
 

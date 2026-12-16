@@ -9,8 +9,7 @@ labels: [security, module-licensing]
 depends_on: [T09]
 prerequisites:
   - Generate the Compass licence signing key pair offline (procedure in this task); keep the private key off the repo and out of CI
-jira: TBD
-branch: feature/<jira>-modules-licence-settings
+branch: feature/T10-modules-licence-settings
 ---
 # T10 — Modules, licence and settings
 

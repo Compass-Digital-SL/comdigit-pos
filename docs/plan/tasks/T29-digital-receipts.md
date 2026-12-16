@@ -9,8 +9,7 @@ labels: [mobile, offline, module-digital-receipts]
 depends_on: [T23, T26]
 prerequisites:
   - A Sri Lankan SMS gateway test account (customer-owned credentials model) for gateway SMS tests
-jira: TBD
-branch: feature/<jira>-digital-receipts
+branch: feature/T29-digital-receipts
 ---
 # T29 — Digital receipts (WhatsApp/SMS/link)
 

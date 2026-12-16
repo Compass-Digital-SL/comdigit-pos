@@ -8,8 +8,7 @@ components: [api, db]
 labels: [security, module-access]
 depends_on: [T08]
 prerequisites: []
-jira: TBD
-branch: feature/<jira>-rbac-override-audit
+branch: feature/T09-rbac-override-audit
 ---
 # T09 — RBAC, manager override and audit log
 

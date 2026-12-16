@@ -8,8 +8,7 @@ components: [admin]
 labels: [mobile, performance, security]
 depends_on: [T07, T10]
 prerequisites: []
-jira: TBD
-branch: feature/<jira>-design-system-admin-shell
+branch: feature/T11-design-system-admin-shell
 ---
 # T11 — Design system and admin shell
 

@@ -81,7 +81,7 @@ export async function buildApp(
   registerHealthRoutes(app, { db });
   // Better Auth's own endpoints (sign-in/up, verify, reset, 2FA, sessions).
   registerAuthRoutes(app, auth, config);
-  // The registry routes (example + identity), each wrapped in the request pipeline.
+  // The registry routes (`allRoutes` + test-only extras), each wrapped in the request pipeline.
   registerRoutes(app, db, auth, config, [...allRoutes, ...(overrides.extraRoutes ?? [])]);
 
   app.addHook("onClose", async () => {
