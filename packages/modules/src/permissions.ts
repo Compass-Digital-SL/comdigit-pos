@@ -39,6 +39,8 @@ export type PermissionModule =
   | "audit"
   | "access"
   | "identity"
+  | "data"
+  | "platform"
   | "example";
 
 export interface Permission {
@@ -130,6 +132,26 @@ export const PERMISSIONS: readonly Permission[] = [
     assignable: false,
   }),
   perm("audit.read", "audit", "Read the audit log", { sensitive: true }),
+  // Import / export and data migration (T16). Both are audited: a bulk import
+  // changes master data wholesale, and an export removes data from the instance
+  // (security.md "data export" is a sensitive, audited action).
+  perm("data.import", "data", "Import data (bulk upload)", { sensitive: true }),
+  perm("data.export", "data", "Export data", { sensitive: true }),
+  // Support impersonation (T12). Granting/revoking consent and seeing its state
+  // is a tenant-admin action gated by `users.manage`; starting or ending an
+  // impersonation session is a Compass platform action — like `licence.install`,
+  // it is not assignable, so no tenant role (Owner included) holds it; only a
+  // platform admin, who bypasses the guard, can perform it.
+  perm("platform.impersonate", "platform", "Start a support impersonation session", {
+    sensitive: true,
+    assignable: false,
+  }),
+  // Accepting a staff invitation is done by the invitee before they have any
+  // membership (often while unauthenticated): self-service, never role-assigned.
+  perm("users.invite.accept", "users", "Accept a staff invitation", {
+    selfService: true,
+    assignable: false,
+  }),
   // Self-service (any authenticated member; not role-assignable)
   perm("identity.self.read", "identity", "Read own identity", {
     selfService: true,
@@ -180,4 +202,9 @@ export function isSensitivePermission(key: string): boolean {
 /** The permission keys that may be granted to roles (Owner receives all of them). */
 export function assignablePermissionKeys(): string[] {
   return PERMISSIONS.filter((p) => p.assignable).map((p) => p.key);
+}
+
+/** Is `key` a known, assignable permission (may be put on a custom role)? */
+export function isAssignablePermissionKey(key: string): boolean {
+  return BY_KEY.get(key)?.assignable ?? false;
 }

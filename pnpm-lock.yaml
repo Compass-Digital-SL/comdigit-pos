@@ -47,6 +47,9 @@ importers:
       '@comdigit/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
+      '@comdigit/modules':
+        specifier: workspace:*
+        version: link:../../packages/modules
       '@comdigit/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk
@@ -106,6 +109,9 @@ importers:
         specifier: ^4
         version: 4.6.7
     devDependencies:
+      '@comdigit/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
       '@types/node':
         specifier: ^26
         version: 26.6.11
@@ -316,6 +322,9 @@ importers:
 
   packages/modules:
     dependencies:
+      '@comdigit/contracts':
+        specifier: workspace:*
+        version: link:../contracts
       zod:
         specifier: ^4
         version: 4.6.7
@@ -4472,6 +4481,7 @@ packages:
 
   po-parser@2.2.0:
     resolution: {integrity: sha512-NdTrKgh0oO7+y+RFX8KKhOB438x/j94UGXEFzl/7pHH0JjWSn42iJ9tgmPksIO6n1JKDHmNDcejPJfKspljB9g==}
+    deprecated: Moved to @eloqnt/po-parser, which continues from 2.2.1 with the same API
 
   postcss@8.5.23:
     resolution: {integrity: sha512-g50586zr4bZmwFiTlflMu8E0bDTb5I5gertgwAKmsdUlTQIhZtunzUlD1WSzwcVWPoAVpsrA6vlfCD7oXvRwgg==}

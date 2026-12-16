@@ -12,8 +12,7 @@ prerequisites:
   - One Android phone (Android 9+) with USB debugging
   - At least one USB thermal printer and one Bluetooth Classic thermal printer (if not yet bought, run those checks later and mark them pending)
   - Run `lean-ctx allow playwright-cli`
-jira: TBD
-branch: chore/<jira>-tech-validation-spike
+branch: chore/T01-tech-validation-spike
 ---
 # T01 — Technology validation spike
 

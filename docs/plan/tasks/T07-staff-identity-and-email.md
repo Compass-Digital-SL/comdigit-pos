@@ -8,8 +8,7 @@ components: [api]
 labels: [security, module-identity]
 depends_on: [T05]
 prerequisites: []
-jira: TBD
-branch: feature/<jira>-staff-identity
+branch: feature/T07-staff-identity
 ---
 # T07 — Staff identity and email
 

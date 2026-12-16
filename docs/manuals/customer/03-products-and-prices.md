@@ -2,10 +2,9 @@
 
 > **Status:** the catalogue — categories, brands, units, products, variants,
 > barcodes, pharmacy fields, custom fields and images (T13) — **prices, tax,
-> discounts and the MRP cap** (T14) and the **back-office catalogue screens**
-> (T15, below in §3.14) are written here. **Import/export** (T16) is added by that
-> task; **stock and batches** are covered in their own chapters. Screenshots are
-> added in T45.
+> discounts and the MRP cap** (T14), the **back-office catalogue screens** (T15,
+> §3.14) and **import/export** (T16, §3.15) are written here; **stock and
+> batches** are covered in their own chapters. Screenshots are added in T45.
 
 Everything you sell is a **product**. A product belongs to your shop only — another
 shop never sees it. Products are **archived, never deleted**, so your sales history
@@ -180,3 +179,44 @@ Two screens are built for the shop floor:
 Validation problems from the server (for example a duplicate SKU or a missing
 required field) are shown **next to the field** they concern, so a correction is
 obvious.
+
+## 3.15 Importing and exporting (bulk)
+
+The **Import / export** screen (in the back office) moves the catalogue in and out
+in bulk — handy when you first set up the shop, or when you receive a price list
+from a supplier. It handles **CSV** and **Excel (XLSX)** files.
+
+**Entities you can import or export:** categories, products, variants, barcodes and
+prices. References between them use the human-readable **code / SKU** (a product's
+category code, a barcode's variant SKU), so a file you export can be edited and
+imported straight back.
+
+**How an import works:**
+1. **Pick what you're importing** (e.g. Products) and **download the template** — a
+   file with the right column headings and one example row.
+2. Fill the template with your data (one row per item) and **choose the file**.
+3. **Map the columns** if your headings differ from the template — for each field,
+   say which column in your file to read it from. You can **save a mapping** and
+   reuse it next time.
+4. The importer runs a **dry run**: it checks every row and shows a report —
+   how many rows are valid, how many have problems, and a table of problems with
+   the **row number, column and reason**. **Nothing is changed yet.**
+5. Fix any bad rows in your file (and re-upload) or go ahead and **commit** — only
+   the valid rows are written. A large file is imported in the background with a
+   **progress** count.
+
+**Re-running is safe.** Rows are matched by their natural key (a product's SKU, a
+category's code, a barcode), so importing the same file again **updates** the
+existing items instead of creating duplicates. This means you can import, fix a few
+rows, and import again without making a mess.
+
+**Exports are safe to open in Excel.** Any cell that begins with a character a
+spreadsheet would treat as a formula (`=`, `+`, `-`, `@`) is neutralised, so a
+malicious or accidental "formula" in your data can never run when the file is
+opened.
+
+> **Opening balances** (stock on hand, serial numbers, batches with expiry, and
+> customer credit / loyalty opening balances) are imported the same way once those
+> modules are in place. They are always written as **ledger opening entries** —
+> never as an edited balance — so the history stays correct. See the support
+> manual's **Data migration** chapter for the stock cut-over procedure.

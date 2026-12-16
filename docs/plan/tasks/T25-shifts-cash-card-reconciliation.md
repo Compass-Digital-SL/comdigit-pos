@@ -8,8 +8,7 @@ components: [pos-desktop, api]
 labels: [offline, security, module-shifts]
 depends_on: [T23]
 prerequisites: []
-jira: TBD
-branch: feature/<jira>-shifts-cash-card
+branch: feature/T25-shifts-cash-card
 ---
 # T25 — Shifts, cash and card reconciliation
 

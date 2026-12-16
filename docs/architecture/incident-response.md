@@ -23,7 +23,7 @@ A contact tree (names, phones, backups) is kept in the private ops vault, not in
 3. **Preserve evidence:** snapshot volumes, export the audit log and access logs, and keep copies (read-only) before changing anything else.
 4. **Eradicate and recover.**
 5. **Notify:** the customer (controller) with facts, scope, actions and next steps. Help them with PDPA notifications.
-6. **Post-mortem within 5 business days:** blameless, with actions tracked in Jira.
+6. **Post-mortem within 5 business days:** blameless, with actions tracked as GitHub issues.
 
 **Break-glass access:**
 - Two sealed admin credentials per cell, stored offline. Using one requires two people.

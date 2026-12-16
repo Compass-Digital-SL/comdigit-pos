@@ -28,6 +28,7 @@ import {
   verify as cryptoVerify,
   type KeyObject,
 } from "node:crypto";
+import { ReleaseChannel } from "@comdigit/contracts";
 import { z } from "zod";
 import { ALWAYS_ON_MODULE_IDS, isKnownModule, resolveDependencies } from "./module-registry.js";
 
@@ -40,9 +41,9 @@ import { ALWAYS_ON_MODULE_IDS, isKnownModule, resolveDependencies } from "./modu
  */
 export const COMPASS_LICENCE_PUBLIC_KEY = "u9DHFUpJHLdUZY7-f7Ssfqop7RTqnLdnlkVxA3mOV70";
 
-/** Release/update channel eligibility (ADR-0015). */
-export const LicenceChannel = z.enum(["staging", "beta", "stable", "security-only"]);
-export type LicenceChannel = z.infer<typeof LicenceChannel>;
+/** Release/update channel eligibility (ADR-0015); defined once in contracts. */
+export const LicenceChannel = ReleaseChannel;
+export type LicenceChannel = ReleaseChannel;
 
 /**
  * Limits. A `null` value means **unlimited**. `terminals` counts desktop and

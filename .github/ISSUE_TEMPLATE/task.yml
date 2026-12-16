@@ -13,8 +13,8 @@ body:
   - type: input
     id: task-ref
     attributes:
-      label: Task / Jira reference
-      description: e.g. T13, or CDPOS-123 once Jira is set up.
+      label: Task reference
+      description: e.g. T13 or T11b.
   - type: dropdown
     id: area
     attributes:

@@ -1,0 +1,48 @@
+# Paths an AI agent should not read or search.
+# Claude Code does not read this file itself: it honours .gitignore and the
+# Read(...) deny rules in .claude/settings.json, which mirror this list.
+# Other agent tools (and humans configuring them) can use it as-is.
+
+# deps / build / caches
+node_modules/
+.pnpm-store/
+dist/
+build/
+out/
+.next/
+.turbo/
+.astro/
+coverage/
+*.tsbuildinfo
+.lighthouseci/
+apps/pos/src-tauri/target/
+apps/pos/src-tauri/gen/
+target/
+playwright-report/
+test-results/
+blob-report/
+apps/admin/e2e/report/
+apps/admin/e2e/screenshots/
+
+# lockfiles
+pnpm-lock.yaml
+**/Cargo.lock
+
+# generated
+packages/sdk/openapi.json
+**/next-env.d.ts
+
+# evidence, binaries
+docs/plan/evidence/
+*.png
+*.ico
+
+# historical spikes (T01 done; open only if a task's "Read first" cites them)
+docs/plan/spikes/t01-prototypes/
+
+# local / secrets
+.claude/worktrees/
+*.log
+.env
+.env.*
+!.env.example

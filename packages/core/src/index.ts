@@ -12,9 +12,12 @@ export function describe(): string {
 
 export * from "./barcode.js";
 export * from "./cart.js";
+export * from "./csv.js";
 export * from "./discount.js";
 export * from "./discounts.js";
 export * from "./image.js";
+// T16 — import/export framework (pure parsing, mapping and validation).
+export * from "./import.js";
 export * from "./loyalty.js";
 // T14 — pricing, tax, MRP, discount and loyalty-earn engine.
 export * from "./money.js";

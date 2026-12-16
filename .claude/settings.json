@@ -1,0 +1,21 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(/pnpm-lock.yaml)",
+      "Read(**/pnpm-lock.yaml)",
+      "Read(**/Cargo.lock)",
+      "Read(**/node_modules/**)",
+      "Read(**/.turbo/**)",
+      "Read(**/dist/**)",
+      "Read(**/.next/**)",
+      "Read(**/src-tauri/target/**)",
+      "Read(**/coverage/**)",
+      "Read(**/.lighthouseci/**)",
+      "Read(/.claude/worktrees/**)",
+      "Read(**/.claude/worktrees/**)",
+      "Read(**/docs/plan/evidence/**)",
+      "Read(**/docs/plan/spikes/t01-prototypes/**)",
+      "Read(**/packages/sdk/openapi.json)"
+    ]
+  }
+}
