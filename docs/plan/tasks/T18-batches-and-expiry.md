@@ -8,8 +8,7 @@ components: [api, core]
 labels: [module-batches-expiry, compliance, offline]
 depends_on: [T17]
 prerequisites: []
-jira: TBD
-branch: feature/<jira>-batches-expiry
+branch: feature/T18-batches-expiry
 ---
 # T18 — Batches and expiry
 

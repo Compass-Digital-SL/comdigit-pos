@@ -4,10 +4,11 @@ For Compass Digital developers and delivery engineers: how the platform is built
 
 ## How we work (read this first)
 1. **The plan is locked.** `docs/plan/MASTER-PLAN.md` > `docs/adr/*` > `docs/architecture/*` > task files. A decision changes only through an ADR amendment (`docs/adr/NNNN-*.md`, status *Proposed*), approved by the team.
-2. **One task per session.** Tasks `T00`–`T46` live in `docs/plan/tasks/`. Start a fresh AI session (or a fresh head) per task with the prompt in `docs/plan/TASK-PROMPT.md`. The repo is the memory: CLAUDE.md → PROGRESS.md → task file → its "Read first" docs.
-3. **Branch → PR → squash merge.** Branch names: `feature|fix|chore/CDPOS-<n>-slug` (or the task id until Jira keys exist). Conventional Commits with the Jira key. No direct pushes to `main` (team rule; GitHub Free can't enforce it).
-4. **Definition of Done** (CLAUDE.md §6): `pnpm verify` green, acceptance criteria demonstrated, security checklist rows updated, performance budgets kept, 360 px/tablet/desktop checked, manuals updated, PROGRESS.md handoff written, `/code-review` run.
-5. **Jira:** project CDPOS (Scrum, 2-week sprints). Epics = milestones and releases; stories = tasks. See `docs/plan/jira/README.md`.
+2. **One task per session.** Tasks `T00`–`T46` live in `docs/plan/tasks/`. Start a fresh AI session (or a fresh head) per task with the prompt in `docs/plan/TASK-PROMPT.md`. The repo is the memory: CLAUDE.md → PROGRESS.md → task file → handoffs of its `depends_on` tasks → its "Read first" docs.
+3. **Branch → PR → squash merge.** Branch names: `feature|fix|chore/T<nn>-slug`. Conventional Commits with the task id. No direct pushes to `main` (team rule; GitHub Free can't enforce it).
+4. **Definition of Done:** the checklist in `.github/pull_request_template.md` (the one canonical copy), ticked in the PR.
+7. **Where things live:** [`docs/architecture/file-map.md`](../../architecture/file-map.md).
+5. **Tracking:** tasks are tracked by task id in `docs/plan/` (status in `PROGRESS.md`, milestones and fix versions in `ROADMAP.md`); ad-hoc work uses GitHub issues (ADR-0015-A1).
 6. **Never** add customer-specific code. A customer need becomes configuration, a template, a custom field, or a generic module (ADR-0017).
 
 ## Table of contents

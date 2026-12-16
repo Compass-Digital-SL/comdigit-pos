@@ -15,13 +15,13 @@
   "osvVulnerabilityAlerts": true,
   "minimumReleaseAge": "7 days",
   "internalChecksFilter": "strict",
-  "commitMessageSuffix": "CDPOS-T03",
+  "commitMessageSuffix": "T03",
   "semanticCommits": "enabled",
   "semanticCommitType": "chore",
   "semanticCommitScope": null,
   "vulnerabilityAlerts": {
     "labels": ["dependencies", "security"],
-    "commitMessageSuffix": "CDPOS-T03",
+    "commitMessageSuffix": "T03",
     "minimumReleaseAge": "0 days"
   },
   "packageRules": [

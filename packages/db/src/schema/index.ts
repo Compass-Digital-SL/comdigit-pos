@@ -14,3 +14,4 @@ export * from "./licensing.js";
 export * from "./outbox.js";
 export * from "./rls.js";
 export * from "./tenancy.js";
+export * from "./user-management.js";

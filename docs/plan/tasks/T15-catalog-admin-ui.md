@@ -8,8 +8,7 @@ components: [admin]
 labels: [mobile, module-catalog]
 depends_on: [T11, T13, T14]
 prerequisites: []
-jira: TBD
-branch: feature/<jira>-catalog-admin-ui
+branch: feature/T15-catalog-admin-ui
 ---
 # T15 — Catalog admin UI
 

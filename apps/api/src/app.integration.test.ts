@@ -3,9 +3,10 @@ import type { FastifyInstance } from "fastify";
 import { uuidv7 } from "uuidv7";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "./app.js";
-import type { AppConfig } from "./config.js";
 import { TenantDatabase } from "./db.js";
+import { exampleRoutes } from "./modules/example/index.js";
 import type { OutboxMessage } from "./outbox.js";
+import { testConfig } from "./test-support.js";
 import { dispatchAllTenants } from "./worker/dispatcher.js";
 
 /**
@@ -20,50 +21,14 @@ let app: FastifyInstance;
 const tenantA = uuidv7();
 const tenantB = uuidv7();
 
-function configFor(databaseUrl: string): AppConfig {
-  return {
-    nodeEnv: "test",
-    isProduction: false,
-    roles: ["api"],
-    runsApi: true,
-    runsWorker: false,
-    host: "127.0.0.1",
-    port: 0,
-    logLevel: "silent",
-    databaseUrl,
-    pgbossDatabaseUrl: databaseUrl,
-    corsOrigins: [],
-    cookieSecret: "test-cookie-secret-abcdef",
-    bodyLimit: 1_048_576,
-    auth: {
-      appName: "COMDIGIT POS",
-      secret: "test-auth-secret-abcdef0123456789",
-      baseURL: "http://localhost:3000",
-      basePath: "/api/auth",
-      trustedOrigins: ["http://localhost:3000"],
-      require2fa: false,
-      totpIssuer: "COMDIGIT POS",
-      breachedPasswordCheck: false,
-      minPasswordLength: 10,
-      sessionIdleTimeoutSeconds: 28_800,
-      sessionAbsoluteTimeoutSeconds: 43_200,
-      sessionRefreshSeconds: 3_600,
-    },
-    email: {
-      provider: "capture",
-      from: "no-reply@comdigit.test",
-      smtpHost: "localhost",
-      smtpPort: 1025,
-      smtpSecure: false,
-    },
-    tenant: { tenantId: undefined, multiTenant: false },
-    licencePublicKey: "u9DHFUpJHLdUZY7-f7Ssfqop7RTqnLdnlkVxA3mOV70",
-  };
-}
+const configFor = (url: string) => testConfig(url);
 
 beforeAll(async () => {
   customer = await provisionTestCustomer();
-  ({ app } = await buildApp(configFor(customer.creds.roles.app.url)));
+  // The example module is test-only: register it explicitly (see routes.ts).
+  ({ app } = await buildApp(configFor(customer.creds.roles.app.url), {
+    extraRoutes: exampleRoutes,
+  }));
   await app.ready();
 }, 60_000);
 

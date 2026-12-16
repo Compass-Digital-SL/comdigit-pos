@@ -77,6 +77,8 @@ jobs:
         run: pnpm run lint
       - name: Module boundaries (dependency-cruiser)
         run: pnpm run boundaries
+      - name: Handoff size budget (2 KB)
+        run: pnpm run check:handoffs
       - name: Typecheck, unit tests, build (Turbo affected)
         run: pnpm exec turbo run typecheck test build ${{ steps.scope.outputs.filter }}
 

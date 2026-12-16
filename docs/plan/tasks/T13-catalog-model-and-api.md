@@ -8,8 +8,7 @@ components: [api, db]
 labels: [module-catalog, compliance, performance]
 depends_on: [T08, T10]
 prerequisites: []
-jira: TBD
-branch: feature/<jira>-catalog-model
+branch: feature/T13-catalog-model
 ---
 # T13 — Catalog model and API
 

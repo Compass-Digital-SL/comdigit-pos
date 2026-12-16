@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { isSelfServicePermission } from "@comdigit/modules";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { AppConfig } from "./config.js";
 import { resolveIdentity } from "./context.js";
@@ -62,6 +64,22 @@ export function registerRoute(
     handler: async (request: FastifyRequest, reply: FastifyReply) => {
       const identity = await resolveIdentity(request, auth, config);
 
+      // Support impersonation (T12). When an authenticated platform admin
+      // presents a live session token, the request acts *as* the target tenant
+      // user (so RLS and the audit actor are the target) while the platform user
+      // is recorded as the impersonator. Resolved before access so permissions
+      // are the target's. No token, no admin, or an expired session → no change.
+      let impersonatorUserId: string | undefined;
+      const impToken = headerOne(request, "x-impersonation-token");
+      if (identity.userId && impToken) {
+        const tokenHash = createHash("sha256").update(impToken).digest("hex");
+        const imp = await db.resolveImpersonation(identity.tenantId, identity.userId, tokenHash);
+        if (imp) {
+          impersonatorUserId = imp.impersonatorUserId;
+          identity.userId = imp.targetUserId;
+        }
+      }
+
       // T08 membership gate + T09 RBAC. For an authenticated user we resolve, in
       // one query pass, whether they may act for this tenant and their effective
       // permission set / discount ceiling at the request's location. The result
@@ -79,6 +97,25 @@ export function registerRoute(
         }
         if (!identity.locationId && access.effectiveLocationId) {
           identity.locationId = access.effectiveLocationId;
+        }
+
+        // 2FA-by-role enforcement (T12; ADR-0009): when the instance requires it,
+        // an Owner/Admin (holder of `roles.manage`) or platform admin cannot use
+        // the app until TOTP 2FA is set up. Self-service routes stay open so they
+        // can read their identity and reach the 2FA-setup flow; an active
+        // impersonation is exempt (the platform admin's own 2FA already applied).
+        if (
+          config.auth.require2fa &&
+          !impersonatorUserId &&
+          !isSelfServicePermission(def.permission) &&
+          def.module !== "identity" &&
+          (access.isPlatformAdmin || access.permissions.has("roles.manage")) &&
+          !access.twoFactorEnabled
+        ) {
+          throw new ForbiddenError(
+            "Two-factor authentication must be set up before using the app.",
+            "two_factor_required",
+          );
         }
       }
 
@@ -103,6 +140,7 @@ export function registerRoute(
           tx,
           tenantId: identity.tenantId,
           userId: identity.userId,
+          impersonatorUserId,
           locationId: identity.locationId,
           access,
           request,

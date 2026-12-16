@@ -9,8 +9,7 @@ labels: [hardware, compliance]
 depends_on: [T26]
 prerequisites:
   - Lab label printers (Xprinter XP-365B, TSC TE200) and label stock
-jira: TBD
-branch: feature/<jira>-labels-device-profiles
+branch: feature/T27-labels-device-profiles
 ---
 # T27 — Labels, device profiles and diagnostics
 

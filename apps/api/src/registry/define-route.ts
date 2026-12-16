@@ -25,7 +25,14 @@ export interface RouteSchemas {
 export interface RouteContext {
   tx: TenantTx;
   tenantId: string;
+  /** The acting user. Under support impersonation this is the *target* user. */
   userId: string | undefined;
+  /**
+   * The Compass platform user impersonating {@link userId} on this request, or
+   * undefined when not impersonating (T12). Audited on every sensitive action so
+   * the log shows both identities.
+   */
+  impersonatorUserId: string | undefined;
   locationId: string | undefined;
   /** Resolved RBAC access for this request (T09), or undefined when unauthenticated. */
   access: TenantAccess | undefined;

@@ -13,8 +13,7 @@ prerequisites:
   - 2 pilot shops signed (one retail; one pharmacy or cosmetics)
   - Accountant sign-off (T30) and pharmacist sign-off (T34) completed
   - Management decisions on the hosting-fee lapse policy and update eligibility
-jira: TBD
-branch: chore/<jira>-v1-release-pilot
+branch: chore/T46-v1-release-pilot
 ---
 # T46 — v1.0 release and pilot
 

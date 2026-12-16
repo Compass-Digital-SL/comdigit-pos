@@ -8,8 +8,7 @@ components: [api]
 labels: [security, performance]
 depends_on: [T04]
 prerequisites: []
-jira: TBD
-branch: feature/<jira>-api-skeleton
+branch: feature/T05-api-skeleton
 ---
 # T05 — API skeleton and worker
 

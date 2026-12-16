@@ -47,6 +47,9 @@ importers:
       '@comdigit/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
+      '@comdigit/modules':
+        specifier: workspace:*
+        version: link:../../packages/modules
       '@comdigit/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk
@@ -103,6 +106,9 @@ importers:
         specifier: ^4
         version: 4.6.7
     devDependencies:
+      '@comdigit/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
       '@types/node':
         specifier: ^26
         version: 26.6.11
@@ -310,6 +316,9 @@ importers:
 
   packages/modules:
     dependencies:
+      '@comdigit/contracts':
+        specifier: workspace:*
+        version: link:../contracts
       zod:
         specifier: ^4
         version: 4.6.7
