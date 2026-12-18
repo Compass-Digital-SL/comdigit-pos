@@ -111,6 +111,44 @@ marked **LEAKPROOF** — a superuser step at provisioning (`applySearchLeakproof
 not a migrator-run migration. ≤ 50 ms p95 over 100k products (EXPLAIN shows the
 index scan).
 
+## Inventory (built T17)
+
+The `inventory` module (always-on spine) is the stock system every template uses.
+All tables are `tenantTable()` (FORCE RLS + row_version + grants); DDL is
+`migrations/0012_inventory.sql`. Same-tenant composite FKs point at
+`(tenant_id, id)` of `variants` and `locations`.
+
+- **`stock_movements`** — the **append-only** ledger (`{ appendOnly: true }`: the
+  app role has INSERT + SELECT only). Signed `qty_milli` (`numeric(14,3)`; a sale
+  is negative), `reason` (`opening | sale | return | adjustment | transfer_out |
+  transfer_in | grn | supplier_return | count_variance | reversal`), nullable
+  `serial_id` (FK), `unit_cost_minor` (receipt cost on a receipt, average snapshot
+  on a sale), `ref_type`/`ref_id`, `occurred_at`. `batch_id` is nullable with **no
+  FK yet** — T18 adds batches and the FK without a breaking change.
+- **`stock_levels`** — derived on-hand per variant × location, maintained by
+  `recordMovements()` in the **same transaction** via `INSERT … ON CONFLICT DO
+  UPDATE` (the row lock serialises concurrent sales, so no update is lost). The
+  unique key `(tenant_id, variant_id, location_id)` is the point-lookup index for
+  the single-location level query; a partial index backs the negative-stock report.
+- **`variant_costs`** — weighted-average cost per variant × location
+  (`avg_cost_minor`, `on_hand_qty_milli`), recomputed on receipts from
+  `@comdigit/core`'s `weightedAverageCost` (exact integer, half-up rounding).
+- **`reorder_points`** — reorder point/qty per variant × location (low-stock query).
+- **`serials`** — serial/IMEI lifecycle: `serial` (unique per tenant),
+  `serial_type` (`serial | imei`; IMEI validated by Luhn in core), `status`
+  (`in_stock | sold | returned | in_transit | rma | written_off`), warranty window,
+  and a denormalised `sale_id`/`customer_id`/`customer_name` snapshot captured at
+  sale time (no FK — sales are T23, customers T31) so warranty lookup works now.
+- **`serial_conflicts`** — the offline double-sale queue (sync C5): both sales
+  stand, a manager resolves (audited).
+
+**Feature gating.** Stock is always-on; the serial/warranty surface is gated in the
+service on the `serials-warranty` module (422 when off). **Oversell** never blocks a
+recorded movement (the ledger is the truth); a negative result from an outbound
+movement is flagged for the negative-stock report (sync C1). A **nightly worker job**
+(`inventory.verify`) recomputes every level from the ledger and alerts on drift; it
+never self-heals.
+
 ## Ledgers and balances
 | Ledger | Balance derived | Maintained by |
 |---|---|---|

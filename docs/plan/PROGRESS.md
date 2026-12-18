@@ -33,7 +33,7 @@ Status values: `todo` · `in-progress` · `in-review` (PR open) · `done` (merge
 | T14 | Pricing, tax, MRP, discount and loyalty-earn engine | in-review | #22 |
 | T15 | Catalog admin UI | in-review | #23 |
 | T16 | Import/export and data migration tooling | in-review | #24 |
-| T17 | Inventory ledger, serials/IMEI and warranty | todo | |
+| T17 | Inventory ledger, serials/IMEI and warranty | in-review | #25 |
 | T18 | Batches and expiry | todo | |
 | T19 | Transfers and stock-takes | todo | |
 | T20 | Sync server and device enrolment | todo | |
@@ -83,7 +83,8 @@ Status values: `todo` · `in-progress` · `in-review` (PR open) · `done` (merge
 - T39/T41: fleet licence UI, licence re-verification, scheduled `verifyChain` + alert (T09, T10)
 - T42: synthetic generator → real products/barcodes, 100k/300k set (T04)
 - T11b: on-device camera decode check; `si`/`ta` admin strings; language switcher
-- `apps/api` `response-validation.test.ts` flaky (>5 s cold import under turbo): set `testTimeout` (T11, T11b)
+- `apps/api` `response-validation.test.ts` flaky (>5 s cold import under turbo): set `testTimeout` (T11, T11b); same cold-import flake now also hits `@comdigit/config` `boundaries.test.ts` (T17)
+- T23/T20: sales/sync call `inventory.recordMovements` in the sale tx and `queueSerialConflict` on serial C5; set serial sale/customer refs; oversell `warn`/`allow` from pos-core settings; wire `tenants()` for the nightly `inventory.verify` job (T17)
 - Repo admin (manual): squash-only, delete branch on merge, Dependabot alerts, `vars.RELEASE_MANAGERS`, CODEOWNERS (T03)
 
 ## Handoffs
