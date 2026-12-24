@@ -1,6 +1,6 @@
 # osv-scanner ignore list. Each entry is a vulnerability with NO available
 # upstream fix in a path we control, scoped to a dev-only dependency that never
-# ships to customers. Entries carry a reason and a reviewUntil date; when that
+# ships to customers. Entries carry a reason and an ignoreUntil date; when that
 # date passes CI should re-fail (via nightly) so we re-check for a fix.
 #
 # Trivy is unaffected: these are below its HIGH/CRITICAL gate. Anything with a
@@ -15,4 +15,4 @@ id = "GHSA-hmmp-q352-cg4j"       # CVE-2026-142247
 # generated URLs" affects every koa release up to and including 3.3.0, so there
 # is no version to upgrade to. Re-evaluate once koa ships a fixed release.
 reason = "Dev-only (@ladle/react); advisory has no fixed version (affects koa <=3.3.0)."
-reviewUntil = 2027-03-31T00:00:00Z
+ignoreUntil = 2027-03-31T00:00:00Z
