@@ -3,6 +3,7 @@ import type { AppConfig } from "../config.js";
 import type { TenantDatabase } from "../db.js";
 import type { OutboxConsumer } from "../outbox.js";
 import { dispatchAllTenants } from "./dispatcher.js";
+import { type StockDriftConsumer, verifyAllTenantsStock } from "./stock-verify.js";
 
 /**
  * The worker role (ADR-0002: `ROLE=worker`). Background jobs run on pg-boss.
@@ -17,6 +18,7 @@ import { dispatchAllTenants } from "./dispatcher.js";
  */
 
 export const OUTBOX_DISPATCH_QUEUE = "outbox.dispatch";
+export const STOCK_VERIFY_QUEUE = "inventory.verify";
 
 export interface WorkerOptions {
   config: AppConfig;
@@ -28,6 +30,10 @@ export interface WorkerOptions {
   consume?: OutboxConsumer;
   /** Dispatch schedule (cron). Default: every minute. */
   schedule?: string;
+  /** Stock-level verification schedule (cron). Default: nightly at 03:00. */
+  verifySchedule?: string;
+  /** Alert consumer for stock drift. Defaults to a structured log line. */
+  onStockDrift?: StockDriftConsumer;
 }
 
 export interface RunningWorker {
@@ -62,6 +68,22 @@ export async function buildWorker(opts: WorkerOptions): Promise<RunningWorker> {
   // Fire on a schedule, and once immediately so a fresh worker drains backlog.
   await boss.schedule(OUTBOX_DISPATCH_QUEUE, opts.schedule ?? "* * * * *");
   await boss.send(OUTBOX_DISPATCH_QUEUE, {});
+
+  // Nightly stock-level verification with a drift alert (T17). Scheduled only —
+  // no immediate run (it scans every level and is not latency-sensitive).
+  const onStockDrift: StockDriftConsumer =
+    opts.onStockDrift ??
+    ((report) => {
+      console.warn(
+        `[inventory.verify] tenant ${report.tenantId}: ${report.drift.length} drifted of ${report.checked} levels`,
+      );
+    });
+  await boss.createQueue(STOCK_VERIFY_QUEUE);
+  await boss.work(STOCK_VERIFY_QUEUE, async () => {
+    const tenantIds = await opts.tenants();
+    await verifyAllTenantsStock(opts.db, tenantIds, onStockDrift);
+  });
+  await boss.schedule(STOCK_VERIFY_QUEUE, opts.verifySchedule ?? "0 3 * * *");
 
   return {
     boss,

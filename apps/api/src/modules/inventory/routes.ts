@@ -1,0 +1,234 @@
+import {
+  AdjustStockBody,
+  AdjustStockResponse,
+  ConflictResponse,
+  CostResponse,
+  CreateSerialBody,
+  LevelQuery,
+  LevelResponse,
+  ListConflictsQuery,
+  ListConflictsResponse,
+  ListLevelsQuery,
+  ListLevelsResponse,
+  ListSerialsQuery,
+  ListSerialsResponse,
+  LowStockQuery,
+  LowStockResponse,
+  NegativeStockResponse,
+  RecordMovementsBody,
+  RecordMovementsResponse,
+  ReorderPointResponse,
+  ResolveConflictBody,
+  ResourceParams,
+  SellSerialBody,
+  SerialHistoryQuery,
+  SerialHistoryResponse,
+  SerialResponse,
+  SetReorderPointBody,
+  SetSerialStatusBody,
+  VerifyLevelsResponse,
+  WarrantyLookupQuery,
+  WarrantyLookupResponse,
+} from "@comdigit/contracts";
+import { type AnyRouteDef, defineRoute } from "../../registry/define-route.js";
+import * as svc from "./service.js";
+
+/**
+ * The `inventory` module's routes (T17). Inventory is always-on spine, so there
+ * is no module guard; reads require `inventory.read`, writes `inventory.manage`
+ * (T09 enforces). Serial/warranty routes additionally gate on the
+ * `serials-warranty` module inside the service. Every route declares its module,
+ * permission, rate class and request/response schemas.
+ */
+
+const READ = { module: "inventory", permission: "inventory.read", rateClass: "read" } as const;
+const WRITE = { module: "inventory", permission: "inventory.manage", rateClass: "write" } as const;
+
+const routes: AnyRouteDef[] = [
+  // --- Movements -----------------------------------------------------------
+  defineRoute({
+    method: "POST",
+    url: "/inventory/movements",
+    ...WRITE,
+    summary:
+      "Record a batch of stock movements (append-only ledger; levels + cost in the same tx).",
+    schema: { body: RecordMovementsBody, response: RecordMovementsResponse },
+    handler: async (ctx, i) => {
+      ctx.reply.code(201);
+      return { results: await svc.recordMovements(ctx, i.body.movements) };
+    },
+  }),
+
+  // --- Levels --------------------------------------------------------------
+  defineRoute({
+    method: "GET",
+    url: "/inventory/levels",
+    ...READ,
+    summary: "List stock levels (optionally filtered by location and/or variant).",
+    schema: { query: ListLevelsQuery, response: ListLevelsResponse },
+    handler: async (ctx, i) =>
+      svc.listLevels(ctx, {
+        locationId: i.query.locationId,
+        variantId: i.query.variantId,
+        limit: i.query.limit ?? 100,
+        offset: i.query.offset ?? 0,
+      }),
+  }),
+  defineRoute({
+    method: "GET",
+    url: "/inventory/levels/one",
+    ...READ,
+    summary: "Get one variant's stock level at one location (≤ 20 ms p95 at 100k variants).",
+    schema: { query: LevelQuery, response: LevelResponse },
+    handler: async (ctx, i) => ({
+      level: await svc.getLevel(ctx, i.query.variantId, i.query.locationId),
+    }),
+  }),
+  defineRoute({
+    method: "GET",
+    url: "/inventory/levels/negative",
+    ...READ,
+    summary: "The negative-stock report (oversold positions, sync C1).",
+    schema: { response: NegativeStockResponse },
+    handler: async (ctx) => ({ items: await svc.negativeStock(ctx) }),
+  }),
+  defineRoute({
+    method: "GET",
+    url: "/inventory/levels/verify",
+    ...READ,
+    summary: "Recompute levels from the ledger and report drift (nightly job surface).",
+    schema: { response: VerifyLevelsResponse },
+    handler: async (ctx) => svc.verifyStockLevels(ctx.tx),
+  }),
+
+  // --- Adjustments ---------------------------------------------------------
+  defineRoute({
+    method: "POST",
+    url: "/inventory/adjust",
+    ...WRITE,
+    summary: "Adjust a level by a signed delta with a reason (audited).",
+    schema: { body: AdjustStockBody, response: AdjustStockResponse },
+    handler: async (ctx, i) => svc.adjustStock(ctx, i.body),
+  }),
+
+  // --- Cost ----------------------------------------------------------------
+  defineRoute({
+    method: "GET",
+    url: "/inventory/cost",
+    ...READ,
+    summary: "Weighted-average cost for a variant at a location.",
+    schema: { query: LevelQuery, response: CostResponse },
+    handler: async (ctx, i) => ({
+      cost: await svc.getCost(ctx, i.query.variantId, i.query.locationId),
+    }),
+  }),
+
+  // --- Reorder points & low stock ------------------------------------------
+  defineRoute({
+    method: "PUT",
+    url: "/inventory/reorder-points",
+    ...WRITE,
+    summary: "Set the reorder point and quantity for a variant at a location.",
+    schema: { body: SetReorderPointBody, response: ReorderPointResponse },
+    handler: async (ctx, i) => ({ reorderPoint: await svc.setReorderPoint(ctx, i.body) }),
+  }),
+  defineRoute({
+    method: "GET",
+    url: "/inventory/low-stock",
+    ...READ,
+    summary: "Variants at or below their reorder point (optionally for one location).",
+    schema: { query: LowStockQuery, response: LowStockResponse },
+    handler: async (ctx, i) => ({ items: await svc.lowStock(ctx, i.query.locationId) }),
+  }),
+
+  // --- Serials -------------------------------------------------------------
+  defineRoute({
+    method: "GET",
+    url: "/inventory/serials",
+    ...READ,
+    summary: "List serials/IMEIs (optionally by variant and/or status).",
+    schema: { query: ListSerialsQuery, response: ListSerialsResponse },
+    handler: async (ctx, i) =>
+      svc.listSerials(ctx, {
+        variantId: i.query.variantId,
+        status: i.query.status,
+        limit: i.query.limit ?? 100,
+        offset: i.query.offset ?? 0,
+      }),
+  }),
+  defineRoute({
+    method: "POST",
+    url: "/inventory/serials",
+    ...WRITE,
+    summary: "Register a serial/IMEI (IMEI validated by Luhn; requires serials-warranty).",
+    schema: { body: CreateSerialBody, response: SerialResponse },
+    handler: async (ctx, i) => {
+      ctx.reply.code(201);
+      return { serial: await svc.createSerial(ctx, i.body) };
+    },
+  }),
+  defineRoute({
+    method: "GET",
+    url: "/inventory/serials/:id",
+    ...READ,
+    summary: "Get a serial by id.",
+    schema: { params: ResourceParams, response: SerialResponse },
+    handler: async (ctx, i) => ({ serial: await svc.getSerialById(ctx, i.params.id) }),
+  }),
+  defineRoute({
+    method: "POST",
+    url: "/inventory/serials/:id/sell",
+    ...WRITE,
+    summary: "Mark a serial sold (cannot be sold twice online — 409 on the second attempt).",
+    schema: { params: ResourceParams, body: SellSerialBody, response: SerialResponse },
+    handler: async (ctx, i) => ({ serial: await svc.sellSerial(ctx, i.params.id, i.body) }),
+  }),
+  defineRoute({
+    method: "POST",
+    url: "/inventory/serials/:id/status",
+    ...WRITE,
+    summary: "Set a serial's lifecycle status (returned/rma/written_off/…).",
+    schema: { params: ResourceParams, body: SetSerialStatusBody, response: SerialResponse },
+    handler: async (ctx, i) => ({ serial: await svc.setSerialStatus(ctx, i.params.id, i.body) }),
+  }),
+
+  // --- History & warranty --------------------------------------------------
+  defineRoute({
+    method: "GET",
+    url: "/inventory/serial-history",
+    ...READ,
+    summary: "A serial's movement history.",
+    schema: { query: SerialHistoryQuery, response: SerialHistoryResponse },
+    handler: async (ctx, i) => svc.serialHistory(ctx, i.query.serial),
+  }),
+  defineRoute({
+    method: "GET",
+    url: "/inventory/warranty",
+    ...READ,
+    summary: "Warranty lookup by serial: the sale, customer and warranty end date.",
+    schema: { query: WarrantyLookupQuery, response: WarrantyLookupResponse },
+    handler: async (ctx, i) => svc.warrantyLookup(ctx, i.query.serial),
+  }),
+
+  // --- Serial conflicts (sync C5) ------------------------------------------
+  defineRoute({
+    method: "GET",
+    url: "/inventory/serial-conflicts",
+    ...READ,
+    summary: "List serial double-sale conflicts (open by default).",
+    schema: { query: ListConflictsQuery, response: ListConflictsResponse },
+    handler: async (ctx, i) => ({ conflicts: await svc.listSerialConflicts(ctx, i.query.status) }),
+  }),
+  defineRoute({
+    method: "POST",
+    url: "/inventory/serial-conflicts/:id/resolve",
+    ...WRITE,
+    summary: "Resolve a serial conflict (audited).",
+    schema: { params: ResourceParams, body: ResolveConflictBody, response: ConflictResponse },
+    handler: async (ctx, i) => ({
+      conflict: await svc.resolveSerialConflict(ctx, i.params.id, i.body.resolution),
+    }),
+  }),
+];
+
+export const inventoryRoutes: AnyRouteDef[] = routes;

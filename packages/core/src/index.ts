@@ -18,6 +18,8 @@ export * from "./discounts.js";
 export * from "./image.js";
 // T16 — import/export framework (pure parsing, mapping and validation).
 export * from "./import.js";
+// T17 — inventory ledger cost, oversell and serial/IMEI validation.
+export * from "./inventory.js";
 export * from "./loyalty.js";
 // T14 — pricing, tax, MRP, discount and loyalty-earn engine.
 export * from "./money.js";
