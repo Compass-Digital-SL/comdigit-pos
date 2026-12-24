@@ -12,6 +12,7 @@ import { evaluateOversell, isReceiptReason, weightedAverageCost } from "@comdigi
 import { BadRequestError } from "../../errors.js";
 import type { RouteContext } from "../../registry/define-route.js";
 import { record as auditRecord } from "../audit/index.js";
+import { assertNoExpiredOutbound } from "./batches.js";
 
 /**
  * The `inventory` module service (T17) — the public surface for the stock ledger
@@ -98,6 +99,10 @@ export async function recordMovements(
   movements: readonly MovementInput[],
 ): Promise<MovementResult[]> {
   const results: MovementResult[] = [];
+  // Expired-batch block (T18, PH-4): refuse the whole batch of movements before
+  // writing anything if any outbound line draws from an expired batch under a
+  // blocking policy. Adjustments/write-offs of expired stock are unaffected.
+  await assertNoExpiredOutbound(ctx, movements);
   try {
     for (const m of movements) {
       const deltaMilli = m.qtyMilli;
@@ -458,6 +463,16 @@ export async function verifyStockLevels(
     }));
   return { ok: drift.length === 0, checked: rows.length, drift };
 }
+
+// Re-export the batch surface (T18) so the routes call it as `svc.*`.
+export {
+  allocateFefoForVariant,
+  batchStock,
+  createBatch,
+  getBatch,
+  listBatches,
+  recallTrace,
+} from "./batches.js";
 
 // Re-export the serial surface so the module's public entrypoint is one import.
 export {

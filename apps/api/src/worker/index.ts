@@ -3,6 +3,7 @@ import type { AppConfig } from "../config.js";
 import type { TenantDatabase } from "../db.js";
 import type { OutboxConsumer } from "../outbox.js";
 import { dispatchAllTenants } from "./dispatcher.js";
+import { type NearExpiryConsumer, scanAllTenantsNearExpiry } from "./near-expiry.js";
 import { type StockDriftConsumer, verifyAllTenantsStock } from "./stock-verify.js";
 
 /**
@@ -19,6 +20,7 @@ import { type StockDriftConsumer, verifyAllTenantsStock } from "./stock-verify.j
 
 export const OUTBOX_DISPATCH_QUEUE = "outbox.dispatch";
 export const STOCK_VERIFY_QUEUE = "inventory.verify";
+export const NEAR_EXPIRY_QUEUE = "inventory.near-expiry";
 
 export interface WorkerOptions {
   config: AppConfig;
@@ -34,6 +36,10 @@ export interface WorkerOptions {
   verifySchedule?: string;
   /** Alert consumer for stock drift. Defaults to a structured log line. */
   onStockDrift?: StockDriftConsumer;
+  /** Near-expiry scan schedule (cron). Default: daily at 04:00. */
+  nearExpirySchedule?: string;
+  /** Consumer for near-expiry alerts. Defaults to a structured log line. */
+  onNearExpiry?: NearExpiryConsumer;
 }
 
 export interface RunningWorker {
@@ -84,6 +90,22 @@ export async function buildWorker(opts: WorkerOptions): Promise<RunningWorker> {
     await verifyAllTenantsStock(opts.db, tenantIds, onStockDrift);
   });
   await boss.schedule(STOCK_VERIFY_QUEUE, opts.verifySchedule ?? "0 3 * * *");
+
+  // Daily near-expiry scan with an alert per newly near-expiry batch (T18, PH-5).
+  // Idempotent via the alert ledger, so a repeated run raises nothing new.
+  const onNearExpiry: NearExpiryConsumer =
+    opts.onNearExpiry ??
+    ((report) => {
+      console.warn(
+        `[inventory.near-expiry] tenant ${report.tenantId}: ${report.alerts.length} batch(es) nearing expiry`,
+      );
+    });
+  await boss.createQueue(NEAR_EXPIRY_QUEUE);
+  await boss.work(NEAR_EXPIRY_QUEUE, async () => {
+    const tenantIds = await opts.tenants();
+    await scanAllTenantsNearExpiry(opts.db, tenantIds, onNearExpiry);
+  });
+  await boss.schedule(NEAR_EXPIRY_QUEUE, opts.nearExpirySchedule ?? "0 4 * * *");
 
   return {
     boss,

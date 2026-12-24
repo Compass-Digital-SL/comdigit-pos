@@ -7,6 +7,17 @@
  * job calls `verifyStockLevels`). Other modules import from here, never from the
  * internal `./service.js` / `./serials.js` files.
  */
+
+export {
+  allocateFefoForVariant,
+  batchStock,
+  createBatch,
+  getBatch,
+  listBatches,
+  type NearExpiryAlert,
+  recallTrace,
+  scanNearExpiry,
+} from "./batches.js";
 export { inventoryRoutes } from "./routes.js";
 export { queueSerialConflict, sellSerial, warrantyLookup } from "./serials.js";
 export {

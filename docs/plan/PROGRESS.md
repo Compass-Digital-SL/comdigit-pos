@@ -28,13 +28,13 @@ Status values: `todo` · `in-progress` · `in-review` (PR open) · `done` (merge
 | T10 | Modules, licence and settings | done | #12 |
 | T11 | Design system and admin shell | done | #14 |
 | T11b | Admin shell (Next.js app, PWA, CSP, Playwright/Lighthouse) | done | #15 |
-| T12 | User management and platform tools | in-review | #20 |
-| T13 | Catalog model and API | in-review | #21 |
-| T14 | Pricing, tax, MRP, discount and loyalty-earn engine | in-review | #22 |
-| T15 | Catalog admin UI | in-review | #23 |
-| T16 | Import/export and data migration tooling | in-review | #24 |
-| T17 | Inventory ledger, serials/IMEI and warranty | in-review | #28 |
-| T18 | Batches and expiry | todo | |
+| T12 | User management and platform tools | done | #20 |
+| T13 | Catalog model and API | done | #21 |
+| T14 | Pricing, tax, MRP, discount and loyalty-earn engine | done | #22 |
+| T15 | Catalog admin UI | done | #23 |
+| T16 | Import/export and data migration tooling | done | #24 |
+| T17 | Inventory ledger, serials/IMEI and warranty | done | #28 |
+| T18 | Batches and expiry | in-review | |
 | T19 | Transfers and stock-takes | todo | |
 | T20 | Sync server and device enrolment | todo | |
 | T21 | Desktop POS shell (Tauri + PWA) | todo | |
@@ -84,6 +84,7 @@ Status values: `todo` · `in-progress` · `in-review` (PR open) · `done` (merge
 - T42: synthetic generator → real products/barcodes, 100k/300k set (T04)
 - T11b: on-device camera decode check; `si`/`ta` admin strings; language switcher
 - `apps/api` `response-validation.test.ts` flaky (>5 s cold import under turbo): set `testTimeout` (T11, T11b); same cold-import flake now also hits `@comdigit/config` `boundaries.test.ts` (T17)
+- T22/T23/T20: in the sale call `allocateFefoForVariant`, record one movement per batch, pass batch MRP (`effectiveMrpMinor`) to the cart cap; server FEFO re-allocation on sync (C6) + flag; near-expiry alerts → notifications; configurable tenant tz for the expiry business date (T18)
 - T23/T20: sales/sync call `inventory.recordMovements` in the sale tx and `queueSerialConflict` on serial C5; set serial sale/customer refs; oversell `warn`/`allow` from pos-core settings; wire `tenants()` for the nightly `inventory.verify` job (T17)
 - Repo admin (manual): squash-only, delete branch on merge, Dependabot alerts, `vars.RELEASE_MANAGERS`, CODEOWNERS (T03)
 
