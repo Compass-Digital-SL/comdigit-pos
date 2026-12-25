@@ -35,10 +35,15 @@ RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
 FROM deps AS build
 COPY . .
 # Build the API's workspace dependencies first, then the API, with tsc directly
-# (bypassing pnpm/turbo, which run a git-backed deps check the image lacks). The
-# API imports `@comdigit/db` by its package.json `main` (`./dist/index.js`), so
-# db must be built before the API compiles against it.
-RUN node_modules/.bin/tsc -p packages/db/tsconfig.json \
+# (bypassing pnpm/turbo, which run a git-backed deps check the image lacks).
+# Workspace packages resolve through their package.json `main` (`./dist/index.js`),
+# so the order matters: contracts -> modules -> db, then core and i18n, then the
+# API. Add any new @comdigit/* dependency of the API here, before its consumers.
+RUN node_modules/.bin/tsc -p packages/contracts/tsconfig.json \
+    && node_modules/.bin/tsc -p packages/modules/tsconfig.json \
+    && node_modules/.bin/tsc -p packages/db/tsconfig.json \
+    && node_modules/.bin/tsc -p packages/core/tsconfig.json \
+    && node_modules/.bin/tsc -p packages/i18n/tsconfig.json \
     && node_modules/.bin/tsc -p apps/api/tsconfig.json
 
 FROM node:${NODE_VERSION} AS runtime
