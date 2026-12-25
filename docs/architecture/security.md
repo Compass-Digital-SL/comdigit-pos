@@ -87,7 +87,7 @@ Every task updates the rows it touches: set **Status** (`todo` / `partial` / `do
 |---|---|---|---|
 | pnpm `minimumReleaseAge` (7 days), install-script allowlist (`allowBuilds`, pnpm 11's renamed `onlyBuiltDependencies`), `strictPeerDependencies`, committed lockfile | T02 | done | `pnpm-workspace.yaml`; `--frozen-lockfile` enforced in CI (T03) |
 | Module boundaries enforced by dependency-cruiser (`pnpm run boundaries`) | T02 | done | `.dependency-cruiser.cjs`; fixture + planted-violation tests |
-| osv-scanner, Semgrep CE, Trivy in CI; fail on high/critical | T03 | done | CI jobs `osv-scanner`, `semgrep`, `trivy` (fail on HIGH/CRITICAL). Trivy = fs/secret/misconfig in CI; image scan in `bundle.yml` ignores CVEs with no released fix |
+| osv-scanner, Semgrep CE, Trivy in CI; fail on high/critical | T03 | done | CI jobs `osv-scanner`, `semgrep`, `trivy` (fail on HIGH/CRITICAL). Trivy = fs/secret/misconfig in CI; image scan in `bundle.yml` ignores CVEs with no released fix; dated, path-limited exceptions in `infra/trivy-image-ignore.yaml` |
 | Renovate grouping; majors reviewed manually | T03 | done | `renovate.json`: grouped non-major, majors need dashboard approval, 7-day minimumReleaseAge, security alerts bypass age |
 | Signed release bundles verified by the agent | T06 | done | `apps/agent/src/signing.ts` (Ed25519 verify, `verifyOrThrow`) + `release-store.ts` (`fetchVerifiedManifest` verifies before parse) + `manifest.ts` (expand-only enforced); `signing.test.ts`, `release-store.test.ts` (tampered manifest/wrong key/bad length refused) |
 | Signed Windows installer and Android AAB | T21/T28/T46 | todo | |

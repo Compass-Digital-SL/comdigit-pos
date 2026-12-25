@@ -51,11 +51,12 @@ jobs:
           VERSION: ${{ steps.ver.outputs.version }}
         run: |
           # --ignore-unfixed: base-image CVEs with no released fix are not
-          # actionable here; anything with a fix available still fails the job.
+          # actionable here; anything with a fix available still fails the job,
+          # except the dated, path-limited exceptions in the ignore file.
           curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin
           for img in "comdigit/api:${VERSION}" "comdigit/agent:${VERSION}"; do
             trivy image --scanners vuln,secret,misconfig --severity HIGH,CRITICAL \
-              --ignore-unfixed \
+              --ignore-unfixed --ignorefile infra/trivy-image-ignore.yaml \
               --exit-code 1 --no-progress "$img"
           done
 

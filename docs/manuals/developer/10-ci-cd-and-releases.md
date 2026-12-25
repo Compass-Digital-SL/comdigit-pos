@@ -47,7 +47,7 @@ so Windows/Android builds are **tag-only** (`release.yml`), never on PRs.
 | **Semgrep CE** | `apps/`, `packages/` with `.semgrep/comdigit.yml` | custom rule match |
 | **osv-scanner** | `pnpm-lock.yaml` | known vulnerability |
 | **Trivy** | working tree (`fs`: vuln, secret, misconfig) | HIGH/CRITICAL |
-| **Trivy** (`bundle.yml`) | API and agent images | HIGH/CRITICAL that has a released fix (`--ignore-unfixed`) |
+| **Trivy** (`bundle.yml`) | API and agent images | HIGH/CRITICAL that has a released fix (`--ignore-unfixed`), except the dated entries in `infra/trivy-image-ignore.yaml` |
 
 Custom Semgrep rules live in `.semgrep/comdigit.yml` with fixtures in
 `.semgrep/comdigit.ts`; CI validates them with `semgrep --test .semgrep` before
