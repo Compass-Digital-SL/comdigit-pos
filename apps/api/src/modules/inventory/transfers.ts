@@ -266,29 +266,39 @@ export async function receiveTransfer(
   const lines = await loadLines(ctx, id);
   const byId = new Map(lines.map((l) => [l.id, l]));
 
-  // Validate every receipt against what is still in transit (pure core arithmetic).
+  // Aggregate receipts by line first, so repeated lineIds in one request cannot each
+  // pass the per-entry check and together over-receive (which would create phantom
+  // stock at the destination and break the never-lose/create-stock invariant).
+  const receiptByLine = new Map<string, number>();
   for (const r of body.lines) {
-    const line = byId.get(r.lineId);
-    if (!line) throw new BadRequestError(`Line ${r.lineId} is not part of this transfer.`);
+    if (!byId.has(r.lineId)) {
+      throw new BadRequestError(`Line ${r.lineId} is not part of this transfer.`);
+    }
+    receiptByLine.set(r.lineId, (receiptByLine.get(r.lineId) ?? 0) + r.receivedMilli);
+  }
+
+  // Validate every line's total receipt against what is still in transit (core arithmetic).
+  for (const [lineId, receivedMilli] of receiptByLine) {
+    const line = byId.get(lineId) as LineRow;
     const room = receivableMilli({
       sentMilli: BigInt(line.qty_milli),
       receivedMilli: BigInt(line.received_qty_milli),
     });
-    if (BigInt(r.receivedMilli) > room) {
+    if (BigInt(receivedMilli) > room) {
       throw new BadRequestError("Cannot receive more than is in transit for a line.");
     }
   }
 
   // Accept each quantity at the destination (transfer_in, carrying the source cost
   // so the destination's weighted-average cost stays meaningful).
-  for (const r of body.lines) {
-    const line = byId.get(r.lineId) as LineRow;
+  for (const [lineId, receivedMilli] of receiptByLine) {
+    const line = byId.get(lineId) as LineRow;
     const cost = await getCost(ctx, line.variant_id, transfer.from_location_id);
     await recordMovements(ctx, [
       {
         variantId: line.variant_id,
         locationId: transfer.to_location_id,
-        qtyMilli: r.receivedMilli,
+        qtyMilli: receivedMilli,
         reason: "transfer_in",
         unitCostMinor: cost.avgCostMinor > 0 ? cost.avgCostMinor : undefined,
         batchId: line.batch_id ?? undefined,
@@ -299,7 +309,7 @@ export async function receiveTransfer(
     ]);
     await ctx.tx`
       update transfer_lines
-        set received_qty_milli = received_qty_milli + ${r.receivedMilli}::numeric / 1000,
+        set received_qty_milli = received_qty_milli + ${receivedMilli}::numeric / 1000,
             updated_at = now()
       where id = ${line.id}
     `;

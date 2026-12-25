@@ -312,6 +312,45 @@ describe("transfers", () => {
     expect(await levelAt(tenant, uOwner, v, branch)).toBe(5_000);
   });
 
+  it("rejects duplicate lineIds in one receipt that together over-receive (regression)", async () => {
+    const v = await makeVariant(tenant, uOwner, "TR-DUP");
+    await movement(tenant, uOwner, {
+      variantId: v,
+      locationId: main,
+      qtyMilli: 10_000,
+      reason: "opening",
+    });
+    const created = await req("POST", "/inventory/transfers", {
+      tenant,
+      user: uOwner,
+      payload: {
+        fromLocationId: main,
+        toLocationId: branch,
+        lines: [{ variantId: v, qtyMilli: 3_000 }],
+      },
+    });
+    const id = created.json().transfer.id as string;
+    const lineId = created.json().lines[0].id as string;
+    await req("POST", `/inventory/transfers/${id}/send`, { tenant, user: uOwner });
+
+    // Two entries for the same line that each fit (3 in transit) but sum to 6 > 3.
+    const dup = await req("POST", `/inventory/transfers/${id}/receive`, {
+      tenant,
+      user: uOwner,
+      payload: {
+        lines: [
+          { lineId, receivedMilli: 3_000 },
+          { lineId, receivedMilli: 3_000 },
+        ],
+      },
+    });
+    expect(dup.statusCode).toBe(400); // aggregated 6 > 3 is refused
+
+    // No phantom stock was created at the destination.
+    expect(await levelAt(tenant, uOwner, v, branch)).toBe(0);
+    expect(await levelAt(tenant, uOwner, v, main)).toBe(7_000); // 10 − 3 dispatched, still in transit
+  });
+
   it("blocks dispatch of an expired batch", async () => {
     const v = await makeVariant(tenant, uOwner, "TR-EXP", { trackBatch: true });
     const batchRes = await req("POST", "/inventory/batches", {
