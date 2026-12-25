@@ -168,7 +168,15 @@ const licensable: ModuleDefinition[] = [
   defineModule({
     id: "batches-expiry",
     label: "Batches & expiry",
-    settings: z.object({ nearExpiryDays: z.coerce.number().int().min(1).max(3650).default(90) }),
+    settings: z.object({
+      /** Days before expiry at which a near-expiry alert is raised. */
+      nearExpiryDays: z.coerce.number().int().min(1).max(3650).default(90),
+      /**
+       * Refuse to sell or transfer an expired batch. Pharmacy forces this on
+       * regardless (PH-4); for retail it is configurable and defaults to on.
+       */
+      blockExpiredSale: z.boolean().default(true),
+    }),
   }),
   defineModule({ id: "quotations-invoices", label: "Quotations & invoices" }),
   defineModule({

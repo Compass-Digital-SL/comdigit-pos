@@ -1,4 +1,4 @@
-import { char, date, jsonb, pgEnum, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { char, date, integer, jsonb, pgEnum, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { money, quantity, tenantTable } from "./_helpers.js";
 
 /**
@@ -105,6 +105,37 @@ export const serials = tenantTable("serials", {
   warrantyStart: date("warranty_start"),
   warrantyEnd: date("warranty_end"),
   note: text("note"),
+});
+
+/**
+ * A stock batch (lot) of a variant (T18): its lot number, expiry and manufacture
+ * dates, an optional per-batch MRP override (PH-2 — packs may differ in price) and
+ * supplier reference. Batch on-hand is derived from `stock_movements` that carry
+ * this `batch_id`; this row is the batch's identity and expiry metadata. The CREATE
+ * TABLE DDL (composite same-tenant FK, unique lot per variant) lives in
+ * migrations/0013_batches.sql.
+ */
+export const batches = tenantTable("batches", {
+  variantId: uuid("variant_id").notNull(),
+  lotNo: text("lot_no").notNull(),
+  expiryDate: date("expiry_date"),
+  manufactureDate: date("manufacture_date"),
+  /** Per-batch MRP ceiling override in minor units (null = use the product MRP). */
+  mrpOverrideMinor: money("mrp_override_minor"),
+  supplierRef: text("supplier_ref"),
+  note: text("note"),
+});
+
+/**
+ * Idempotency ledger for near-expiry alerts (T18): one row per batch per threshold
+ * once that alert has been raised. The nightly job inserts ON CONFLICT DO NOTHING
+ * and only notifies for newly inserted rows, so an alert fires exactly once per
+ * batch per threshold (acceptance).
+ */
+export const batchExpiryAlerts = tenantTable("batch_expiry_alerts", {
+  batchId: uuid("batch_id").notNull(),
+  thresholdDays: integer("threshold_days").notNull(),
+  expiryDate: date("expiry_date").notNull(),
 });
 
 /** The offline serial double-sale conflict queue (sync-protocol C5). */

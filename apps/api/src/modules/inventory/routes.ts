@@ -1,11 +1,17 @@
 import {
   AdjustStockBody,
   AdjustStockResponse,
+  AllocateFefoQuery,
+  AllocateFefoResponse,
+  BatchResponse,
   ConflictResponse,
   CostResponse,
+  CreateBatchBody,
   CreateSerialBody,
   LevelQuery,
   LevelResponse,
+  ListBatchesQuery,
+  ListBatchesResponse,
   ListConflictsQuery,
   ListConflictsResponse,
   ListLevelsQuery,
@@ -15,6 +21,7 @@ import {
   LowStockQuery,
   LowStockResponse,
   NegativeStockResponse,
+  RecallTraceResponse,
   RecordMovementsBody,
   RecordMovementsResponse,
   ReorderPointResponse,
@@ -139,6 +146,59 @@ const routes: AnyRouteDef[] = [
     summary: "Variants at or below their reorder point (optionally for one location).",
     schema: { query: LowStockQuery, response: LowStockResponse },
     handler: async (ctx, i) => ({ items: await svc.lowStock(ctx, i.query.locationId) }),
+  }),
+
+  // --- Batches & expiry (T18) ----------------------------------------------
+  defineRoute({
+    method: "POST",
+    url: "/inventory/batches",
+    ...WRITE,
+    summary: "Register a batch/lot (requires batches-expiry; audited).",
+    schema: { body: CreateBatchBody, response: BatchResponse },
+    handler: async (ctx, i) => {
+      ctx.reply.code(201);
+      return { batch: await svc.createBatch(ctx, i.body) };
+    },
+  }),
+  defineRoute({
+    method: "GET",
+    url: "/inventory/batches",
+    ...READ,
+    summary: "List batches (by variant; near-expiry / active-as-of filters; FEFO order).",
+    schema: { query: ListBatchesQuery, response: ListBatchesResponse },
+    handler: async (ctx, i) =>
+      svc.listBatches(ctx, {
+        variantId: i.query.variantId,
+        expiringBefore: i.query.expiringBefore,
+        activeAsOf: i.query.activeAsOf,
+        limit: i.query.limit ?? 100,
+        offset: i.query.offset ?? 0,
+      }),
+  }),
+  defineRoute({
+    method: "GET",
+    url: "/inventory/batches/allocate",
+    ...READ,
+    summary: "FEFO allocation plan for issuing a quantity (earliest expiry first; C6).",
+    schema: { query: AllocateFefoQuery, response: AllocateFefoResponse },
+    handler: async (ctx, i) =>
+      svc.allocateFefoForVariant(ctx, i.query.variantId, i.query.locationId, i.query.qtyMilli),
+  }),
+  defineRoute({
+    method: "GET",
+    url: "/inventory/batches/:id",
+    ...READ,
+    summary: "Get a batch by id.",
+    schema: { params: ResourceParams, response: BatchResponse },
+    handler: async (ctx, i) => ({ batch: await svc.getBatch(ctx, i.params.id) }),
+  }),
+  defineRoute({
+    method: "GET",
+    url: "/inventory/batches/:id/recall",
+    ...READ,
+    summary: "Recall trace: remaining stock by location and every sale of a batch (PH-8).",
+    schema: { params: ResourceParams, response: RecallTraceResponse },
+    handler: async (ctx, i) => svc.recallTrace(ctx, i.params.id),
   }),
 
   // --- Serials -------------------------------------------------------------

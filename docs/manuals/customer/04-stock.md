@@ -74,3 +74,38 @@ Look up any serial or IMEI to see its **warranty**: when it was sold, to which
 customer, and the **warranty end date**. The warranty period is taken from the
 product (e.g. 12 months) and set automatically at the time of sale, or entered by
 hand. The lookup tells you at a glance whether the unit is **still in warranty**.
+
+## 4.8 Batches and expiry
+
+Products marked **batch-tracked** (medicines, cosmetics and other dated goods)
+hold stock in **batches** (lots). Each batch records its **lot number**, **expiry
+date**, optional **manufacture date**, an optional **per-batch MRP** (when packs
+in different batches carry different printed prices) and a **supplier reference**.
+This needs the **Batches & expiry** module.
+
+- **FEFO allocation.** When stock is issued, the system draws from the batch that
+  **expires first** (First-Expiry-First-Out), then the next, and so on. A batch
+  with no expiry is used last. This is decided the same way on the till offline as
+  on the server, so a till with no network still picks the right batch.
+- **Expired stock is blocked** from sale and transfer. For a **pharmacy** this is
+  always on; for other shops it is a setting (**Batches & expiry → block expired
+  sales**, on by default). A till blocks a known-expired batch offline too, by the
+  expiry date, with no network needed. Expired stock can still be **written off**
+  with a stock adjustment — that is how you clear it.
+- **Batch MRP** overrides the product's MRP in the price ceiling check, so a batch
+  with a lower printed price is never sold above that price.
+
+## 4.9 Near-expiry alerts and the expiry calendar
+
+A daily job raises a **near-expiry alert** for every batch that still has stock and
+falls within your **near-expiry window** (**Batches & expiry → near-expiry days**,
+90 by default). Each batch alerts **once per window**, so you are not pestered
+daily about the same lot. The batch list can be filtered by *expiring before* a
+date to give an **expiry calendar** of what to clear or return.
+
+## 4.10 Recall trace
+
+For a product recall, open the batch and run **recall trace**: it lists the batch's
+**remaining stock by location** and **every sale** drawn from it (date and receipt
+reference; the customer where the sale recorded one). This is how you reach the
+right customers and pull the right stock when a lot is recalled.

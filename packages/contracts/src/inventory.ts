@@ -270,6 +270,98 @@ export const ListConflictsQuery = z.object({
 });
 export const ListConflictsResponse = z.object({ conflicts: z.array(SerialConflict) });
 
+// --- Batches & expiry (T18) -------------------------------------------------
+
+/** An ISO calendar day, `YYYY-MM-DD`. */
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "expected YYYY-MM-DD");
+
+export const Batch = z.object({
+  id: uuid,
+  variantId: uuid,
+  lotNo: z.string(),
+  expiryDate: isoDate.nullable(),
+  manufactureDate: isoDate.nullable(),
+  /** Per-batch MRP ceiling override in minor units (null = use the product MRP). */
+  mrpOverrideMinor: minorAmount.nullable(),
+  supplierRef: z.string().nullable(),
+  note: z.string().nullable(),
+});
+export type Batch = z.infer<typeof Batch>;
+
+export const CreateBatchBody = z.object({
+  variantId: uuid,
+  lotNo: z.string().min(1).max(128),
+  expiryDate: isoDate.optional(),
+  manufactureDate: isoDate.optional(),
+  mrpOverrideMinor: minorAmount.nonnegative().optional(),
+  supplierRef: z.string().max(128).optional(),
+  note,
+});
+export type CreateBatchBody = z.infer<typeof CreateBatchBody>;
+
+export const BatchResponse = z.object({ batch: Batch });
+export const ListBatchesQuery = z.object({
+  variantId: uuid.optional(),
+  /** Only batches expiring on or before this day (near-expiry / expiry calendar). */
+  expiringBefore: isoDate.optional(),
+  /** Exclude batches already expired as of this day. */
+  activeAsOf: isoDate.optional(),
+  limit: z.coerce.number().int().min(1).max(500).optional(),
+  offset: z.coerce.number().int().min(0).optional(),
+});
+export const ListBatchesResponse = z.object({
+  batches: z.array(Batch),
+  total: z.number().int(),
+});
+
+/** On-hand of one batch at one location (derived from the ledger). */
+export const BatchLocationStock = z.object({
+  batchId: uuid,
+  locationId: uuid,
+  qtyMilli,
+});
+export type BatchLocationStock = z.infer<typeof BatchLocationStock>;
+
+// --- Recall trace (PH-8) ----------------------------------------------------
+
+/** One sale drawn from the recalled batch (sale/customer refs fill in with T23/T31). */
+export const RecallSale = z.object({
+  movementId: uuid,
+  locationId: uuid,
+  qtyMilli,
+  occurredAt: z.string(),
+  saleId: uuid.nullable(),
+  customerId: uuid.nullable(),
+  customerName: z.string().nullable(),
+});
+export const RecallTraceResponse = z.object({
+  batch: Batch,
+  remaining: z.array(BatchLocationStock),
+  sales: z.array(RecallSale),
+});
+export type RecallTraceResponse = z.infer<typeof RecallTraceResponse>;
+
+// --- FEFO allocation preview (C6; used by sales/transfers later) -------------
+
+export const AllocateFefoQuery = z.object({
+  variantId: uuid,
+  locationId: uuid,
+  /** Quantity to issue, in milli units (> 0). */
+  qtyMilli: z.coerce.number().int().positive(),
+});
+export const FefoAllocationLine = z.object({
+  batchId: uuid,
+  expiryDate: isoDate.nullable(),
+  qtyMilli,
+});
+export const AllocateFefoResponse = z.object({
+  lines: z.array(FefoAllocationLine),
+  allocatedMilli: qtyMilli,
+  shortfallMilli: qtyMilli,
+  blockExpired: z.boolean(),
+});
+export type AllocateFefoResponse = z.infer<typeof AllocateFefoResponse>;
+
 // --- Level verification (nightly job surface) ------------------------------
 
 export const LevelDrift = z.object({

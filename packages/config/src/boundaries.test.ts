@@ -40,14 +40,28 @@ async function cruiseErrors(target: string): Promise<number> {
   return parsed.summary.error as number;
 }
 
-describe("module boundaries (fixture)", () => {
-  it("flags a forbidden cross-boundary import", async () => {
-    const errors = await cruiseErrors(`${fixtureDir}/forbidden-src/violation.ts`);
-    expect(errors).toBeGreaterThan(0);
-  });
+// The first `cruise()` call cold-starts the swc parser and resolves the full
+// fixture graph, which costs ~5s on its own and more on a loaded CI runner
+// (every workspace package runs its suite in parallel). The 5000ms default
+// timeout is too tight for that, so give these tooling tests generous headroom.
+const CRUISE_TIMEOUT_MS = 30_000;
 
-  it("passes a file with no forbidden import", async () => {
-    const errors = await cruiseErrors(`${fixtureDir}/forbidden-src/clean.ts`);
-    expect(errors).toBe(0);
-  });
+describe("module boundaries (fixture)", () => {
+  it(
+    "flags a forbidden cross-boundary import",
+    async () => {
+      const errors = await cruiseErrors(`${fixtureDir}/forbidden-src/violation.ts`);
+      expect(errors).toBeGreaterThan(0);
+    },
+    CRUISE_TIMEOUT_MS,
+  );
+
+  it(
+    "passes a file with no forbidden import",
+    async () => {
+      const errors = await cruiseErrors(`${fixtureDir}/forbidden-src/clean.ts`);
+      expect(errors).toBe(0);
+    },
+    CRUISE_TIMEOUT_MS,
+  );
 });

@@ -15,6 +15,8 @@ export * from "./cart.js";
 export * from "./csv.js";
 export * from "./discount.js";
 export * from "./discounts.js";
+// T18 — FEFO batch allocation, expiry and batch MRP ceiling (pure).
+export * from "./fefo.js";
 export * from "./image.js";
 // T16 — import/export framework (pure parsing, mapping and validation).
 export * from "./import.js";
