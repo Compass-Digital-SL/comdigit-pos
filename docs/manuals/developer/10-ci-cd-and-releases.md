@@ -47,6 +47,7 @@ so Windows/Android builds are **tag-only** (`release.yml`), never on PRs.
 | **Semgrep CE** | `apps/`, `packages/` with `.semgrep/comdigit.yml` | custom rule match |
 | **osv-scanner** | `pnpm-lock.yaml` | known vulnerability |
 | **Trivy** | working tree (`fs`: vuln, secret, misconfig) | HIGH/CRITICAL |
+| **Trivy** (`bundle.yml`) | API and agent images | HIGH/CRITICAL that has a released fix (`--ignore-unfixed`) |
 
 Custom Semgrep rules live in `.semgrep/comdigit.yml` with fixtures in
 `.semgrep/comdigit.ts`; CI validates them with `semgrep --test .semgrep` before
@@ -55,8 +56,7 @@ scanning. Current rules: `no-raw-string-sql` and `no-tenant-conditional`
 real scan and from Biome.
 
 > **Note.** Semgrep CE does not run natively on Windows — validate rules in CI
-> (Linux) or via Docker/WSL locally. Trivy's ADR-0015 **image** scan is added in
-> T06 when Dockerfiles/images exist; CI scans the filesystem until then.
+> (Linux) or via Docker/WSL locally.
 
 ## Dependencies — Renovate
 

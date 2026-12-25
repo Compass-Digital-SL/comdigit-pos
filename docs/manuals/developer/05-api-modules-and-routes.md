@@ -148,5 +148,7 @@ worker.
 
 `apps/api/Dockerfile` is a multi-stage build on `node:26-bookworm-slim`, running
 as the non-root `node` user, designed for `--read-only` rootfs plus a tmpfs for
-`/tmp`. Scan with Trivy (`trivy image <tag>`); the image must have no high or
-critical findings (ADR-0016).
+`/tmp`. It ships production dependencies only: `scripts/docker/prune-optional-peers.mjs`
+removes what only optional peers pull in, so list everything the API loads at
+runtime under `dependencies`. Scan with `trivy image --ignore-unfixed <tag>`; the
+image must have no fixable high or critical findings (ADR-0016).

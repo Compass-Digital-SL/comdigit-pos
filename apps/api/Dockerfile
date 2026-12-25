@@ -46,23 +46,33 @@ RUN node_modules/.bin/tsc -p packages/contracts/tsconfig.json \
     && node_modules/.bin/tsc -p packages/i18n/tsconfig.json \
     && node_modules/.bin/tsc -p apps/api/tsconfig.json
 
+# Replace the full install with production dependencies only, so dev tooling
+# (typescript, esbuild, lefthook, ...) never reaches the runtime image.
+FROM build AS prod
+RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
+    rm -rf node_modules packages/*/node_modules apps/*/node_modules \
+    && pnpm install --prod --frozen-lockfile --ignore-scripts --filter "@comdigit/api..." \
+    && node scripts/docker/prune-optional-peers.mjs apps/api
+
 FROM node:${NODE_VERSION} AS runtime
 ENV NODE_ENV=production \
     PORT=3000 \
     ROLE=api
 WORKDIR /app
 
-# Copy the installed dependency tree, the built workspace packages (with their
-# dist/) and the API's build output from the `build` stage, preserving the
+# The runtime only needs `node`: drop the bundled package managers (and their CVEs).
+RUN rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx \
+    /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-*
+
+# Copy the production dependency tree, the built workspace packages (with their
+# dist/) and the API's build output from the `prod` stage, preserving the
 # `/repo`→`/app` relative layout so pnpm's relative node_modules symlinks still
 # resolve. Ownership is the image's built-in unprivileged `node` user.
-# NOTE: this carries dev dependencies; T06 prunes to prod-only (`pnpm deploy` /
-# distroless) and runs the Trivy scan that must show no high/critical findings.
-COPY --from=build --chown=node:node /repo/node_modules ./node_modules
-COPY --from=build --chown=node:node /repo/packages ./packages
-COPY --from=build --chown=node:node /repo/apps/api/node_modules ./apps/api/node_modules
-COPY --from=build --chown=node:node /repo/apps/api/dist ./apps/api/dist
-COPY --from=build --chown=node:node /repo/apps/api/package.json ./apps/api/package.json
+COPY --from=prod --chown=node:node /repo/node_modules ./node_modules
+COPY --from=prod --chown=node:node /repo/packages ./packages
+COPY --from=prod --chown=node:node /repo/apps/api/node_modules ./apps/api/node_modules
+COPY --from=prod --chown=node:node /repo/apps/api/dist ./apps/api/dist
+COPY --from=prod --chown=node:node /repo/apps/api/package.json ./apps/api/package.json
 
 # Non-root. The container is designed to run with `--read-only` plus a tmpfs for
 # /tmp; nothing is written to the image filesystem at runtime.
