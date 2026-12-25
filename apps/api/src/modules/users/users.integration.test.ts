@@ -5,6 +5,7 @@ import { uuidv7 } from "uuidv7";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../../app.js";
 import type { AppConfig } from "../../config.js";
+import { headerIdentity } from "../../test-support.js";
 import { type CaptureAdapter, createCaptureAdapter } from "../notifications/email/capture.js";
 
 /**
@@ -12,7 +13,7 @@ import { type CaptureAdapter, createCaptureAdapter } from "../notifications/emai
  * the link; the link expires), deactivation (revokes sessions + POS PINs), the
  * privilege-escalation guard (a caller may not grant permissions they do not
  * hold), and 2FA-by-role enforcement. The authenticated requester uses the
- * `x-user-id` stub (as the T08/T09 tests do); the invitee's account is created
+ * `x-user-id` test identity (as the T08/T09 tests do); the invitee's account is created
  * through the real accept flow (Better Auth sign-up).
  */
 
@@ -116,9 +117,15 @@ beforeAll(async () => {
   )) as unknown as { id: string; key: string }[];
   roleIdByKey = Object.fromEntries(roles.map((r) => [r.key, r.id]));
 
-  ({ app } = await buildApp(configFor(customer.creds.roles.app.url), { email }));
+  ({ app } = await buildApp(configFor(customer.creds.roles.app.url), {
+    email,
+    testIdentity: headerIdentity,
+  }));
   await app.ready();
-  ({ app: app2fa } = await buildApp(configFor(customer.creds.roles.app.url, true), { email }));
+  ({ app: app2fa } = await buildApp(configFor(customer.creds.roles.app.url, true), {
+    email,
+    testIdentity: headerIdentity,
+  }));
   await app2fa.ready();
 
   // Give uLimited a custom role carrying users.manage + roles.manage + sales.sell.

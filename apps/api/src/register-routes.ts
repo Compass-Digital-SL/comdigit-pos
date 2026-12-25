@@ -2,9 +2,9 @@ import { createHash } from "node:crypto";
 import { isSelfServicePermission } from "@comdigit/modules";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { AppConfig } from "./config.js";
-import { resolveIdentity } from "./context.js";
+import { type RequestIdentity, resolveIdentity, type TestIdentity } from "./context.js";
 import type { TenantAccess, TenantDatabase } from "./db.js";
-import { ForbiddenError } from "./errors.js";
+import { ForbiddenError, UnauthorizedError } from "./errors.js";
 import { withIdempotency } from "./idempotency.js";
 import type { Auth } from "./modules/identity/auth.js";
 import { assertModuleAvailable } from "./modules/settings/index.js";
@@ -15,9 +15,9 @@ import type { AnyRouteDef, RouteContext } from "./registry/define-route.js";
 /**
  * Turn a {@link AnyRouteDef} from the registry into a live Fastify route. This
  * is where the per-request pipeline (overview.md step 2–6) is assembled, in
- * order: resolve identity (stub) → permission guard (stub) → open the tenant
- * transaction with `SET LOCAL app.tenant_id` → (POST) Idempotency-Key →
- * handler. Request and response are validated by the Zod type provider, so a
+ * order: resolve identity (401 without a session, unless the route is `public`)
+ * → membership + permission guard → open the tenant transaction with
+ * `SET LOCAL app.tenant_id` → (POST) Idempotency-Key → handler. Request and response are validated by the Zod type provider, so a
  * handler cannot emit a field its response schema does not declare.
  */
 
@@ -43,7 +43,9 @@ export function registerRoute(
   auth: Auth,
   config: AppConfig,
   def: AnyRouteDef,
+  testIdentity?: TestIdentity,
 ): void {
+  const identities = new WeakMap<FastifyRequest, RequestIdentity>();
   const schema: Record<string, unknown> = { response: { "2xx": def.schema.response } };
   if (def.schema.body) schema.body = def.schema.body;
   if (def.schema.query) schema.querystring = def.schema.query;
@@ -62,8 +64,20 @@ export function registerRoute(
       module: def.module,
       permission: def.permission,
     },
+    // Runs after the rate limiter (onRequest) and before the body is read, so an
+    // unauthenticated caller learns nothing from body parsing or validation.
+    preParsing: async (request: FastifyRequest) => {
+      identities.set(
+        request,
+        await resolveIdentity(request, auth, config, {
+          public: def.public === true,
+          testIdentity,
+        }),
+      );
+    },
     handler: async (request: FastifyRequest, reply: FastifyReply) => {
-      const identity = await resolveIdentity(request, auth, config);
+      const identity = identities.get(request);
+      if (!identity) throw new UnauthorizedError();
 
       // Support impersonation (T12). When an authenticated platform admin
       // presents a live session token, the request acts *as* the target tenant
@@ -87,9 +101,8 @@ export function registerRoute(
       // is cached on the request so the guard check is an O(1) Set lookup.
       //
       // The `identity` module is exempt from the membership gate — a staff user
-      // is authenticated before selecting an organisation. When no user is
-      // resolved (the legacy header stub used by T05 tests), both gate and guard
-      // are skipped, exactly as before.
+      // is authenticated before selecting an organisation. Only a `public` route
+      // can get here without a user.
       let access: TenantAccess | undefined;
       if (identity.userId) {
         access = await db.resolveAccess(identity.tenantId, identity.userId, identity.locationId);
@@ -120,12 +133,14 @@ export function registerRoute(
         }
       }
 
-      enforcePermission({
-        module: def.module,
-        permission: def.permission,
-        access,
-        deny: headerList(request, "x-deny-permissions"),
-      });
+      if (access || def.public !== true) {
+        enforcePermission({
+          module: def.module,
+          permission: def.permission,
+          access,
+          deny: headerList(request, "x-deny-permissions"),
+        });
+      }
 
       const input = {
         body: request.body,
@@ -149,12 +164,9 @@ export function registerRoute(
         };
 
         // T10 module guard: a licensable module must be licensed + enabled for
-        // the tenant, or its routes return 403. Always-on modules are never
-        // gated; when no user is resolved (legacy stub) the guard is skipped,
-        // as the permission guard is. Runs inside the request tx (RLS-scoped).
-        if (identity.userId) {
-          await assertModuleAvailable(tx, identity.tenantId, def.module);
-        }
+        // the tenant, or its routes return 403, public or not. Always-on modules
+        // are never gated. Runs inside the request tx (RLS-scoped).
+        await assertModuleAvailable(tx, identity.tenantId, def.module);
 
         if (idempotencyKey) {
           const outcome = await withIdempotency(
@@ -187,6 +199,7 @@ export function registerRoutes(
   auth: Auth,
   config: AppConfig,
   routes: readonly AnyRouteDef[],
+  testIdentity?: TestIdentity,
 ): void {
-  for (const def of routes) registerRoute(app, db, auth, config, def);
+  for (const def of routes) registerRoute(app, db, auth, config, def, testIdentity);
 }

@@ -19,6 +19,8 @@ export const runtime = "nodejs";
 // Origin to the backend's own origin below). On the response we drop
 // content-encoding: undici's fetch has already decompressed `upstream.body`, so
 // forwarding the header would make the browser try to decode plain bytes.
+// `x-user-id` / `x-deny-permissions` are API test seams a browser never sends;
+// dropping them is a second layer, since the API ignores the former by itself.
 const REQ_STRIPPED = new Set([
   "host",
   "connection",
@@ -26,6 +28,8 @@ const REQ_STRIPPED = new Set([
   "transfer-encoding",
   "origin",
   "referer",
+  "x-user-id",
+  "x-deny-permissions",
 ]);
 const RES_STRIPPED = new Set([
   "connection",

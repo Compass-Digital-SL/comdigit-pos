@@ -5,6 +5,7 @@ import { uuidv7 } from "uuidv7";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../../app.js";
 import type { AppConfig } from "../../config.js";
+import { headerIdentity } from "../../test-support.js";
 import { createCaptureAdapter } from "../notifications/email/capture.js";
 
 /**
@@ -12,7 +13,7 @@ import { createCaptureAdapter } from "../notifications/email/capture.js";
  * without consent; with consent a Compass platform admin starts a session that
  * makes requests act as a tenant user while recording *both* identities on every
  * audit row; and the session auto-expires / can be ended. Consent is capped at
- * 4 h. The requester identity uses the `x-user-id` stub (as T09 does); platform
+ * 4 h. The requester identity uses the `x-user-id` test identity (as T09 does); platform
  * staff are rows in `platform_admin`.
  */
 
@@ -107,7 +108,10 @@ beforeAll(async () => {
   await seedLicence(appSql, tenantId, seedLicenceDoc());
   await appSql`INSERT INTO platform_admin (user_id) VALUES (${uPlatform})`;
 
-  ({ app } = await buildApp(configFor(customer.creds.roles.app.url), { email }));
+  ({ app } = await buildApp(configFor(customer.creds.roles.app.url), {
+    email,
+    testIdentity: headerIdentity,
+  }));
   await app.ready();
 }, 120_000);
 

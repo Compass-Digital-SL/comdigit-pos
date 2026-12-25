@@ -26,10 +26,12 @@ Every registry route runs through, in order (`src/register-routes.ts`):
    allowlist, cookie + CSRF for cookie routes).
 3. **Rate limit** — by the route's `rateClass` (`src/plugins/rate-limit.ts`).
 4. **Identity** — `resolveIdentity` derives the user from the Better Auth session
-   (T07) and resolves the active tenant with `resolveTenantId` (T08): on a
-   single-tenant instance the tenant is fixed by `TENANT_ID` (instance config);
-   on a shared DB (`MULTI_TENANT`) it comes from `x-tenant-id`. `x-user-id` /
-   `x-location-id` remain dev stubs until the POS supplies them.
+   (T07), the only source of identity, and answers **401** before the body is read
+   when there is none, unless the route is `public`. It also
+   resolves the active tenant with `resolveTenantId` (T08): on a single-tenant
+   instance the tenant is fixed by `TENANT_ID` (instance config);
+   on a shared DB (`MULTI_TENANT`) it comes from `x-tenant-id`. `x-location-id`
+   names the active location; no header can name the user.
 5. **Membership gate + RBAC resolution (T08/T09)** — for an authenticated user,
    `TenantDatabase.resolveAccess` runs once, resolving (a) whether they have an
    **active membership** of the tenant or platform-admin status, and (b) their
@@ -47,8 +49,8 @@ Every registry route runs through, in order (`src/register-routes.ts`):
    member). The permission catalogue and system roles live in
    `@comdigit/modules`; `routes:check` + `routes.permissions.test.ts` assert every
    route's permission is a governed key. `x-deny-permissions` remains a testing
-   seam that forces a 403. When no user is resolved (legacy stub / unauthenticated)
-   neither gate nor guard enforces, as before.
+   seam that forces a 403. A request with no user is refused (401);
+   only a `public` route called without a session skips the guard.
 7. **Tenant transaction** — `TenantDatabase.runInTenantTx` opens a transaction,
    runs `SET LOCAL app.tenant_id` (and `app.user_id` / `app.location_id`), and
    hands the handler a branded `TenantTx`. **This is the only query handle** —
@@ -87,6 +89,10 @@ export const getThing = defineRoute({
 its `module`, `permission`, `rateClass` or request/response schema, or when two
 routes collide. The same check runs as a unit test (`registry/check.test.ts`).
 
+Routes need a signed-in user by default. `public: true` lifts that, and is a
+security decision: add the route to the list in
+`src/require-session.integration.test.ts` and to `docs/architecture/security.md`.
+
 ### Rate-limit classes
 
 `src/registry/rate-classes.ts`: `auth` (10/min), `write` (120/min), `read`
@@ -115,7 +121,9 @@ so it never ships as a live route: `app.integration.test.ts` registers it with
 Split a service that grows past ~300 lines along its concerns and keep
 `service.ts` as the re-exporting surface (see `src/modules/settings/`: `licensing`,
 `module-state`, `settings`, `capabilities`, `cache`). Shared integration-test
-helpers (`testConfig`, `insertUser`) live in `src/test-support.ts`.
+helpers (`testConfig`, `insertUser`, `headerIdentity`) live in `src/test-support.ts`.
+To call routes as a user without signing in, build the app with
+`testIdentity: headerIdentity` and send `x-user-id`; production mode refuses it.
 
 ## Outbox and the worker
 
