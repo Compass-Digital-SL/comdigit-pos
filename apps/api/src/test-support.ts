@@ -1,5 +1,6 @@
 import type { Sql } from "@comdigit/db";
 import type { AppConfig } from "./config.js";
+import type { TestIdentity } from "./context.js";
 
 /**
  * Shared helpers for the API integration tests (`*.integration.test.ts`).
@@ -54,6 +55,15 @@ export function testConfig(databaseUrl: string, opts: TestConfigOptions = {}): A
     licencePublicKey: opts.licencePublicKey ?? "u9DHFUpJHLdUZY7-f7Ssfqop7RTqnLdnlkVxA3mOV70",
   };
 }
+
+/**
+ * `testIdentity` for `buildApp`: act as the user named by `x-user-id`. The header
+ * means nothing to an app built without this, and production refuses it.
+ */
+export const headerIdentity: TestIdentity = (request) => {
+  const value = request.headers["x-user-id"];
+  return Array.isArray(value) ? value[0] : value;
+};
 
 /** Insert a verified Better Auth user row with a deterministic email. */
 export async function insertUser(sql: Sql, id: string): Promise<void> {

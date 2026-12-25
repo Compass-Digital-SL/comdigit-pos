@@ -5,6 +5,7 @@ import { uuidv7 } from "uuidv7";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../../app.js";
 import type { AppConfig } from "../../config.js";
+import { headerIdentity } from "../../test-support.js";
 
 /**
  * T16 performance acceptance: import 100k products + 300k barcodes in ≤ 10 min
@@ -113,7 +114,9 @@ beforeAll(async () => {
     name: "Perf Shop",
     members: [{ userId: user, roleKeys: ["owner"], defaultLocationCode: "MAIN" }],
   });
-  ({ app } = await buildApp(configFor(customer.creds.roles.app.url)));
+  ({ app } = await buildApp(configFor(customer.creds.roles.app.url), {
+    testIdentity: headerIdentity,
+  }));
   await app.ready();
 }, 120_000);
 

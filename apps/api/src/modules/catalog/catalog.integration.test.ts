@@ -7,6 +7,7 @@ import { uuidv7 } from "uuidv7";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../../app.js";
 import type { AppConfig } from "../../config.js";
+import { headerIdentity } from "../../test-support.js";
 import { _clearSettingsCaches } from "../settings/service.js";
 
 /**
@@ -125,7 +126,9 @@ beforeAll(async () => {
     members: [{ userId: uLic, roleKeys: ["owner"], defaultLocationCode: "MAIN" }],
   });
 
-  ({ app } = await buildApp(configFor(customer.creds.roles.app.url)));
+  ({ app } = await buildApp(configFor(customer.creds.roles.app.url), {
+    testIdentity: headerIdentity,
+  }));
   await app.ready();
 
   // Install a licence on tenantLic enabling the advanced modules.

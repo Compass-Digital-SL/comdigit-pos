@@ -6,28 +6,33 @@ import { buildApp } from "./app.js";
 import { TenantDatabase } from "./db.js";
 import { exampleRoutes } from "./modules/example/index.js";
 import type { OutboxMessage } from "./outbox.js";
-import { testConfig } from "./test-support.js";
+import { headerIdentity, insertUser, testConfig } from "./test-support.js";
 import { dispatchAllTenants } from "./worker/dispatcher.js";
 
 /**
  * End-to-end skeleton tests against a real Postgres 18 (ADR requirement: real
  * PG for integration). Each covers a T05 acceptance criterion: tenant
  * transaction + RLS isolation, Idempotency-Key replay, outbox exactly-once,
- * RFC 9457 errors, the stub permission guard, and health.
+ * RFC 9457 errors, the permission guard, and health. The caller is a platform
+ * admin, so any tenant id works without seeding memberships.
  */
 
 let customer: TestCustomer;
 let app: FastifyInstance;
 const tenantA = uuidv7();
 const tenantB = uuidv7();
+const admin = uuidv7();
 
 const configFor = (url: string) => testConfig(url);
 
 beforeAll(async () => {
   customer = await provisionTestCustomer();
+  await insertUser(customer.app(), admin);
+  await customer.app()`insert into platform_admin (user_id) values (${admin})`;
   // The example module is test-only: register it explicitly (see routes.ts).
   ({ app } = await buildApp(configFor(customer.creds.roles.app.url), {
     extraRoutes: exampleRoutes,
+    testIdentity: headerIdentity,
   }));
   await app.ready();
 }, 60_000);
@@ -41,7 +46,12 @@ function post(tenantId: string, payload: unknown, headers: Record<string, string
   return app.inject({
     method: "POST",
     url: "/example/items",
-    headers: { "x-tenant-id": tenantId, "content-type": "application/json", ...headers },
+    headers: {
+      "x-user-id": admin,
+      "x-tenant-id": tenantId,
+      "content-type": "application/json",
+      ...headers,
+    },
     payload: payload as object,
   });
 }
@@ -58,7 +68,7 @@ describe("tenant transaction + RLS isolation", () => {
     const listA = await app.inject({
       method: "GET",
       url: "/example/items",
-      headers: { "x-tenant-id": tenantA },
+      headers: { "x-user-id": admin, "x-tenant-id": tenantA },
     });
     expect(listA.json().items).toHaveLength(1);
 
@@ -66,7 +76,7 @@ describe("tenant transaction + RLS isolation", () => {
     const listB = await app.inject({
       method: "GET",
       url: "/example/items",
-      headers: { "x-tenant-id": tenantB },
+      headers: { "x-user-id": admin, "x-tenant-id": tenantB },
     });
     expect(listB.json().items).toHaveLength(0);
   });
@@ -101,14 +111,14 @@ describe("tenant transaction + RLS isolation", () => {
     const asB = await app.inject({
       method: "GET",
       url: `/example/items/${bId}`,
-      headers: { "x-tenant-id": tenantB },
+      headers: { "x-user-id": admin, "x-tenant-id": tenantB },
     });
     expect(asB.statusCode).toBe(200);
 
     const asA = await app.inject({
       method: "GET",
       url: `/example/items/${bId}`,
-      headers: { "x-tenant-id": tenantA },
+      headers: { "x-user-id": admin, "x-tenant-id": tenantA },
     });
     expect(asA.statusCode).toBe(404);
     expect(asA.json().code).toBe("not-found");
@@ -210,7 +220,7 @@ describe("errors, guard and health", () => {
     const res = await app.inject({
       method: "GET",
       url: "/nope",
-      headers: { "x-tenant-id": tenantA },
+      headers: { "x-user-id": admin, "x-tenant-id": tenantA },
     });
     expect(res.statusCode).toBe(404);
     expect(res.headers["content-type"]).toContain("application/problem+json");
@@ -218,16 +228,24 @@ describe("errors, guard and health", () => {
   });
 
   it("401 when the tenant context header is missing", async () => {
-    const res = await app.inject({ method: "GET", url: "/example/items" });
+    const res = await app.inject({
+      method: "GET",
+      url: "/example/items",
+      headers: { "x-user-id": admin },
+    });
     expect(res.statusCode).toBe(401);
     expect(res.json().code).toBe("unauthorized");
   });
 
-  it("403 when the stub guard denies the route permission", async () => {
+  it("403 when the guard denies the route permission", async () => {
     const res = await app.inject({
       method: "GET",
       url: "/example/items",
-      headers: { "x-tenant-id": tenantA, "x-deny-permissions": "example.item.read" },
+      headers: {
+        "x-user-id": admin,
+        "x-tenant-id": tenantA,
+        "x-deny-permissions": "example.item.read",
+      },
     });
     expect(res.statusCode).toBe(403);
     expect(res.json().code).toBe("forbidden");

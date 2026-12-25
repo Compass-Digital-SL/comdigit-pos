@@ -9,6 +9,7 @@ import { buildApp } from "../../app.js";
 import type { AppConfig } from "../../config.js";
 import { TenantDatabase } from "../../db.js";
 import type { RouteContext } from "../../registry/define-route.js";
+import { headerIdentity } from "../../test-support.js";
 import { _clearSettingsCaches } from "../settings/service.js";
 import { queueSerialConflict } from "./serials.js";
 import { recordMovements, verifyStockLevels } from "./service.js";
@@ -149,7 +150,9 @@ beforeAll(async () => {
   });
   mainDemo = demo.locationIdsByCode.MAIN as string;
 
-  ({ app } = await buildApp(configFor(customer.creds.roles.app.url)));
+  ({ app } = await buildApp(configFor(customer.creds.roles.app.url), {
+    testIdentity: headerIdentity,
+  }));
   await app.ready();
 
   const payload: LicencePayload = {

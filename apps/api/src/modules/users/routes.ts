@@ -98,6 +98,7 @@ const acceptInvitationRoute = defineRoute({
   url: "/invitations/accept",
   module: "users",
   permission: "users.invite.accept",
+  public: true, // the invitee has no account yet; the emailed token is the credential
   rateClass: "auth",
   summary: "Accept an invitation: create the account and activate the membership.",
   schema: { body: AcceptInvitationBody, response: AcceptInvitationResponse },

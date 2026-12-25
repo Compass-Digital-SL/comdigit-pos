@@ -5,14 +5,14 @@ import type { FastifyInstance } from "fastify";
 import { uuidv7 } from "uuidv7";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../../app.js";
-import { insertUser, testConfig } from "../../test-support.js";
+import { headerIdentity, insertUser, testConfig } from "../../test-support.js";
 import { createCaptureAdapter } from "../notifications/email/capture.js";
 
 /**
  * T09 acceptance against a real Postgres 18: the permission matrix (role ×
  * route, deny by default), location-scoped roles, and the manager override token
  * lifecycle (reuse / wrong action / expiry all fail; a successful use is audited
- * with both identities). The authenticated requester uses the `x-user-id` stub
+ * with both identities). The authenticated requester uses the `x-user-id` test identity
  * (as the T08 tests do); the override *approver* authenticates with a real
  * Better Auth password so the online password path is exercised end to end.
  */
@@ -82,7 +82,10 @@ beforeAll(async () => {
   // Permissive licence so T10 limits do not interfere with the RBAC matrix here.
   await seedLicence(appSql, tenantId, seedLicenceDoc());
 
-  ({ app } = await buildApp(configFor(customer.creds.roles.app.url), { email }));
+  ({ app } = await buildApp(configFor(customer.creds.roles.app.url), {
+    email,
+    testIdentity: headerIdentity,
+  }));
   await app.ready();
 
   // Create the override approver with a real password via Better Auth, then make

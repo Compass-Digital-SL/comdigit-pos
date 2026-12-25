@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { buildApp } from "../../app.js";
 import { defineRoute } from "../../registry/define-route.js";
-import { insertUser, testConfig } from "../../test-support.js";
+import { headerIdentity, insertUser, testConfig } from "../../test-support.js";
 import { _clearSettingsCaches } from "./service.js";
 
 /**
@@ -120,6 +120,7 @@ beforeAll(async () => {
   t2MainLocationId = t2.locationIdsByCode.MAIN as string;
 
   ({ app } = await buildApp(configFor(customer.creds.roles.app.url), {
+    testIdentity: headerIdentity,
     extraRoutes: [priceLevelsProbe],
   }));
   await app.ready();

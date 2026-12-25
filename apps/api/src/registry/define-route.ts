@@ -34,7 +34,7 @@ export interface RouteContext {
    */
   impersonatorUserId: string | undefined;
   locationId: string | undefined;
-  /** Resolved RBAC access for this request (T09), or undefined when unauthenticated. */
+  /** Resolved RBAC access (T09); undefined only on a `public` route called without a session. */
   access: TenantAccess | undefined;
   request: FastifyRequest;
   reply: FastifyReply;
@@ -53,8 +53,13 @@ export interface RouteDef<S extends RouteSchemas = RouteSchemas> {
   url: string;
   /** Bounded context that owns this route (ADR-0002). */
   module: string;
-  /** Permission string checked by the guard (T09 enforces; stub for now). */
+  /** Permission string checked by the guard (T09). */
   permission: string;
+  /**
+   * Callable without a session. Omit it: routes need a signed-in user by default.
+   * Adding one is a security decision, pinned by `require-session.integration.test.ts`.
+   */
+  public?: boolean;
   rateClass: RateClass;
   /**
    * Optional per-route body size limit (bytes), overriding the app default. Used

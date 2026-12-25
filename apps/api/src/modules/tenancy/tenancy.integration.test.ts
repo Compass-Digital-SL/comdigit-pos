@@ -4,12 +4,12 @@ import type { FastifyInstance } from "fastify";
 import { uuidv7 } from "uuidv7";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../../app.js";
-import { insertUser, testConfig } from "../../test-support.js";
+import { headerIdentity, insertUser, testConfig } from "../../test-support.js";
 
 /**
  * T08 acceptance, against a real multi-tenant database (two tenants in one DB,
  * the ADR-0005 shared-DB path). The authenticated user is supplied through the
- * `x-user-id` stub (full session auth is T07/T09); the membership gate and RLS
+ * `x-user-id` test identity (full session auth is T07/T09); the membership gate and RLS
  * behave identically either way. Covers: cross-tenant resource access returns
  * 404 (not 403); a user without an active membership is refused; a platform
  * admin is allowed; a terminal is tied to a same-tenant location; and a
@@ -76,7 +76,9 @@ beforeAll(async () => {
   await seedLicence(appSql, tenantA, seedLicenceDoc());
   await seedLicence(appSql, tenantB, seedLicenceDoc());
 
-  ({ app } = await buildApp(configFor(customer.creds.roles.app.url)));
+  ({ app } = await buildApp(configFor(customer.creds.roles.app.url), {
+    testIdentity: headerIdentity,
+  }));
   await app.ready();
 }, 60_000);
 

@@ -9,6 +9,7 @@ import { buildApp } from "../../app.js";
 import type { AppConfig } from "../../config.js";
 import { TenantDatabase } from "../../db.js";
 import type { RouteContext } from "../../registry/define-route.js";
+import { headerIdentity } from "../../test-support.js";
 import { _clearSettingsCaches } from "../settings/service.js";
 import { scanNearExpiry } from "./batches.js";
 
@@ -198,7 +199,9 @@ beforeAll(async () => {
   locRx = rx.locationIdsByCode.MAIN as string;
   locRetail = retail.locationIdsByCode.MAIN as string;
 
-  ({ app } = await buildApp(configFor(customer.creds.roles.app.url)));
+  ({ app } = await buildApp(configFor(customer.creds.roles.app.url), {
+    testIdentity: headerIdentity,
+  }));
   await app.ready();
 
   await licence(tenantRx, ["batches-expiry"]);

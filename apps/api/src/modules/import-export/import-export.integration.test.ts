@@ -5,6 +5,7 @@ import { uuidv7 } from "uuidv7";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../../app.js";
 import type { AppConfig } from "../../config.js";
+import { headerIdentity } from "../../test-support.js";
 
 /**
  * T16 server acceptance against a real database: the dry run (validation report,
@@ -126,7 +127,9 @@ beforeAll(async () => {
     name: "Import Shop",
     members: [{ userId: user, roleKeys: ["owner"], defaultLocationCode: "MAIN" }],
   });
-  ({ app } = await buildApp(configFor(customer.creds.roles.app.url)));
+  ({ app } = await buildApp(configFor(customer.creds.roles.app.url), {
+    testIdentity: headerIdentity,
+  }));
   await app.ready();
 }, 90_000);
 

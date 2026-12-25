@@ -13,12 +13,18 @@ import type { Auth } from "./modules/identity/auth.js";
  * is an idle (sliding) window, so the **absolute** session cap from config is
  * enforced here (a session older than the cap is treated as unauthenticated).
  *
- * The **active tenant** still comes from the `x-tenant-id` header: a user is
- * authenticated before any organisation is selected, and user→tenant membership
- * is the tenant-scoped layer that arrives in T08. Until then, when no session
- * cookie is present the stub `x-user-id` header is still honoured, so routes
- * and RLS remain testable exactly as in T05.
+ * The session is the **only** source of identity: no request header can name the
+ * user. A route that is not declared `public` is refused with 401 when there is
+ * no session, before the body is parsed. Tests that need a caller without a
+ * sign-in round trip pass `testIdentity` to `buildApp`, which production refuses.
+ *
+ * The **active tenant** comes from instance config or, on a shared database, the
+ * `x-tenant-id` header; membership (T08) then authorises the user for it.
  */
+
+/** Test seam: names the caller for a request that carries no session. */
+export type TestIdentity = (request: FastifyRequest) => string | undefined;
+
 export interface RequestIdentity {
   tenantId: string;
   userId: string | undefined;
@@ -79,14 +85,16 @@ export async function resolveIdentity(
   request: FastifyRequest,
   auth: Auth,
   config: AppConfig,
+  opts: { public: boolean; testIdentity?: TestIdentity | undefined },
 ): Promise<RequestIdentity> {
-  const authenticatedUserId = await sessionUserId(request, auth, config);
+  const userId = (await sessionUserId(request, auth, config)) ?? opts.testIdentity?.(request);
+  if (!userId && !opts.public) throw new UnauthorizedError();
 
   const tenantId = resolveTenantId(request, config);
 
   return {
     tenantId,
-    userId: authenticatedUserId ?? header(request, "x-user-id"),
+    userId,
     locationId: header(request, "x-location-id"),
   };
 }

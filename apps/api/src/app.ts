@@ -4,6 +4,7 @@ import { serializerCompiler, validatorCompiler } from "fastify-type-provider-zod
 import { uuidv7 } from "uuidv7";
 import { registerAuthRoutes } from "./auth-mount.js";
 import type { AppConfig } from "./config.js";
+import type { TestIdentity } from "./context.js";
 import { TenantDatabase } from "./db.js";
 import { registerErrorHandler } from "./errors.js";
 import { registerHealthRoutes } from "./health.js";
@@ -39,12 +40,18 @@ export interface BuildAppOverrides {
   extraRoutes?: AnyRouteDef[];
   /** Product-image object store (T13); defaults to an in-memory store. */
   imageStore?: ImageStore;
+  /** Names the caller when there is no session. Tests only: refused in production. */
+  testIdentity?: TestIdentity;
 }
 
 export async function buildApp(
   config: AppConfig,
   overrides: BuildAppOverrides = {},
 ): Promise<BuiltApp> {
+  if (config.isProduction && overrides.testIdentity) {
+    throw new Error("testIdentity is a test seam and cannot be used in production.");
+  }
+
   const app = Fastify({
     logger: loggerOptions(config.logLevel),
     genReqId: () => uuidv7(),
@@ -96,7 +103,14 @@ export async function buildApp(
   // Better Auth's own endpoints (sign-in/up, verify, reset, 2FA, sessions).
   registerAuthRoutes(app, auth, config);
   // The registry routes (`allRoutes` + test-only extras), each wrapped in the request pipeline.
-  registerRoutes(app, db, auth, config, [...allRoutes, ...(overrides.extraRoutes ?? [])]);
+  registerRoutes(
+    app,
+    db,
+    auth,
+    config,
+    [...allRoutes, ...(overrides.extraRoutes ?? [])],
+    overrides.testIdentity,
+  );
 
   app.addHook("onClose", async () => {
     await db.close();
