@@ -43,6 +43,25 @@ export const serialStatus = pgEnum("serial_status", [
 ]);
 export const serialConflictStatus = pgEnum("serial_conflict_status", ["open", "resolved"]);
 
+/** Transfer lifecycle (T19): draft → sent → received → closed; a draft may cancel. */
+export const transferStatus = pgEnum("transfer_status", [
+  "draft",
+  "sent",
+  "received",
+  "closed",
+  "cancelled",
+]);
+/** Stock-take scope (T19): the whole location, or by category/brand. */
+export const stockCountScope = pgEnum("stock_count_scope", ["full", "category", "brand"]);
+/** Stock-take lifecycle (T19): draft → counting (frozen) → review → approved; may cancel. */
+export const stockCountStatus = pgEnum("stock_count_status", [
+  "draft",
+  "counting",
+  "review",
+  "approved",
+  "cancelled",
+]);
+
 /** The append-only stock ledger; balances derive from it (data-model.md). */
 export const stockMovements = tenantTable(
   "stock_movements",
@@ -136,6 +155,75 @@ export const batchExpiryAlerts = tenantTable("batch_expiry_alerts", {
   batchId: uuid("batch_id").notNull(),
   thresholdDays: integer("threshold_days").notNull(),
   expiryDate: date("expiry_date").notNull(),
+});
+
+/**
+ * A stock transfer between two locations of the same tenant (T19). The lifecycle
+ * (draft → sent → received → closed) and the per-line dispatched/received quantities
+ * are the workflow state around the ledger; on-hand still derives from
+ * `stock_movements` (transfer_out at the source, transfer_in at the destination). The
+ * CREATE TABLE DDL (composite same-tenant FKs to `locations`, distinct-location
+ * check) lives in migrations/0014_transfers_stock_takes.sql.
+ */
+export const transfers = tenantTable("transfers", {
+  reference: text("reference"),
+  fromLocationId: uuid("from_location_id").notNull(),
+  toLocationId: uuid("to_location_id").notNull(),
+  status: transferStatus("status").notNull().default("draft"),
+  note: text("note"),
+  sentAt: timestamp("sent_at", { withTimezone: true }),
+  receivedAt: timestamp("received_at", { withTimezone: true }),
+  closedAt: timestamp("closed_at", { withTimezone: true }),
+  sentBy: uuid("sent_by"),
+  receivedBy: uuid("received_by"),
+});
+
+/** A line of a transfer: variant (× batch/serial), dispatched and received qty. */
+export const transferLines = tenantTable("transfer_lines", {
+  transferId: uuid("transfer_id").notNull(),
+  variantId: uuid("variant_id").notNull(),
+  batchId: uuid("batch_id"),
+  serialId: uuid("serial_id"),
+  qtyMilli: quantity("qty_milli").notNull(),
+  receivedQtyMilli: quantity("received_qty_milli").notNull().default("0"),
+  discrepancyReason: text("discrepancy_reason"),
+  note: text("note"),
+});
+
+/**
+ * A stock-take (T19) at one location, full or scoped by category/brand. The freeze
+ * snapshots expected levels into `stock_count_lines`; counters tally into
+ * `stock_count_entries` (merged into the line's counted quantity); approval posts a
+ * `count_variance` movement per non-zero-variance line. DDL in 0014.
+ */
+export const stockCounts = tenantTable("stock_counts", {
+  reference: text("reference"),
+  locationId: uuid("location_id").notNull(),
+  scope: stockCountScope("scope").notNull().default("full"),
+  scopeRef: uuid("scope_ref"),
+  status: stockCountStatus("status").notNull().default("draft"),
+  note: text("note"),
+  frozenAt: timestamp("frozen_at", { withTimezone: true }),
+  approvedAt: timestamp("approved_at", { withTimezone: true }),
+  approvedBy: uuid("approved_by"),
+});
+
+/** A counted line: its frozen snapshot and the merged counted quantity (variance derived). */
+export const stockCountLines = tenantTable("stock_count_lines", {
+  countId: uuid("count_id").notNull(),
+  variantId: uuid("variant_id").notNull(),
+  batchId: uuid("batch_id"),
+  snapshotQtyMilli: quantity("snapshot_qty_milli").notNull().default("0"),
+  countedQtyMilli: quantity("counted_qty_milli").notNull().default("0"),
+});
+
+/** One counter's tally for a line, so multiple counters merge without clobbering. */
+export const stockCountEntries = tenantTable("stock_count_entries", {
+  countId: uuid("count_id").notNull(),
+  variantId: uuid("variant_id").notNull(),
+  batchId: uuid("batch_id"),
+  counterUserId: uuid("counter_user_id").notNull(),
+  qtyMilli: quantity("qty_milli").notNull().default("0"),
 });
 
 /** The offline serial double-sale conflict queue (sync-protocol C5). */

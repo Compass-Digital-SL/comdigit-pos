@@ -27,6 +27,9 @@ const CAPABILITIES = {
     "audit.read",
     "catalog.read",
     "catalog.manage",
+    "inventory.read",
+    "inventory.manage",
+    "inventory.approve_variance",
   ],
   discountLimits: { maxLinePpm: 0, maxOrderPpm: 0, maxLineAmountMinor: null },
   modules: [
@@ -40,6 +43,9 @@ const CAPABILITIES = {
     "printing",
     "variants",
     "price-levels",
+    "multi-location",
+    "transfers",
+    "stock-take",
   ],
   limits: { locations: 5, terminals: 20, users: 50 },
   serviceStatus: "ok",
@@ -186,7 +192,26 @@ const IMPERSONATION_STATUS = {
 const CONSENT_STATUS = { grant: null };
 
 // --- In-memory catalog -----------------------------------------------------
-const db = { products: [], variants: [], barcodes: [], prices: [], images: [] };
+const db = {
+  products: [],
+  variants: [],
+  barcodes: [],
+  prices: [],
+  images: [],
+  transfers: [],
+  counts: [],
+};
+
+// A deterministic variant uuid for a scanned code, so repeated scans of the same
+// code resolve to the same variant (used by the transfer builder and the count).
+function variantForCode(code) {
+  let h = 0;
+  for (let i = 0; i < code.length; i++) h = (h * 31 + code.charCodeAt(i)) >>> 0;
+  const hex = h.toString(16).padStart(8, "0");
+  return `cccccccc-0000-4000-8000-0000${hex}`;
+}
+
+const q = (milli) => Number(milli); // identity; the API returns milli integers
 
 function makeProduct(body) {
   const id = randomUUID();
@@ -249,6 +274,14 @@ const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", `http://localhost:${PORT}`);
   const { pathname, searchParams } = url;
   const method = req.method ?? "GET";
+
+  // Test-only: clear the per-run in-memory stores so each Playwright test starts
+  // from a clean slate (the three viewport projects share one mock process).
+  if (pathname === "/__test__/reset" && method === "POST") {
+    db.transfers = [];
+    db.counts = [];
+    return send(res, 200, { ok: true });
+  }
 
   if (method === "GET") {
     if (pathname === "/me/capabilities") return send(res, 200, CAPABILITIES);
@@ -349,6 +382,177 @@ const server = createServer(async (req, res) => {
     };
     db.prices.push(price);
     return send(res, 201, { price });
+  }
+
+  // --- Inventory: barcode resolve, levels, transfers, stock-takes (T19) ---
+  if (pathname === "/catalog/barcodes/resolve" && method === "GET") {
+    const code = searchParams.get("code") ?? "";
+    const vid = variantForCode(code);
+    return send(res, 200, {
+      match: {
+        barcode: { id: randomUUID(), variantId: vid, code, symbology: "ean13", isPrimary: true },
+        variant: {
+          id: vid,
+          productId: randomUUID(),
+          sku: code,
+          name: null,
+          attributes: {},
+          isDefault: true,
+          archivedAt: null,
+        },
+        product: { id: randomUUID(), sku: code, name: `Item ${code.slice(-4)}` },
+      },
+    });
+  }
+  if (pathname === "/inventory/levels" && method === "GET") {
+    return send(res, 200, { levels: [], total: 0 });
+  }
+  if (pathname === "/inventory/low-stock" && method === "GET") return send(res, 200, { items: [] });
+  if (pathname === "/inventory/levels/negative" && method === "GET")
+    return send(res, 200, { items: [] });
+  if (pathname === "/inventory/movements" && method === "GET") {
+    return send(res, 200, { movements: [], total: 0 });
+  }
+  if (pathname === "/inventory/warranty" && method === "GET") {
+    return send(res, 404, { message: "not found" });
+  }
+
+  // Transfers
+  if (pathname === "/inventory/transfers" && method === "GET") {
+    const status = searchParams.get("status");
+    const transfers = db.transfers
+      .map((t) => t.transfer)
+      .filter((t) => !status || t.status === status);
+    return send(res, 200, { transfers, total: transfers.length });
+  }
+  if (pathname === "/inventory/transfers" && method === "POST") {
+    const body = await readBody(req);
+    const id = randomUUID();
+    const transfer = {
+      id,
+      reference: body.reference ?? null,
+      fromLocationId: body.fromLocationId,
+      toLocationId: body.toLocationId,
+      status: "draft",
+      note: body.note ?? null,
+      sentAt: null,
+      receivedAt: null,
+      closedAt: null,
+    };
+    const lines = (body.lines ?? []).map((l) => ({
+      id: randomUUID(),
+      transferId: id,
+      variantId: l.variantId,
+      batchId: l.batchId ?? null,
+      serialId: l.serialId ?? null,
+      qtyMilli: l.qtyMilli,
+      receivedQtyMilli: 0,
+      discrepancyReason: null,
+      note: l.note ?? null,
+    }));
+    db.transfers.push({ transfer, lines });
+    return send(res, 201, { transfer, lines });
+  }
+  const transferMatch = pathname.match(
+    /^\/inventory\/transfers\/([^/]+)(\/(send|receive|close|cancel))?$/,
+  );
+  if (transferMatch) {
+    const rec = db.transfers.find((t) => t.transfer.id === transferMatch[1]);
+    if (!rec) return send(res, 404, { message: "not found" });
+    const verb = transferMatch[3];
+    if (!verb && method === "GET") return send(res, 200, rec);
+    if (verb === "send") rec.transfer.status = "sent";
+    if (verb === "cancel") rec.transfer.status = "cancelled";
+    if (verb === "receive") {
+      const body = await readBody(req);
+      for (const r of body.lines ?? []) {
+        const line = rec.lines.find((l) => l.id === r.lineId);
+        if (line)
+          line.receivedQtyMilli = Math.min(line.qtyMilli, line.receivedQtyMilli + r.receivedMilli);
+      }
+      if (rec.lines.every((l) => l.receivedQtyMilli >= l.qtyMilli))
+        rec.transfer.status = "received";
+    }
+    if (verb === "close") {
+      const body = await readBody(req);
+      for (const l of rec.lines)
+        if (l.receivedQtyMilli < l.qtyMilli) l.discrepancyReason = body.discrepancyReason ?? "";
+      rec.transfer.status = "closed";
+    }
+    return send(res, 200, rec);
+  }
+
+  // Stock-takes
+  if (pathname === "/inventory/stock-counts" && method === "GET") {
+    const counts = db.counts.map((c) => c.count);
+    return send(res, 200, { counts, total: counts.length });
+  }
+  if (pathname === "/inventory/stock-counts" && method === "POST") {
+    const body = await readBody(req);
+    const id = randomUUID();
+    const count = {
+      id,
+      reference: body.reference ?? null,
+      locationId: body.locationId,
+      scope: body.scope ?? "full",
+      scopeRef: body.scopeRef ?? null,
+      status: "draft",
+      note: body.note ?? null,
+      frozenAt: null,
+      approvedAt: null,
+    };
+    db.counts.push({ count, lines: [], entries: {} });
+    return send(res, 201, { count, lines: [] });
+  }
+  const countMatch = pathname.match(
+    /^\/inventory\/stock-counts\/([^/]+)(\/(freeze|entries|review|approve|cancel))?$/,
+  );
+  if (countMatch) {
+    const rec = db.counts.find((c) => c.count.id === countMatch[1]);
+    if (!rec) return send(res, 404, { message: "not found" });
+    const verb = countMatch[3];
+    const withVariance = () => ({
+      count: rec.count,
+      lines: rec.lines.map((l) => ({
+        ...l,
+        varianceQtyMilli: l.countedQtyMilli - l.snapshotQtyMilli,
+      })),
+    });
+    if (!verb && method === "GET") return send(res, 200, withVariance());
+    if (verb === "freeze") {
+      rec.count.status = "counting";
+      rec.count.frozenAt = new Date().toISOString();
+    }
+    if (verb === "entries") {
+      const body = await readBody(req);
+      for (const e of body.entries ?? []) {
+        const key = `${e.variantId}:${e.batchId ?? ""}`;
+        rec.entries[key] = rec.entries[key] ?? {};
+        rec.entries[key]["c"] = e.qtyMilli; // single counter in the mock
+        let line = rec.lines.find(
+          (l) => l.variantId === e.variantId && (l.batchId ?? "") === (e.batchId ?? ""),
+        );
+        if (!line) {
+          line = {
+            id: randomUUID(),
+            countId: rec.count.id,
+            variantId: e.variantId,
+            batchId: e.batchId ?? null,
+            snapshotQtyMilli: 0,
+            countedQtyMilli: 0,
+          };
+          rec.lines.push(line);
+        }
+        line.countedQtyMilli = Object.values(rec.entries[key]).reduce((s, v) => s + q(v), 0);
+      }
+    }
+    if (verb === "review") rec.count.status = "review";
+    if (verb === "approve") {
+      rec.count.status = "approved";
+      rec.count.approvedAt = new Date().toISOString();
+    }
+    if (verb === "cancel") rec.count.status = "cancelled";
+    return send(res, 200, withVariance());
   }
 
   // --- T12 user management, invitations, impersonation and 2FA auth ---

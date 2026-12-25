@@ -3,11 +3,15 @@ import {
   AdjustStockResponse,
   AllocateFefoQuery,
   AllocateFefoResponse,
+  ApproveCountBody,
   BatchResponse,
+  CloseTransferBody,
   ConflictResponse,
   CostResponse,
   CreateBatchBody,
   CreateSerialBody,
+  CreateStockCountBody,
+  CreateTransferBody,
   LevelQuery,
   LevelResponse,
   ListBatchesQuery,
@@ -16,12 +20,19 @@ import {
   ListConflictsResponse,
   ListLevelsQuery,
   ListLevelsResponse,
+  ListMovementsQuery,
+  ListMovementsResponse,
   ListSerialsQuery,
   ListSerialsResponse,
+  ListStockCountsQuery,
+  ListStockCountsResponse,
+  ListTransfersQuery,
+  ListTransfersResponse,
   LowStockQuery,
   LowStockResponse,
   NegativeStockResponse,
   RecallTraceResponse,
+  ReceiveTransferBody,
   RecordMovementsBody,
   RecordMovementsResponse,
   ReorderPointResponse,
@@ -33,12 +44,20 @@ import {
   SerialResponse,
   SetReorderPointBody,
   SetSerialStatusBody,
+  StockCountResponse,
+  SubmitCountBody,
+  TransferResponse,
   VerifyLevelsResponse,
   WarrantyLookupQuery,
   WarrantyLookupResponse,
 } from "@comdigit/contracts";
 import { type AnyRouteDef, defineRoute } from "../../registry/define-route.js";
 import * as svc from "./service.js";
+// Transfers and stock-takes (T19) depend on the service's ledger primitives, so
+// they are imported directly here (not re-exported through ./service) to keep the
+// module's dependency graph acyclic.
+import * as counts from "./stock-counts.js";
+import * as transfers from "./transfers.js";
 
 /**
  * The `inventory` module's routes (T17). Inventory is always-on spine, so there
@@ -50,6 +69,12 @@ import * as svc from "./service.js";
 
 const READ = { module: "inventory", permission: "inventory.read", rateClass: "read" } as const;
 const WRITE = { module: "inventory", permission: "inventory.manage", rateClass: "write" } as const;
+/** Stock-take variance approval is a sensitive action with its own permission (T19). */
+const APPROVE = {
+  module: "inventory",
+  permission: "inventory.approve_variance",
+  rateClass: "write",
+} as const;
 
 const routes: AnyRouteDef[] = [
   // --- Movements -----------------------------------------------------------
@@ -64,6 +89,21 @@ const routes: AnyRouteDef[] = [
       ctx.reply.code(201);
       return { results: await svc.recordMovements(ctx, i.body.movements) };
     },
+  }),
+
+  defineRoute({
+    method: "GET",
+    url: "/inventory/movements",
+    ...READ,
+    summary: "The movement history (append-only ledger), optionally by variant and/or location.",
+    schema: { query: ListMovementsQuery, response: ListMovementsResponse },
+    handler: async (ctx, i) =>
+      svc.listMovements(ctx, {
+        variantId: i.query.variantId,
+        locationId: i.query.locationId,
+        limit: i.query.limit ?? 50,
+        offset: i.query.offset ?? 0,
+      }),
   }),
 
   // --- Levels --------------------------------------------------------------
@@ -288,6 +328,148 @@ const routes: AnyRouteDef[] = [
     handler: async (ctx, i) => ({
       conflict: await svc.resolveSerialConflict(ctx, i.params.id, i.body.resolution),
     }),
+  }),
+
+  // --- Transfers (T19) -----------------------------------------------------
+  defineRoute({
+    method: "GET",
+    url: "/inventory/transfers",
+    ...READ,
+    summary: "List transfers (by status and/or a location on either end).",
+    schema: { query: ListTransfersQuery, response: ListTransfersResponse },
+    handler: async (ctx, i) =>
+      transfers.listTransfers(ctx, {
+        status: i.query.status,
+        locationId: i.query.locationId,
+        limit: i.query.limit ?? 100,
+        offset: i.query.offset ?? 0,
+      }),
+  }),
+  defineRoute({
+    method: "POST",
+    url: "/inventory/transfers",
+    ...WRITE,
+    summary: "Create a draft transfer with its lines (requires the transfers module).",
+    schema: { body: CreateTransferBody, response: TransferResponse },
+    handler: async (ctx, i) => {
+      ctx.reply.code(201);
+      return transfers.createTransfer(ctx, i.body);
+    },
+  }),
+  defineRoute({
+    method: "GET",
+    url: "/inventory/transfers/:id",
+    ...READ,
+    summary: "Get a transfer and its lines.",
+    schema: { params: ResourceParams, response: TransferResponse },
+    handler: async (ctx, i) => transfers.getTransfer(ctx, i.params.id),
+  }),
+  defineRoute({
+    method: "POST",
+    url: "/inventory/transfers/:id/send",
+    ...WRITE,
+    summary: "Send a draft transfer: out movements at the source + in-transit (expiry blocked).",
+    schema: { params: ResourceParams, response: TransferResponse },
+    handler: async (ctx, i) => transfers.sendTransfer(ctx, i.params.id),
+  }),
+  defineRoute({
+    method: "POST",
+    url: "/inventory/transfers/:id/receive",
+    ...WRITE,
+    summary: "Receive quantities against a sent transfer (partial allowed; in movements).",
+    schema: { params: ResourceParams, body: ReceiveTransferBody, response: TransferResponse },
+    handler: async (ctx, i) => transfers.receiveTransfer(ctx, i.params.id, i.body),
+  }),
+  defineRoute({
+    method: "POST",
+    url: "/inventory/transfers/:id/close",
+    ...WRITE,
+    summary: "Close a transfer; a short receipt records a discrepancy (reason required).",
+    schema: { params: ResourceParams, body: CloseTransferBody, response: TransferResponse },
+    handler: async (ctx, i) => transfers.closeTransfer(ctx, i.params.id, i.body.discrepancyReason),
+  }),
+  defineRoute({
+    method: "POST",
+    url: "/inventory/transfers/:id/cancel",
+    ...WRITE,
+    summary: "Cancel a draft transfer.",
+    schema: { params: ResourceParams, response: TransferResponse },
+    handler: async (ctx, i) => transfers.cancelTransfer(ctx, i.params.id),
+  }),
+
+  // --- Stock-takes (T19) ---------------------------------------------------
+  defineRoute({
+    method: "GET",
+    url: "/inventory/stock-counts",
+    ...READ,
+    summary: "List stock-takes (by status and/or location).",
+    schema: { query: ListStockCountsQuery, response: ListStockCountsResponse },
+    handler: async (ctx, i) =>
+      counts.listStockCounts(ctx, {
+        status: i.query.status,
+        locationId: i.query.locationId,
+        limit: i.query.limit ?? 100,
+        offset: i.query.offset ?? 0,
+      }),
+  }),
+  defineRoute({
+    method: "POST",
+    url: "/inventory/stock-counts",
+    ...WRITE,
+    summary: "Create a draft stock-take (full or by category/brand; requires stock-take module).",
+    schema: { body: CreateStockCountBody, response: StockCountResponse },
+    handler: async (ctx, i) => {
+      ctx.reply.code(201);
+      return counts.createStockCount(ctx, i.body);
+    },
+  }),
+  defineRoute({
+    method: "GET",
+    url: "/inventory/stock-counts/:id",
+    ...READ,
+    summary: "Get a stock-take with its lines and per-line variance (counted − snapshot).",
+    schema: { params: ResourceParams, response: StockCountResponse },
+    handler: async (ctx, i) => counts.getStockCount(ctx, i.params.id),
+  }),
+  defineRoute({
+    method: "POST",
+    url: "/inventory/stock-counts/:id/freeze",
+    ...WRITE,
+    summary: "Freeze a draft stock-take: snapshot the in-scope levels and begin counting.",
+    schema: { params: ResourceParams, response: StockCountResponse },
+    handler: async (ctx, i) => counts.freezeStockCount(ctx, i.params.id),
+  }),
+  defineRoute({
+    method: "POST",
+    url: "/inventory/stock-counts/:id/entries",
+    ...WRITE,
+    summary: "Submit this counter's tallies (merged across counters).",
+    schema: { params: ResourceParams, body: SubmitCountBody, response: StockCountResponse },
+    handler: async (ctx, i) => counts.submitCountEntries(ctx, i.params.id, i.body),
+  }),
+  defineRoute({
+    method: "POST",
+    url: "/inventory/stock-counts/:id/review",
+    ...WRITE,
+    summary: "Move a counting stock-take to review (freeze the tallies for approval).",
+    schema: { params: ResourceParams, response: StockCountResponse },
+    handler: async (ctx, i) => counts.reviewStockCount(ctx, i.params.id),
+  }),
+  defineRoute({
+    method: "POST",
+    url: "/inventory/stock-counts/:id/approve",
+    ...APPROVE,
+    summary: "Approve the variance: post count_variance movements and audit (approval permission).",
+    schema: { params: ResourceParams, body: ApproveCountBody, response: StockCountResponse },
+    handler: async (ctx, i) => counts.approveStockCount(ctx, i.params.id, i.body),
+  }),
+  defineRoute({
+    method: "POST",
+    url: "/inventory/stock-counts/:id/cancel",
+    ...WRITE,
+    summary: "Cancel a stock-take that has not been approved.",
+    schema: { params: ResourceParams, response: StockCountResponse },
+    handler: async (ctx, i) => counts.cancelStockCount(ctx, i.params.id),
   }),
 ];
 

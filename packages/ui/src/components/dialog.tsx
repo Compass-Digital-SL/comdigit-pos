@@ -45,6 +45,9 @@ export const DialogContent = forwardRef<
       className={cn(
         "fixed left-1/2 top-1/2 z-40 grid w-full max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4",
         "border border-border bg-card p-6 text-card-foreground shadow-lg sm:rounded-lg",
+        // Scroll within the dialog when its content is taller than the viewport, so
+        // actions below a long body (e.g. a stock-take tally) stay reachable.
+        "max-h-[100dvh] overflow-y-auto sm:max-h-[90vh]",
         // Full-height sheet on phone, centred card from tablet up.
         "max-sm:h-full max-sm:max-w-none max-sm:translate-y-0 max-sm:top-0 max-sm:rounded-none",
         className,
