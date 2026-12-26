@@ -8,6 +8,7 @@ import type {
 } from "@comdigit/contracts";
 import { isValidSerialNumber } from "@comdigit/core";
 import { ApiError, BadRequestError, ConflictError, NotFoundError } from "../../errors.js";
+import { assertLocationAllowed, permittedLocations } from "../../location-scope.js";
 import type { RouteContext } from "../../registry/define-route.js";
 import { record as auditRecord } from "../audit/index.js";
 import { isModuleEnabled } from "../settings/index.js";
@@ -82,6 +83,20 @@ function asDbError(err: unknown): never {
   throw err;
 }
 
+/** 403 for a serial held at another location. One at no location yet is open to all. */
+function assertSerialAllowed(ctx: RouteContext, locationId: string | null): void {
+  if (locationId) assertLocationAllowed(ctx, locationId);
+}
+
+/** Lock a serial for a change, after checking the caller may act where it is now. */
+async function lockSerial(ctx: RouteContext, id: string): Promise<void> {
+  const rows = (await ctx.tx`
+    select location_id from serials where id = ${id} for update
+  `) as unknown as { location_id: string | null }[];
+  if (!rows[0]) throw new NotFoundError(`serial ${id} not found`);
+  assertSerialAllowed(ctx, rows[0].location_id);
+}
+
 // --- CRUD ------------------------------------------------------------------
 
 export async function createSerial(ctx: RouteContext, body: CreateSerialBody): Promise<Serial> {
@@ -113,6 +128,7 @@ export async function getSerialById(ctx: RouteContext, id: string): Promise<Seri
       customer_id, customer_name, sold_at, warranty_start, warranty_end, note from serials where id = ${id}
   `) as unknown as SerialRow[];
   if (!rows[0]) throw new NotFoundError(`serial ${id} not found`);
+  assertSerialAllowed(ctx, rows[0].location_id);
   return toSerial(rows[0]);
 }
 
@@ -136,16 +152,19 @@ export async function listSerials(
 ): Promise<{ serials: Serial[]; total: number }> {
   const variant = args.variantId ?? null;
   const status = args.status ?? null;
+  const locs = permittedLocations(ctx);
   const totalRows = (await ctx.tx`
     select count(*)::int as n from serials
     where (${variant}::uuid is null or variant_id = ${variant})
       and (${status}::serial_status is null or status = ${status})
+      and (${locs}::uuid[] is null or location_id is null or location_id = any(${locs}::uuid[]))
   `) as unknown as { n: number }[];
   const rows = (await ctx.tx`
     select id, variant_id, serial, serial_type, status, location_id, sale_id,
       customer_id, customer_name, sold_at, warranty_start, warranty_end, note from serials
     where (${variant}::uuid is null or variant_id = ${variant})
       and (${status}::serial_status is null or status = ${status})
+      and (${locs}::uuid[] is null or location_id is null or location_id = any(${locs}::uuid[]))
     order by serial asc limit ${args.limit} offset ${args.offset}
   `) as unknown as SerialRow[];
   return { serials: rows.map(toSerial), total: totalRows[0]?.n ?? 0 };
@@ -172,6 +191,7 @@ export async function sellSerial(
   body: SellSerialBody,
 ): Promise<Serial> {
   await assertSerialsEnabled(ctx);
+  await lockSerial(ctx, id);
 
   let warrantyEnd = body.warrantyEnd ?? null;
   const warrantyStart = body.warrantyStart ?? null;
@@ -201,14 +221,8 @@ export async function sellSerial(
       customer_id, customer_name, sold_at, warranty_start, warranty_end, note
   `) as unknown as SerialRow[];
 
-  if (!rows[0]) {
-    // Either it does not exist (404) or it is already sold (409 — can't sell twice).
-    const existing = (await ctx.tx`select status from serials where id = ${id}`) as unknown as {
-      status: string;
-    }[];
-    if (!existing[0]) throw new NotFoundError(`serial ${id} not found`);
-    throw new ConflictError("That serial is already sold.", "serial-already-sold");
-  }
+  // The row exists (locked above), so no match means it is already sold.
+  if (!rows[0]) throw new ConflictError("That serial is already sold.", "serial-already-sold");
   return toSerial(rows[0]);
 }
 
@@ -218,6 +232,7 @@ export async function setSerialStatus(
   body: SetSerialStatusBody,
 ): Promise<Serial> {
   await assertSerialsEnabled(ctx);
+  await lockSerial(ctx, id);
   const rows = (await ctx.tx`
     update serials set status = ${body.status},
       location_id = ${body.locationId ?? ctx.tx`location_id`},
@@ -254,11 +269,15 @@ export async function serialHistory(
 ): Promise<{ serial: Serial; movements: Movement[] }> {
   const row = await findBySerial(ctx, serial);
   if (!row) throw new NotFoundError(`serial ${serial} not found`);
+  assertSerialAllowed(ctx, row.location_id);
+  const locs = permittedLocations(ctx);
   const movements = (await ctx.tx`
     select id, variant_id, location_id, batch_id, serial_id,
       (qty_milli * 1000)::bigint as qty_milli, unit_cost_minor, currency, reason,
       ref_type, ref_id, note, occurred_at
-    from stock_movements where serial_id = ${row.id} order by occurred_at asc, row_version asc
+    from stock_movements
+    where serial_id = ${row.id} and (${locs}::uuid[] is null or location_id = any(${locs}::uuid[]))
+    order by occurred_at asc, row_version asc
   `) as unknown as MovementRow[];
   return {
     serial: toSerial(row),
@@ -291,6 +310,7 @@ export interface WarrantyLookup {
 export async function warrantyLookup(ctx: RouteContext, serial: string): Promise<WarrantyLookup> {
   const row = await findBySerial(ctx, serial);
   if (!row) throw new NotFoundError(`serial ${serial} not found`);
+  assertSerialAllowed(ctx, row.location_id);
   const s = toSerial(row);
   const today = new Date().toISOString().slice(0, 10);
   const inWarranty = s.warrantyEnd != null && s.warrantyEnd >= today;
@@ -358,11 +378,14 @@ export async function listSerialConflicts(
   status?: "open" | "resolved",
 ): Promise<SerialConflict[]> {
   const st = status ?? null;
+  const locs = permittedLocations(ctx);
   const rows = (await ctx.tx`
-    select id, serial, serial_id, reason, status, details, resolution, resolved_at
-    from serial_conflicts
-    where (${st}::serial_conflict_status is null or status = ${st})
-    order by created_at desc limit 1000
+    select c.id, c.serial, c.serial_id, c.reason, c.status, c.details, c.resolution, c.resolved_at
+    from serial_conflicts c
+    left join serials s on s.id = c.serial_id
+    where (${st}::serial_conflict_status is null or c.status = ${st})
+      and (${locs}::uuid[] is null or s.location_id is null or s.location_id = any(${locs}::uuid[]))
+    order by c.created_at desc limit 1000
   `) as unknown as ConflictRow[];
   return rows.map(toConflict);
 }
@@ -373,20 +396,20 @@ export async function resolveSerialConflict(
   id: string,
   resolution: string,
 ): Promise<SerialConflict> {
+  const found = (await ctx.tx`
+    select s.location_id from serial_conflicts c
+    left join serials s on s.id = c.serial_id
+    where c.id = ${id}
+  `) as unknown as { location_id: string | null }[];
+  if (!found[0]) throw new NotFoundError(`serial conflict ${id} not found`);
+  assertSerialAllowed(ctx, found[0].location_id);
   const rows = (await ctx.tx`
     update serial_conflicts set status = 'resolved', resolution = ${resolution},
       resolved_by = ${ctx.userId ?? null}, resolved_at = now()
     where id = ${id} and status = 'open'
     returning id, serial, serial_id, reason, status, details, resolution, resolved_at
   `) as unknown as ConflictRow[];
-  if (!rows[0]) {
-    const exists =
-      (await ctx.tx`select status from serial_conflicts where id = ${id}`) as unknown as {
-        status: string;
-      }[];
-    if (!exists[0]) throw new NotFoundError(`serial conflict ${id} not found`);
-    throw new ConflictError("That conflict is already resolved.");
-  }
+  if (!rows[0]) throw new ConflictError("That conflict is already resolved.");
   await auditRecord(ctx.tx, ctx.tenantId, {
     action: "inventory.serial_conflict.resolve",
     entityType: "serial_conflict",

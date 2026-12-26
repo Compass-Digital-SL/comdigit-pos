@@ -7,6 +7,7 @@ import type {
 } from "@comdigit/contracts";
 import { allocateFefo, type BatchStock } from "@comdigit/core";
 import { ApiError, ConflictError, NotFoundError } from "../../errors.js";
+import { permittedLocations } from "../../location-scope.js";
 import type { RouteContext } from "../../registry/define-route.js";
 import { record as auditRecord } from "../audit/index.js";
 import { isModuleEnabled, resolveSettings } from "../settings/index.js";
@@ -323,16 +324,18 @@ export async function scanNearExpiry(
  * Given a batch, return its remaining stock by location and every sale drawn from
  * it (date, movement/sale reference, customer where known). Sale and customer refs
  * populate as sales (T23) and customers (T31) wire them; today the sale movements
- * carry `ref_id`/`ref_type` snapshots. Backed by the (tenant_id, batch_id) index.
+ * carry `ref_id`/`ref_type` snapshots. Only the caller's locations. Backed by the (tenant_id, batch_id) index.
  */
 export async function recallTrace(
   ctx: RouteContext,
   batchId: string,
 ): Promise<RecallTraceResponse> {
   const batch = await getBatch(ctx, batchId);
+  const locs = permittedLocations(ctx);
   const remainingRows = (await ctx.tx`
     select location_id, (sum(qty_milli) * 1000)::bigint as qty_milli
-    from stock_movements where batch_id = ${batchId}
+    from stock_movements
+    where batch_id = ${batchId} and (${locs}::uuid[] is null or location_id = any(${locs}::uuid[]))
     group by location_id having sum(qty_milli) <> 0
     order by location_id asc
   `) as unknown as { location_id: string; qty_milli: string }[];
@@ -340,6 +343,7 @@ export async function recallTrace(
     select id, location_id, (qty_milli * 1000)::bigint as qty_milli, occurred_at, ref_id
     from stock_movements
     where batch_id = ${batchId} and reason = 'sale'
+      and (${locs}::uuid[] is null or location_id = any(${locs}::uuid[]))
     order by occurred_at desc
     limit 5000
   `) as unknown as {

@@ -10,6 +10,7 @@ import type {
 } from "@comdigit/contracts";
 import { evaluateOversell, isReceiptReason, weightedAverageCost } from "@comdigit/core";
 import { BadRequestError } from "../../errors.js";
+import { permittedLocations } from "../../location-scope.js";
 import type { RouteContext } from "../../registry/define-route.js";
 import { record as auditRecord } from "../audit/index.js";
 import { assertNoExpiredOutbound } from "./batches.js";
@@ -221,16 +222,19 @@ export async function listLevels(
   args: ListLevelsArgs,
 ): Promise<{ levels: StockLevel[]; total: number }> {
   const loc = args.locationId ?? null;
+  const locs = permittedLocations(ctx);
   const variant = args.variantId ?? null;
   const totalRows = (await ctx.tx`
     select count(*)::int as n from stock_levels
     where (${loc}::uuid is null or location_id = ${loc})
+      and (${locs}::uuid[] is null or location_id = any(${locs}::uuid[]))
       and (${variant}::uuid is null or variant_id = ${variant})
   `) as unknown as { n: number }[];
   const rows = (await ctx.tx`
     select variant_id, location_id, (qty_milli * 1000)::bigint as qty_milli
     from stock_levels
     where (${loc}::uuid is null or location_id = ${loc})
+      and (${locs}::uuid[] is null or location_id = any(${locs}::uuid[]))
       and (${variant}::uuid is null or variant_id = ${variant})
     order by variant_id asc
     limit ${args.limit} offset ${args.offset}
@@ -240,9 +244,12 @@ export async function listLevels(
 
 /** Oversold positions (negative on-hand) for the negative-stock report (C1). */
 export async function negativeStock(ctx: RouteContext): Promise<StockLevel[]> {
+  const locs = permittedLocations(ctx);
   const rows = (await ctx.tx`
     select variant_id, location_id, (qty_milli * 1000)::bigint as qty_milli
-    from stock_levels where qty_milli < 0 order by qty_milli asc limit 1000
+    from stock_levels
+    where qty_milli < 0 and (${locs}::uuid[] is null or location_id = any(${locs}::uuid[]))
+    order by qty_milli asc limit 1000
   `) as unknown as LevelRow[];
   return rows.map(toLevel);
 }
@@ -375,6 +382,7 @@ export async function lowStock(
   locationId?: string | undefined,
 ): Promise<LowStockItem[]> {
   const loc = locationId ?? null;
+  const locs = permittedLocations(ctx);
   const rows = (await ctx.tx`
     select rp.variant_id, rp.location_id,
       (coalesce(sl.qty_milli, 0) * 1000)::bigint as qty_milli,
@@ -386,6 +394,7 @@ export async function lowStock(
     where rp.reorder_point_milli > 0
       and coalesce(sl.qty_milli, 0) <= rp.reorder_point_milli
       and (${loc}::uuid is null or rp.location_id = ${loc})
+      and (${locs}::uuid[] is null or rp.location_id = any(${locs}::uuid[]))
     order by qty_milli asc
     limit 1000
   `) as unknown as {
@@ -418,18 +427,22 @@ export interface LevelDrift {
  * level disagrees with the sum of its movements. The nightly worker job calls
  * this per tenant and raises a drift alert; a clean result is the invariant that
  * levels always equal the ledger sum (acceptance, also proven by the property
- * test). Read-only.
+ * test). Read-only. `locs` limits it to some locations; the job checks them all.
  */
 export async function verifyStockLevels(
   tx: RouteContext["tx"],
+  locs: string[] | null = null,
 ): Promise<{ ok: boolean; checked: number; drift: LevelDrift[] }> {
   const rows = (await tx`
     with ledger as (
       select variant_id, location_id, coalesce(sum(qty_milli), 0) as qty_milli
-      from stock_movements group by variant_id, location_id
+      from stock_movements
+      where (${locs}::uuid[] is null or location_id = any(${locs}::uuid[]))
+      group by variant_id, location_id
     ),
     levels as (
       select variant_id, location_id, qty_milli from stock_levels
+      where (${locs}::uuid[] is null or location_id = any(${locs}::uuid[]))
     ),
     merged as (
       select

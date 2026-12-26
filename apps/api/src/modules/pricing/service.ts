@@ -11,6 +11,7 @@ import type {
   UpdatePricingSettings,
 } from "@comdigit/contracts";
 import { ApiError, BadRequestError, ConflictError, NotFoundError } from "../../errors.js";
+import { assertLocationAllowed, permittedLocations } from "../../location-scope.js";
 import type { RouteContext } from "../../registry/define-route.js";
 import { isModuleEnabled } from "../settings/index.js";
 
@@ -172,17 +173,30 @@ const toPrice = (r: PriceRow): Price => ({
   archivedAt: iso(r.archived_at),
 });
 
+/** The caller's locations' prices, plus the default prices every location uses. */
 export async function listPrices(ctx: RouteContext, variantId: string): Promise<Price[]> {
+  const locs = permittedLocations(ctx);
   const rows = (await ctx.tx`
     select id, variant_id, price_level_id, location_id, unit_id, customer_level_id,
            effective_from, effective_to, unit_price, currency, archived_at
     from prices where variant_id = ${variantId} and archived_at is null
+      and (${locs}::uuid[] is null or location_id is null or location_id = any(${locs}::uuid[]))
     order by effective_from desc limit 1000
   `) as unknown as PriceRow[];
   return rows.map(toPrice);
 }
 
+/** Check the caller may change a price; one with no location applies at every one. */
+async function assertPriceAllowed(ctx: RouteContext, id: string): Promise<void> {
+  const rows = (await ctx.tx`
+    select location_id from prices where id = ${id}
+  `) as unknown as { location_id: string | null }[];
+  if (!rows[0]) throw new NotFoundError(`price ${id} not found`);
+  assertLocationAllowed(ctx, rows[0].location_id);
+}
+
 export async function createPrice(ctx: RouteContext, body: CreatePrice): Promise<Price> {
+  assertLocationAllowed(ctx, body.locationId ?? null);
   if (body.priceLevelId && !(await enabled(ctx, "price-levels")))
     throw new FeatureDisabledError("priceLevelId", "price-levels");
   if (body.customerLevelId && !(await enabled(ctx, "price-levels")))
@@ -218,6 +232,7 @@ export async function updatePrice(
   id: string,
   body: UpdatePrice,
 ): Promise<Price> {
+  await assertPriceAllowed(ctx, id);
   try {
     const rows = (await ctx.tx`
       update prices set
@@ -236,6 +251,7 @@ export async function updatePrice(
 }
 
 export async function archivePrice(ctx: RouteContext, id: string): Promise<Price> {
+  await assertPriceAllowed(ctx, id);
   const rows = (await ctx.tx`
     update prices set archived_at = now() where id = ${id}
     returning id, variant_id, price_level_id, location_id, unit_id, customer_level_id,
