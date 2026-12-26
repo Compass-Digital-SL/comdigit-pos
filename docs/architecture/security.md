@@ -81,14 +81,14 @@ Every task updates the rows it touches: set **Status** (`todo` / `partial` / `do
 | No secrets in repo; gitleaks pre-commit + CI | T02/T03 | done | pre-commit hook in `lefthook.yml`; CI `gitleaks` job scans full history (`.github/workflows/ci.yml`) |
 | Per-customer secrets generated at provisioning; stored root-only on the server | T06 | done | `apps/agent/src/secrets.ts` (`generateCustomerSecrets` CSPRNG) + `commands.ts` writes `.env` mode 0600; `secrets.test.ts` (independence, URL-safe, no migrator leak) |
 | Licence and release signing keys offline; never in CI | T06/T10 | partial | Release: staging signed with a dedicated `STAGING_RELEASE_SIGNING_KEY` secret (lower trust); beta/stable/security-only signed offline (release.yml, T03). Agent embeds only the public key (`AGENT_RELEASE_PUBLIC_KEY`); `bundle.yml` signing step guarded. Licence keys = T10 |
-| Containers run as non-root, read-only rootfs where possible | T05/T06 | partial | `apps/api/Dockerfile` + `apps/agent/Dockerfile` run as `node` (non-root); `infra/compose/customer.compose.template.yml` api `read_only: true` + tmpfs, `cap_drop: ALL`, `no-new-privileges`. Trivy image scan wired in `.github/workflows/bundle.yml` (fail HIGH/CRITICAL). Prod-only prune of the images = follow-up |
+| Containers run as non-root, read-only rootfs where possible | T05/T06 | partial | `apps/api/Dockerfile` + `apps/agent/Dockerfile` run as `node` (non-root); `infra/compose/customer.compose.template.yml` api `read_only: true` + tmpfs, `cap_drop: ALL`, `no-new-privileges`. Trivy image scan wired in `.github/workflows/bundle.yml` (fail on HIGH/CRITICAL with a fix available; `--ignore-unfixed`). Images carry production dependencies only and no npm |
 
 ## Supply chain
 | Item | Owner | Status | Evidence |
 |---|---|---|---|
 | pnpm `minimumReleaseAge` (7 days), install-script allowlist (`allowBuilds`, pnpm 11's renamed `onlyBuiltDependencies`), `strictPeerDependencies`, committed lockfile | T02 | done | `pnpm-workspace.yaml`; `--frozen-lockfile` enforced in CI (T03) |
 | Module boundaries enforced by dependency-cruiser (`pnpm run boundaries`) | T02 | done | `.dependency-cruiser.cjs`; fixture + planted-violation tests |
-| osv-scanner, Semgrep CE, Trivy in CI; fail on high/critical | T03 | done | CI jobs `osv-scanner`, `semgrep`, `trivy` (fail on HIGH/CRITICAL). Trivy = fs/secret/misconfig now; image scan with T06 |
+| osv-scanner, Semgrep CE, Trivy in CI; fail on high/critical | T03 | done | CI jobs `osv-scanner`, `semgrep`, `trivy` (fail on HIGH/CRITICAL). Trivy = fs/secret/misconfig in CI; image scan in `bundle.yml` ignores CVEs with no released fix; dated, path-limited exceptions in `infra/trivy-image-ignore.yaml` |
 | Renovate grouping; majors reviewed manually | T03 | done | `renovate.json`: grouped non-major, majors need dashboard approval, 7-day minimumReleaseAge, security alerts bypass age |
 | Signed release bundles verified by the agent | T06 | done | `apps/agent/src/signing.ts` (Ed25519 verify, `verifyOrThrow`) + `release-store.ts` (`fetchVerifiedManifest` verifies before parse) + `manifest.ts` (expand-only enforced); `signing.test.ts`, `release-store.test.ts` (tampered manifest/wrong key/bad length refused) |
 | Signed Windows installer and Android AAB | T21/T28/T46 | todo | |
