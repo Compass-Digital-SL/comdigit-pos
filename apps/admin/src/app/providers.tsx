@@ -1,19 +1,21 @@
 "use client";
 
-import { createApiClient } from "@comdigit/sdk";
-import { ApiProvider } from "@comdigit/sdk/react";
-import { HotkeyProvider, ToastProvider } from "@comdigit/ui";
-import { type ReactNode, useEffect, useMemo } from "react";
+import { ToastProvider } from "@comdigit/ui";
+import { type ReactNode, useEffect } from "react";
 
 /**
- * Client providers shared by every route: the typed API client (pointed at the
- * same-origin BFF proxy), TanStack Query, the toast region and the global
- * hotkey registry that powers `Ctrl+K`. The service worker is registered here
- * for the installable/offline PWA shell.
+ * Global providers for every route, public auth screens included: the toast
+ * region (used by the sign-in/reset/invite forms) and the service-worker
+ * registration for the installable/offline PWA shell.
+ *
+ * The typed API client (TanStack Query + `@comdigit/sdk`) and the global hotkey
+ * registry are NOT here: they are only needed behind authentication, so they
+ * live in the `(app)` group layout (`AppProviders`). Keeping them out of the
+ * public auth routes trims the JS the sign-in screen downloads and hydrates,
+ * protecting the mobile LCP budget (performance-budgets.md: admin LCP ≤ 2.0 s —
+ * route-level code splitting).
  */
 export function Providers({ children }: { children: ReactNode }) {
-  const client = useMemo(() => createApiClient({ baseUrl: "/bff" }), []);
-
   useEffect(() => {
     if (process.env.NODE_ENV !== "production") return;
     if (!("serviceWorker" in navigator)) return;
@@ -22,11 +24,5 @@ export function Providers({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  return (
-    <ApiProvider client={client}>
-      <HotkeyProvider>
-        <ToastProvider>{children}</ToastProvider>
-      </HotkeyProvider>
-    </ApiProvider>
-  );
+  return <ToastProvider>{children}</ToastProvider>;
 }
