@@ -134,6 +134,17 @@ export const ListLevelsQuery = z.object({
 });
 export const LevelQuery = z.object({ variantId: uuid, locationId: uuid });
 
+export const ListMovementsQuery = z.object({
+  variantId: uuid.optional(),
+  locationId: uuid.optional(),
+  limit: z.coerce.number().int().min(1).max(500).optional(),
+  offset: z.coerce.number().int().min(0).optional(),
+});
+export const ListMovementsResponse = z.object({
+  movements: z.array(Movement),
+  total: z.number().int(),
+});
+
 // --- Cost ------------------------------------------------------------------
 
 export const VariantCost = z.object({
@@ -361,6 +372,166 @@ export const AllocateFefoResponse = z.object({
   blockExpired: z.boolean(),
 });
 export type AllocateFefoResponse = z.infer<typeof AllocateFefoResponse>;
+
+// --- Transfers (T19) --------------------------------------------------------
+
+export const TransferStatus = z.enum(["draft", "sent", "received", "closed", "cancelled"]);
+export type TransferStatus = z.infer<typeof TransferStatus>;
+
+export const TransferLine = z.object({
+  id: uuid,
+  transferId: uuid,
+  variantId: uuid,
+  batchId: uuid.nullable(),
+  serialId: uuid.nullable(),
+  /** Dispatched quantity in milli units. */
+  qtyMilli,
+  /** Quantity accepted at the destination so far. */
+  receivedQtyMilli: qtyMilli,
+  discrepancyReason: z.string().nullable(),
+  note: z.string().nullable(),
+});
+export type TransferLine = z.infer<typeof TransferLine>;
+
+export const Transfer = z.object({
+  id: uuid,
+  reference: z.string().nullable(),
+  fromLocationId: uuid,
+  toLocationId: uuid,
+  status: TransferStatus,
+  note: z.string().nullable(),
+  sentAt: z.string().nullable(),
+  receivedAt: z.string().nullable(),
+  closedAt: z.string().nullable(),
+});
+export type Transfer = z.infer<typeof Transfer>;
+
+export const TransferResponse = z.object({ transfer: Transfer, lines: z.array(TransferLine) });
+
+export const CreateTransferLine = z.object({
+  variantId: uuid,
+  batchId: uuid.optional(),
+  serialId: uuid.optional(),
+  /** Quantity to transfer, in milli units (> 0). */
+  qtyMilli: z.number().int().positive(),
+  note,
+});
+export const CreateTransferBody = z.object({
+  fromLocationId: uuid,
+  toLocationId: uuid,
+  reference: z.string().max(64).optional(),
+  note,
+  lines: z.array(CreateTransferLine).min(1).max(500),
+});
+export type CreateTransferBody = z.infer<typeof CreateTransferBody>;
+
+/** Receive a transfer: accept a quantity against each named line (partial allowed). */
+export const ReceiveTransferLine = z.object({
+  lineId: uuid,
+  /** Quantity accepted now, in milli units (> 0, ≤ what is still in transit). */
+  receivedMilli: z.number().int().positive(),
+});
+export const ReceiveTransferBody = z.object({
+  lines: z.array(ReceiveTransferLine).min(1).max(500),
+  /** Required when the receipt leaves any line short of what was sent. */
+  discrepancyReason: z.string().max(2000).optional(),
+});
+export type ReceiveTransferBody = z.infer<typeof ReceiveTransferBody>;
+
+/** Close a transfer; a reason is required when any line was received short of sent. */
+export const CloseTransferBody = z.object({ discrepancyReason: z.string().max(2000).optional() });
+export type CloseTransferBody = z.infer<typeof CloseTransferBody>;
+
+export const ListTransfersQuery = z.object({
+  status: TransferStatus.optional(),
+  locationId: uuid.optional(),
+  limit: z.coerce.number().int().min(1).max(500).optional(),
+  offset: z.coerce.number().int().min(0).optional(),
+});
+export const ListTransfersResponse = z.object({
+  transfers: z.array(Transfer),
+  total: z.number().int(),
+});
+
+// --- Stock-takes (T19) ------------------------------------------------------
+
+export const StockCountScope = z.enum(["full", "category", "brand"]);
+export type StockCountScope = z.infer<typeof StockCountScope>;
+export const StockCountStatus = z.enum(["draft", "counting", "review", "approved", "cancelled"]);
+export type StockCountStatus = z.infer<typeof StockCountStatus>;
+
+export const StockCount = z.object({
+  id: uuid,
+  reference: z.string().nullable(),
+  locationId: uuid,
+  scope: StockCountScope,
+  scopeRef: uuid.nullable(),
+  status: StockCountStatus,
+  note: z.string().nullable(),
+  frozenAt: z.string().nullable(),
+  approvedAt: z.string().nullable(),
+});
+export type StockCount = z.infer<typeof StockCount>;
+
+export const StockCountLine = z.object({
+  id: uuid,
+  countId: uuid,
+  variantId: uuid,
+  batchId: uuid.nullable(),
+  /** Expected quantity frozen at the start of the count. */
+  snapshotQtyMilli: qtyMilli,
+  /** Merged counted quantity across all counters. */
+  countedQtyMilli: qtyMilli,
+  /** Counted − snapshot (signed); the delta posted on approval. */
+  varianceQtyMilli: qtyMilli,
+});
+export type StockCountLine = z.infer<typeof StockCountLine>;
+
+export const StockCountResponse = z.object({
+  count: StockCount,
+  lines: z.array(StockCountLine),
+});
+
+export const CreateStockCountBody = z
+  .object({
+    locationId: uuid,
+    scope: StockCountScope.default("full"),
+    /** Category or brand id when the scope is not `full`. */
+    scopeRef: uuid.optional(),
+    reference: z.string().max(64).optional(),
+    note,
+  })
+  .refine((b) => (b.scope === "full" ? !b.scopeRef : !!b.scopeRef), {
+    message: "scopeRef is required for a category/brand count and forbidden for a full count",
+    path: ["scopeRef"],
+  });
+export type CreateStockCountBody = z.infer<typeof CreateStockCountBody>;
+
+/** A counter submits (merges) tallies for the lines they counted. +1 per scan client-side. */
+export const CountEntryInput = z.object({
+  variantId: uuid,
+  batchId: uuid.optional(),
+  /** This counter's tally for the line, in milli units (≥ 0; replaces their prior tally). */
+  qtyMilli: z.number().int().nonnegative(),
+});
+export const SubmitCountBody = z.object({
+  entries: z.array(CountEntryInput).min(1).max(1000),
+});
+export type SubmitCountBody = z.infer<typeof SubmitCountBody>;
+
+export const ApproveCountBody = z.object({ note });
+export type ApproveCountBody = z.infer<typeof ApproveCountBody>;
+
+export const ListStockCountsQuery = z.object({
+  status: StockCountStatus.optional(),
+  locationId: uuid.optional(),
+  limit: z.coerce.number().int().min(1).max(500).optional(),
+  offset: z.coerce.number().int().min(0).optional(),
+});
+export const ListStockCountsResponse = z.object({
+  counts: z.array(StockCount),
+  total: z.number().int(),
+});
 
 // --- Level verification (nightly job surface) ------------------------------
 

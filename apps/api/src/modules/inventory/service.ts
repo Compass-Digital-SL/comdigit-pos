@@ -238,6 +238,37 @@ export async function listLevels(
   return { levels: rows.map(toLevel), total: totalRows[0]?.n ?? 0 };
 }
 
+export interface ListMovementsArgs {
+  variantId?: string | undefined;
+  locationId?: string | undefined;
+  limit: number;
+  offset: number;
+}
+/** The movement history, most recent first, optionally by variant and/or location. */
+export async function listMovements(
+  ctx: RouteContext,
+  args: ListMovementsArgs,
+): Promise<{ movements: Movement[]; total: number }> {
+  const variant = args.variantId ?? null;
+  const loc = args.locationId ?? null;
+  const totalRows = (await ctx.tx`
+    select count(*)::int as n from stock_movements
+    where (${variant}::uuid is null or variant_id = ${variant})
+      and (${loc}::uuid is null or location_id = ${loc})
+  `) as unknown as { n: number }[];
+  const rows = (await ctx.tx`
+    select id, variant_id, location_id, batch_id, serial_id,
+      (qty_milli * 1000)::bigint as qty_milli, unit_cost_minor, currency, reason,
+      ref_type, ref_id, note, occurred_at
+    from stock_movements
+    where (${variant}::uuid is null or variant_id = ${variant})
+      and (${loc}::uuid is null or location_id = ${loc})
+    order by occurred_at desc, id desc
+    limit ${args.limit} offset ${args.offset}
+  `) as unknown as MovementRow[];
+  return { movements: rows.map(toMovement), total: totalRows[0]?.n ?? 0 };
+}
+
 /** Oversold positions (negative on-hand) for the negative-stock report (C1). */
 export async function negativeStock(ctx: RouteContext): Promise<StockLevel[]> {
   const rows = (await ctx.tx`
@@ -487,3 +518,7 @@ export {
   setSerialStatus,
   warrantyLookup,
 } from "./serials.js";
+// The transfer (T19) and stock-take (T19) surfaces are NOT re-exported here:
+// they depend on this file's ledger primitives (recordMovements/getCost), so
+// re-exporting them would make ./service and those files mutually dependent.
+// routes.ts and index.ts import them directly from ./transfers / ./stock-counts.

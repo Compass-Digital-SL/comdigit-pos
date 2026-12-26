@@ -29,6 +29,10 @@ export * from "./pricing.js";
 export * from "./qty.js";
 export * from "./rates.js";
 export * from "./rounding.js";
+// T19 — stock-take variance and multi-counter merge (pure).
+export * from "./stock-count.js";
 export * from "./tax.js";
 export * from "./tenancy.js";
+// T19 — transfer in-transit balance and receipt arithmetic (pure).
+export * from "./transfer.js";
 export * from "./units.js";

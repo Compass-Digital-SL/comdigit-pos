@@ -2,8 +2,8 @@
 
 > **Status:** the stock ledger, levels, weighted-average cost, adjustments,
 > reorder points and the **serial/IMEI and warranty** features (T17) are written
-> here. **Batches and expiry** (T18), **transfers and stock-takes** (T19) and
-> **goods received** (T33) get their own sections. Screenshots are added in T45.
+> here, along with **batches and expiry** (T18) and **transfers and stock-takes**
+> (T19). **Goods received** (T33) gets its own section. Screenshots are added in T45.
 
 Your stock is tracked as a **ledger**: every change — an opening balance, a sale,
 a return, an adjustment — is a line that is **added, never edited or deleted**. The
@@ -109,3 +109,55 @@ For a product recall, open the batch and run **recall trace**: it lists the batc
 **remaining stock by location** and **every sale** drawn from it (date and receipt
 reference; the customer where the sale recorded one). This is how you reach the
 right customers and pull the right stock when a lot is recalled.
+
+## 4.11 Transfers between locations
+
+A **transfer** moves stock from one location to another, with an **in-transit**
+state so the stock is never counted twice while it is on the road. Open
+**Inventory → Transfers → New transfer**, pick the **from** and **to** locations,
+scan or type each product and quantity, and save a **draft**. A transfer moves
+through four stages:
+
+- **Draft** — you are still building the list; nothing has left the source yet.
+- **Sent** — the stock leaves the source location and becomes **in transit**. A
+  serial or IMEI item is marked in-transit, so it cannot be sold at either end
+  while it travels. An expired batch is refused at this step.
+- **Received** — the destination confirms what arrived. You can receive **less**
+  than was sent (short delivery); the outstanding quantity stays in transit until
+  it arrives or the transfer is closed.
+- **Closed** — the transfer is finished. If less arrived than was sent, closing
+  asks for a **discrepancy reason** and records the shortfall as a loss (it is
+  written to the audit log).
+
+A draft can be **cancelled** before it is sent. Use the **transfer note** button to
+open a printable dispatch/receive note (print it or save it as a PDF from your
+browser) to travel with the goods.
+
+The **transfers** module must be enabled for your store; without it the screen is
+hidden and the stock stays put.
+
+## 4.12 Stock-takes (counting stock)
+
+A **stock-take** counts what is physically on the shelf and compares it against
+what the ledger expects, so you can correct drift. Open **Inventory → Stock-takes
+→ New stock-take**, choose the **location** and a **scope** — the **whole**
+location, or just one **category** or **brand** — and save a draft. A stock-take
+moves through:
+
+- **Draft** — set up, not yet counting.
+- **Counting** — **freeze** takes a snapshot of the expected quantities and opens
+  counting. Count by **scanning** each item: a desktop scanner or phone keyboard
+  (type the code, press Enter) or the **phone camera** ( **Camera scan** ). Every
+  scan adds **one**; adjust any line's number by hand if you need to. Several
+  people can count at once and their tallies add up. Sales that happen **after**
+  the freeze are preserved, so counting does not have to stop the shop.
+- **Review** — submit your count and send it for review. The **variance** report
+  shows, per item, the expected quantity, the counted quantity and the difference
+  (short in red, over in green).
+- **Approved** — a manager **approves the variance**. Only then is stock adjusted
+  to match the count, as ledger movements, and the approval is written to the
+  audit log. The person counting cannot approve their own count — approving a
+  variance is a separate, manager-level permission — so counting and sign-off stay
+  separate.
+
+The **stock-take** module must be enabled for your store.
