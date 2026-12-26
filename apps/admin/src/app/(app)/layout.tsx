@@ -3,6 +3,7 @@ import { getTranslations } from "next-intl/server";
 import type { ReactNode } from "react";
 import { getCapabilities, getLocations, UnauthenticatedError } from "../../lib/api";
 import { buildNavItems, buildSettingsSections } from "../../lib/nav";
+import { AppProviders } from "./app-providers";
 import { AppShell } from "./shell";
 
 export const dynamic = "force-dynamic";
@@ -26,14 +27,16 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   const settingsSections = buildSettingsSections(caps, (key) => t(key));
 
   return (
-    <AppShell
-      navItems={navItems}
-      settingsSections={settingsSections}
-      locations={locations}
-      activeLocationId={caps.locationId}
-      serviceStatus={caps.serviceStatus}
-    >
-      {children}
-    </AppShell>
+    <AppProviders>
+      <AppShell
+        navItems={navItems}
+        settingsSections={settingsSections}
+        locations={locations}
+        activeLocationId={caps.locationId}
+        serviceStatus={caps.serviceStatus}
+      >
+        {children}
+      </AppShell>
+    </AppProviders>
   );
 }
