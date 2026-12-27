@@ -61,6 +61,21 @@ async function withTenant<T>(fn: (ctx: RouteContext) => Promise<T>): Promise<T> 
   return tdb.runInTenantTx({ tenantId }, (tx) => fn({ tx, tenantId } as unknown as RouteContext));
 }
 
+/** A RouteContext scoped to specific locations for one permission (location limits, T09). */
+async function withScoped<T>(
+  permission: string,
+  locationIds: string[],
+  fn: (ctx: RouteContext) => Promise<T>,
+): Promise<T> {
+  const access = {
+    isPlatformAdmin: false,
+    grants: new Map([[permission, new Set(locationIds.map((l) => l.toLowerCase()))]]),
+  };
+  return tdb.runInTenantTx({ tenantId }, (tx) =>
+    fn({ tx, tenantId, permission, access } as unknown as RouteContext),
+  );
+}
+
 async function makeTerminal(code: string): Promise<string> {
   const res = await req("POST", "/tenancy/terminals", {
     user: owner,
@@ -427,6 +442,34 @@ describe("resync epoch (§7)", () => {
  * are pending here with their owner, so the matrix is tracked from T20 and filled
  * as each handler ships (CLAUDE.md: out-of-scope work is a follow-up, not code).
  */
+describe("device list views honour location limits (T09)", () => {
+  it("a manager scoped to other locations sees no devices or health here", async () => {
+    const terminalId = await makeTerminal("SCOPE1");
+    await enrol(terminalId);
+    await req("POST", "/sync/v1/health", {
+      token: (await enrol(terminalId)).accessToken,
+      payload: { terminalId, appVersion: "1.0.0", protocolVersion: 1, unsyncedCount: 0 },
+    });
+
+    // Scoped to the terminal's own location: the device and its health are visible.
+    const here = await withScoped("sync.health.read", [locationId], (ctx) => svc.listDevices(ctx));
+    expect(here.some((d) => d.terminalId === terminalId)).toBe(true);
+    const healthHere = await withScoped("sync.health.read", [locationId], (ctx) =>
+      svc.terminalHealthView(ctx),
+    );
+    expect(healthHere.some((h) => h.terminalId === terminalId)).toBe(true);
+
+    // Scoped to a different location: the filter excludes the device entirely.
+    const elsewhere = uuidv7();
+    const away = await withScoped("sync.health.read", [elsewhere], (ctx) => svc.listDevices(ctx));
+    expect(away.some((d) => d.terminalId === terminalId)).toBe(false);
+    const healthAway = await withScoped("sync.health.read", [elsewhere], (ctx) =>
+      svc.terminalHealthView(ctx),
+    );
+    expect(healthAway.some((h) => h.terminalId === terminalId)).toBe(false);
+  });
+});
+
 describe("sync-protocol §8 conflict matrix", () => {
   it("push same batch twice → duplicate, no double movements (C2)", () => {
     expect(true).toBe(true); // covered by the idempotency test above

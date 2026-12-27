@@ -22,7 +22,7 @@ import {
   planBatch,
 } from "@comdigit/core";
 import { BadRequestError, NotFoundError, UnauthorizedError } from "../../errors.js";
-import { assertLocationAllowed } from "../../location-scope.js";
+import { assertLocationAllowed, permittedLocations } from "../../location-scope.js";
 import type { RouteContext } from "../../registry/define-route.js";
 import { record as auditRecord } from "../audit/index.js";
 import { RevokedError, UpgradeRequiredError } from "./errors.js";
@@ -764,9 +764,16 @@ export async function getConfig(ctx: RouteContext, device: DeviceAuth): Promise<
 // --- Device administration (back office) ------------------------------------
 
 export async function listDevices(ctx: RouteContext): Promise<DeviceResponse[]> {
+  // Location-scoped managers only see devices at their permitted locations
+  // (null = all locations). Consistent with getDevice/revokeDevice.
+  const allowed = permittedLocations(ctx);
+  const locFilter = allowed ? ctx.tx`and t.location_id = any(${allowed})` : ctx.tx``;
   const rows = (await ctx.tx`
-    select terminal_id, status, last_seen_at, revoked_at, protocol_version
-      from device_credentials order by last_seen_at desc nulls last
+    select dc.terminal_id, dc.status, dc.last_seen_at, dc.revoked_at, dc.protocol_version
+      from device_credentials dc
+      join terminals t on t.id = dc.terminal_id
+      where true ${locFilter}
+      order by dc.last_seen_at desc nulls last
   `) as unknown as {
     terminal_id: string;
     status: "active" | "revoked";
@@ -972,12 +979,18 @@ export async function voidQuarantine(
 // --- Terminal health view & resync epoch (back office) ----------------------
 
 export async function terminalHealthView(ctx: RouteContext): Promise<TerminalHealthRow[]> {
+  // Location-scoped managers only see health for terminals at their permitted
+  // locations (null = all). Consistent with the device routes.
+  const allowed = permittedLocations(ctx);
+  const locFilter = allowed ? ctx.tx`and t.location_id = any(${allowed})` : ctx.tx``;
   const rows = (await ctx.tx`
-    select distinct on (terminal_id)
-      terminal_id, app_version, protocol_version, unsynced_count, oldest_unsynced_at,
-      clock_offset_ms, last_self_check_at, reported_at
-      from terminal_health
-      order by terminal_id, reported_at desc
+    select distinct on (th.terminal_id)
+      th.terminal_id, th.app_version, th.protocol_version, th.unsynced_count, th.oldest_unsynced_at,
+      th.clock_offset_ms, th.last_self_check_at, th.reported_at
+      from terminal_health th
+      join terminals t on t.id = th.terminal_id
+      where true ${locFilter}
+      order by th.terminal_id, th.reported_at desc
   `) as unknown as Record<string, unknown>[];
   return rows.map((r) => ({
     terminalId: r.terminal_id as string,
