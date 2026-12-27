@@ -7,6 +7,7 @@ import type {
   ListLocationsResponse,
   ListRolesResponse,
   ListUsersResponse,
+  RoleGrant,
   UserSummary,
 } from "@comdigit/contracts";
 import { ApiError } from "@comdigit/sdk";
@@ -29,6 +30,12 @@ import {
   useId,
   useState,
 } from "react";
+import {
+  toggleRole,
+  toggleRoleLocation,
+  toRoleGrants,
+  toRoleSelection,
+} from "../../../../lib/role-grants";
 
 const USERS_KEY = ["/users", {}, {}] as const;
 const INVITES_KEY = ["/invitations", {}, {}] as const;
@@ -303,12 +310,17 @@ function EditRolesDialog({ user }: { user: UserSummary }) {
   const toast = useToast();
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
-  const [roleIds, setRoleIds] = useState<string[]>(user.roles.map((r) => r.roleId));
+  const [selection, setSelection] = useState(() => toRoleSelection(user.roles));
 
   const roles = useApiQuery<ListRolesResponse>({ path: "/roles" }, { enabled: open });
+  const locations = useApiQuery<ListLocationsResponse>(
+    { path: "/tenancy/locations" },
+    { enabled: open },
+  );
+  const grants = toRoleGrants(selection);
   const save = useApiMutation<
     UserSummary,
-    { params: { userId: string }; body: { roles: { roleId: string; locationId: string | null }[] } }
+    { params: { userId: string }; body: { roles: RoleGrant[] } }
   >(
     { method: "PUT", path: "/users/{userId}/roles" },
     {
@@ -321,57 +333,117 @@ function EditRolesDialog({ user }: { user: UserSummary }) {
     },
   );
 
+  // Start from the saved roles each time, not from ticks left by a cancelled edit.
+  const start = () => {
+    setSelection(toRoleSelection(user.roles));
+    setOpen(true);
+  };
+
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (next) setRoleIds(user.roles.map((r) => r.roleId));
-      }}
-    >
-      <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
+    <Dialog open={open} onOpenChange={setOpen}>
+      <Button variant="outline" size="sm" onClick={start}>
         {t("users.roles.edit")}
       </Button>
       <DialogContent closeLabel={t("close")}>
         <DialogHeader>
           <DialogTitle>{t("users.roles.title", { name: user.name ?? user.email })}</DialogTitle>
         </DialogHeader>
-        <div className="flex flex-col gap-2">
+        <div className="flex max-h-[60vh] flex-col gap-2 overflow-y-auto">
           {roles.isLoading && <p className="text-muted-foreground">{t("loading")}</p>}
           {roles.isError && <p className="text-danger">{t("users.invite.rolesError")}</p>}
           {(roles.data?.roles ?? []).map((role) => (
-            <label key={role.id} className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={roleIds.includes(role.id)}
-                onChange={(e) =>
-                  setRoleIds((prev) =>
-                    e.target.checked ? [...prev, role.id] : prev.filter((id) => id !== role.id),
-                  )
+            <div key={role.id} className="flex flex-col gap-2">
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={selection.has(role.id)}
+                  onChange={(e) => {
+                    const on = e.target.checked;
+                    setSelection((prev) => toggleRole(prev, role.id, on));
+                  }}
+                />
+                {role.name}
+              </label>
+              <RoleLocations
+                roleName={role.name}
+                selected={selection.get(role.id)}
+                locations={locations.data?.locations ?? []}
+                onToggle={(locationId, on) =>
+                  setSelection((prev) => toggleRoleLocation(prev, role.id, locationId, on))
                 }
               />
-              {role.name}
-            </label>
+            </div>
           ))}
         </div>
+        {!grants && (
+          <p role="status" className="text-sm text-muted-foreground">
+            {t("users.roles.chooseLocation")}
+          </p>
+        )}
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
             {t("cancel")}
           </Button>
           <Button
-            disabled={save.isPending}
-            onClick={() =>
-              save.mutate({
-                params: { userId: user.id },
-                body: { roles: roleIds.map((roleId) => ({ roleId, locationId: null })) },
-              })
-            }
+            disabled={save.isPending || !grants}
+            onClick={() => {
+              if (grants) save.mutate({ params: { userId: user.id }, body: { roles: grants } });
+            }}
           >
             {save.isPending ? t("loading") : t("save")}
           </Button>
         </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Where one ticked role applies: every location, or the ticked ones. */
+function RoleLocations({
+  roleName,
+  selected,
+  locations,
+  onToggle,
+}: {
+  roleName: string;
+  selected: ReadonlySet<string | null> | undefined;
+  locations: ListLocationsResponse["locations"];
+  onToggle: (locationId: string | null, on: boolean) => void;
+}) {
+  const t = useTranslations("admin");
+  if (!selected) return null;
+  const everywhere = selected.has(null);
+  // Keep a grant at a location this admin cannot list visible, not silently lost.
+  const known = new Set(locations.map((l) => l.id));
+  const hidden = [...selected].filter((id): id is string => id !== null && !known.has(id));
+  const options = [
+    ...locations.map((l) => ({ id: l.id, label: `${l.code} — ${l.name}` })),
+    ...hidden.map((id) => ({ id, label: t("users.roles.otherLocation") })),
+  ];
+
+  return (
+    <fieldset className="ml-6 flex flex-col gap-1">
+      <legend className="sr-only">{t("users.roles.where", { role: roleName })}</legend>
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={everywhere}
+          onChange={(e) => onToggle(null, e.target.checked)}
+        />
+        {t("users.roles.everywhere")}
+      </label>
+      {!everywhere &&
+        options.map((option) => (
+          <label key={option.id} className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={selected.has(option.id)}
+              onChange={(e) => onToggle(option.id, e.target.checked)}
+            />
+            {option.label}
+          </label>
+        ))}
+    </fieldset>
   );
 }
 

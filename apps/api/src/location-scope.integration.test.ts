@@ -27,6 +27,7 @@ const uStockA = uuidv7(); // stock keeper at A only
 const uStockBoth = uuidv7(); // stock keeper at A and, separately, at B
 const uMixed = uuidv7(); // cashier everywhere, stock keeper at A
 const uStaffB = uuidv7(); // cashier at B: the target of role edits
+const uRoleEditor = uuidv7(); // edits roles everywhere, every other permission at A only
 
 let locA: string;
 let locB: string;
@@ -77,7 +78,7 @@ async function levelAt(locationId: string): Promise<number> {
 beforeAll(async () => {
   customer = await provisionTestCustomer();
   sql = customer.app();
-  for (const id of [uOwner, uAdminA, uStockA, uStockBoth, uMixed, uStaffB]) {
+  for (const id of [uOwner, uAdminA, uStockA, uStockBoth, uMixed, uStaffB, uRoleEditor]) {
     await insertUser(sql, id);
   }
   const seeded = await seedDemoTenant(sql, {
@@ -90,6 +91,7 @@ beforeAll(async () => {
       { userId: uStockBoth, roleKeys: ["stock_keeper"], roleLocationCode: "MAIN" },
       { userId: uMixed, roleKeys: ["cashier"] },
       { userId: uStaffB, roleKeys: ["cashier"], roleLocationCode: "BR01" },
+      { userId: uRoleEditor, roleKeys: ["admin"], roleLocationCode: "MAIN" },
     ],
   });
   locA = seeded.locationIdsByCode.MAIN as string;
@@ -562,6 +564,70 @@ describe("default prices", () => {
                values (${soloTenant}, 'BR01', 'Branch', 'B1')`;
     });
     expect((await req(manage.method, manage.url, { ...as, payload })).statusCode).toBe(403);
+  });
+});
+
+describe("editing a custom role", () => {
+  const grant = (userId: string, roleKey: string, locationId: string | null) =>
+    asTenant(sql, tenantId, async (tx) => {
+      await tx`insert into role_assignments (tenant_id, user_id, role_id, location_id)
+               select tenant_id, ${userId}, id, ${locationId} from roles where key = ${roleKey}`;
+    });
+  const newRole = async (key: string): Promise<string> =>
+    (await own("POST", "/roles", { key, name: key, permissions: ["inventory.read"] })).id;
+  const edit = (user: string, roleId: string, permissions: string[]) =>
+    req("PUT", `/roles/${roleId}`, {
+      user,
+      location: locA,
+      payload: { name: "Edited", permissions, maxLinePpm: 0, maxOrderPpm: 0 },
+    });
+  const permissionsOf = async (roleId: string): Promise<string[]> =>
+    (await own("GET", "/roles")).roles.find((r: { id: string }) => r.id === roleId).permissions;
+  const wider = ["inventory.manage", "inventory.read"];
+
+  it("is refused to an admin at A when the role is also granted elsewhere", async () => {
+    const atB = await newRole("role_at_b");
+    await grant(uStaffB, "role_at_b", locB);
+    const everywhere = await newRole("role_everywhere");
+    await grant(uAdminA, "role_everywhere", null);
+    const invited = await newRole("role_invited");
+    await own("POST", "/users/invite", {
+      email: "invited-b@example.test",
+      roleId: invited,
+      locationIds: [locB],
+    });
+    const invitedAll = await newRole("role_invited_all");
+    await own("POST", "/users/invite", { email: "invited@example.test", roleId: invitedAll });
+
+    for (const roleId of [atB, everywhere, invited, invitedAll]) {
+      const denied = await edit(uAdminA, roleId, wider);
+      expect(denied.statusCode, denied.body).toBe(403);
+      // Taking permissions away reaches the other locations just the same.
+      expect((await edit(uAdminA, roleId, [])).statusCode).toBe(403);
+      expect(await permissionsOf(roleId)).toEqual(["inventory.read"]);
+      expect((await edit(uOwner, roleId, wider)).statusCode).toBe(200);
+    }
+  });
+
+  it("is allowed when the role is unused, or granted only at A", async () => {
+    const roleId = await newRole("role_at_a");
+    expect((await edit(uAdminA, roleId, wider)).statusCode).toBe(200);
+    await grant(uStockA, "role_at_a", locA);
+    const res = await edit(uAdminA, roleId, ["inventory.read"]);
+    expect(res.statusCode, res.body).toBe(200);
+  });
+
+  it("needs each permission wherever the role is granted, not only roles.manage", async () => {
+    await own("POST", "/roles", {
+      key: "role_editor",
+      name: "Role editor",
+      permissions: ["roles.manage"],
+    });
+    await grant(uRoleEditor, "role_editor", null);
+    const roleId = await newRole("role_at_b_only");
+    await grant(uStaffB, "role_at_b_only", locB);
+    expect((await edit(uRoleEditor, roleId, wider)).statusCode).toBe(403);
+    expect((await edit(uRoleEditor, roleId, [])).statusCode).toBe(200);
   });
 });
 

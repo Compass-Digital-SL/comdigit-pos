@@ -97,7 +97,7 @@ Anyone with the **Manage users** permission (Owner and Admin by default) manages
 
 **Invite someone.** Enter their **email**, pick a **role**, and choose whether the role applies to **all locations** or specific ones. They get a **"You're invited to &lt;shop&gt;"** email with a link that works **once** and expires after **7 days**. They set their own name and password on that link — this is the **only** way a new staff account is created; nobody can sign up without an invitation. You can **resend** (issues a fresh link) or **cancel** a pending invitation.
 
-**Edit a user.** Change their **roles** and **location scope** at any time. You can only grant a role whose permissions you yourself hold — you can never hand out more access than you have. If your own role covers one location, you can grant roles only there, and you cannot change the roles of someone who also works elsewhere.
+**Edit a user.** Change their **roles** and **location scope** at any time. You can only grant a role whose permissions you yourself hold — you can never hand out more access than you have. For each role you tick, choose **All locations** or the locations it applies to; a role is never widened unless you choose it. If your own role covers one location, you can grant roles only there, and you cannot change the roles of someone who also works elsewhere.
 
 **Deactivate / reactivate.** Deactivating a user **signs them out of every device immediately** and **revokes their POS PIN** (the terminal wipes it at its next sync). Their history is kept. Reactivate to restore access (they set a PIN again).
 
@@ -109,7 +109,7 @@ A **PIN** (4–6 digits) lets a cashier unlock the till quickly on a shared term
 
 ## 2.9 Custom roles
 
-Beyond the seven system roles (which cannot be changed), anyone with **Manage roles** can create **custom roles** from **Settings → Roles**: give the role a name, tick the **permissions** it grants (grouped by area) and set its **discount ceiling**. You can only tick permissions you hold yourself. A custom role can be edited, and deleted once no user is assigned to it. System roles are read-only.
+Beyond the seven system roles (which cannot be changed), anyone with **Manage roles** can create **custom roles** from **Settings → Roles**: give the role a name, tick the **permissions** it grants (grouped by area) and set its **discount ceiling**. You can only tick permissions you hold yourself. Editing a role changes it for everyone who has it, so you can edit one only if you can manage roles, and hold its permissions, at every location where it is used or offered in a pending invitation. A custom role can be edited, and deleted once no user is assigned to it. System roles are read-only.
 
 ## 2.10 Support access (Compass impersonation)
 
