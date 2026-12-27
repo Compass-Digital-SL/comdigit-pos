@@ -15,8 +15,22 @@ import { headerIdentity, insertUser, testConfig } from "./test-support.js";
  * real pipeline with no `testIdentity` seam, in production mode and in test mode.
  */
 
-/** The reviewed public list. Adding a route here is a security decision. */
-const PUBLIC_ROUTES = ["POST /invitations/accept"];
+/**
+ * The reviewed public list. Adding a route here is a security decision.
+ * The `/sync/v1/*` device endpoints carry no staff session: a terminal
+ * authenticates with its device credential (pairing code / refresh token / Bearer
+ * access token), verified inside each handler (T20, sync-protocol §2).
+ */
+const PUBLIC_ROUTES = [
+  "POST /invitations/accept",
+  "POST /sync/v1/enrol",
+  "POST /sync/v1/token",
+  "GET /sync/v1/snapshot",
+  "GET /sync/v1/pull",
+  "POST /sync/v1/push",
+  "POST /sync/v1/health",
+  "GET /sync/v1/config",
+];
 
 const tenantId = uuidv7();
 const owner = uuidv7();

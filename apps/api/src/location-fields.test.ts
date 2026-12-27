@@ -10,10 +10,24 @@ import { allRoutes } from "./routes.js";
 const CHECKED_IN_SERVICE = [
   // A location or terminal id, depending on `scope`: `setSettings`.
   "PUT /settings/:module scopeId",
+  // Transfer endpoints (T19): both ids are validated by `createTransfer`.
+  "POST /inventory/transfers fromLocationId",
+  "POST /inventory/transfers toLocationId",
+  // Device sync endpoints (T20): the terminal is the device's own id. The device
+  // routes reject a body terminal that is not the authenticated token's terminal;
+  // the back-office routes assert the terminal's location is allowed for the actor.
+  "POST /sync/v1/push terminalId",
+  "POST /sync/v1/health terminalId",
+  "POST /sync/devices/:terminalId/pairing-code terminalId",
+  "GET /sync/devices/:terminalId terminalId",
+  "POST /sync/devices/:terminalId/revoke terminalId",
 ];
 
-/** Names that can carry a location or terminal id. */
-const SUSPECT = /location|branch|warehouse|terminal|scopeId/i;
+/**
+ * Names that can carry a location or terminal **id**. `terminalId` is matched;
+ * `terminalSeq` (a sequence number, not an id) is deliberately not.
+ */
+const SUSPECT = /location|branch|warehouse|terminalId|scopeId/i;
 
 function fieldNames(schema: unknown, out = new Set<string>()): Set<string> {
   if (Array.isArray(schema)) for (const s of schema) fieldNames(s, out);

@@ -31,6 +31,8 @@ export * from "./rates.js";
 export * from "./rounding.js";
 // T19 — stock-take variance and multi-counter merge (pure).
 export * from "./stock-count.js";
+// T20 — pure sync-protocol logic: batch ordering, gap window, cursor, dedup keys.
+export * from "./sync.js";
 export * from "./tax.js";
 export * from "./tenancy.js";
 // T19 — transfer in-transit balance and receipt arithmetic (pure).
