@@ -34,6 +34,8 @@ export interface RouteContext {
    */
   impersonatorUserId: string | undefined;
   locationId: string | undefined;
+  /** The route's declared permission: what the location helpers check against. */
+  permission: string;
   /** Resolved RBAC access (T09); undefined only on a `public` route called without a session. */
   access: TenantAccess | undefined;
   request: FastifyRequest;

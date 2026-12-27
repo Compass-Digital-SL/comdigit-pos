@@ -6,6 +6,7 @@ import {
   validateSettingsOverride,
 } from "@comdigit/modules";
 import { ApiError } from "../../errors.js";
+import { assertLocationAllowed, assertTerminalAllowed } from "../../location-scope.js";
 import type { RouteContext } from "../../registry/define-route.js";
 import { record } from "../audit/index.js";
 import { CACHE_TTL_MS, invalidateTenant, type StoredLayer, settingsCache } from "./cache.js";
@@ -73,6 +74,7 @@ export async function getSettings(
   terminalId: string | null = null,
 ): Promise<SettingsResponse> {
   assertSettingsModule(moduleId);
+  if (terminalId) await assertTerminalAllowed(ctx, terminalId);
   return { module: moduleId, values: await resolveSettings(ctx, moduleId, terminalId) };
 }
 
@@ -95,6 +97,8 @@ export async function setSettings(
       detail: `A ${body.scope}-scoped setting requires a scopeId.`,
     });
   }
+  if (body.scope === "terminal") await assertTerminalAllowed(ctx, body.scopeId as string);
+  else assertLocationAllowed(ctx, body.scope === "location" ? body.scopeId : null);
   try {
     validateSettingsOverride(moduleId, body.values);
   } catch (err) {

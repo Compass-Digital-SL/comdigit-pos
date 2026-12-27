@@ -1,7 +1,9 @@
 import type { CreateLocation, CreateTerminal, Location, Terminal } from "@comdigit/contracts";
 import type { TenantTx } from "../../db.js";
 import { BadRequestError, ConflictError, NotFoundError } from "../../errors.js";
+import { permittedLocations } from "../../location-scope.js";
 import { enqueueOutbox } from "../../outbox.js";
+import type { RouteContext } from "../../registry/define-route.js";
 
 /**
  * The `tenancy` module service (T08): the only public surface for locations and
@@ -76,10 +78,13 @@ function asConflict(err: unknown): never {
   throw err;
 }
 
-export async function listLocations(tx: TenantTx): Promise<Location[]> {
-  const rows = (await tx`
+/** The locations the caller may see. */
+export async function listLocations(ctx: RouteContext): Promise<Location[]> {
+  const locs = permittedLocations(ctx);
+  const rows = (await ctx.tx`
     select id, code, name, address, phone, receipt_prefix
     from locations
+    where (${locs}::uuid[] is null or id = any(${locs}::uuid[]))
     order by code asc
     limit 500
   `) as unknown as LocationRow[];
@@ -117,10 +122,13 @@ export async function createLocation(tx: TenantTx, input: CreateLocation): Promi
   return location;
 }
 
-export async function listTerminals(tx: TenantTx): Promise<Terminal[]> {
-  const rows = (await tx`
+/** The terminals at the caller's locations. */
+export async function listTerminals(ctx: RouteContext): Promise<Terminal[]> {
+  const locs = permittedLocations(ctx);
+  const rows = (await ctx.tx`
     select id, location_id, kind, code, name, status
     from terminals
+    where (${locs}::uuid[] is null or location_id = any(${locs}::uuid[]))
     order by code asc
     limit 500
   `) as unknown as TerminalRow[];

@@ -37,6 +37,7 @@ import {
   WarrantyLookupQuery,
   WarrantyLookupResponse,
 } from "@comdigit/contracts";
+import { permittedLocations } from "../../location-scope.js";
 import { type AnyRouteDef, defineRoute } from "../../registry/define-route.js";
 import * as svc from "./service.js";
 
@@ -105,7 +106,7 @@ const routes: AnyRouteDef[] = [
     ...READ,
     summary: "Recompute levels from the ledger and report drift (nightly job surface).",
     schema: { response: VerifyLevelsResponse },
-    handler: async (ctx) => svc.verifyStockLevels(ctx.tx),
+    handler: async (ctx) => svc.verifyStockLevels(ctx.tx, permittedLocations(ctx)),
   }),
 
   // --- Adjustments ---------------------------------------------------------

@@ -32,6 +32,9 @@ export interface ResolvedDiscountLimits {
   maxLineAmountMinor: string | null;
 }
 
+/** Where a permission applies: every location, or the listed (lower-case) ids. */
+export type LocationScope = "all" | ReadonlySet<string>;
+
 /**
  * The outcome of resolving a user's access to a tenant (T08 membership gate +
  * T09 RBAC). `permissions` is the effective set at `effectiveLocationId`: the
@@ -51,6 +54,8 @@ export interface TenantAccess {
   effectiveLocationId: string | undefined;
   /** Effective permission keys at `effectiveLocationId` (O(1) membership checks). */
   permissions: Set<string>;
+  /** Every permission the user holds anywhere, and where (see `location-scope.ts`). */
+  grants: ReadonlyMap<string, LocationScope>;
   /** The most generous discount ceiling across the user's applicable roles. */
   discountLimits: ResolvedDiscountLimits;
   /** Whether the user has completed TOTP 2FA enrolment (T12 by-role gate). */
@@ -136,17 +141,30 @@ export class TenantDatabase {
         const effectiveLocationId = requestedLocationId ?? defaultLocationId;
         const loc = effectiveLocationId ?? null;
 
-        // One indexed query for the effective permission set. A role grant
-        // applies when it is all-location (location_id IS NULL) or scoped to the
-        // effective location.
-        const permRows = await reserved<{ permission: string }[]>`
-          select distinct rp.permission
+        // One indexed query for every permission and where it applies. A role
+        // grant is effective here when it is all-location (location_id IS NULL)
+        // or scoped to the effective location.
+        const permRows = await reserved<
+          { permission: string; everywhere: boolean; locations: string[] | null }[]
+        >`
+          select rp.permission,
+            bool_or(ra.location_id is null) as everywhere,
+            array_agg(distinct ra.location_id::text)
+              filter (where ra.location_id is not null) as locations
           from role_assignments ra
           join role_permissions rp
             on rp.tenant_id = ra.tenant_id and rp.role_id = ra.role_id
           where ra.user_id = ${userId}
-            and (ra.location_id is null or ra.location_id = ${loc})
+          group by rp.permission
         `;
+        const grants = new Map<string, LocationScope>(
+          permRows.map((r) => [r.permission, r.everywhere ? "all" : new Set(r.locations)]),
+        );
+        const here = loc?.toLowerCase();
+        const permissions = new Set<string>();
+        for (const [permission, scope] of grants) {
+          if (scope === "all" || (here && scope.has(here))) permissions.add(permission);
+        }
         const limitRows = await reserved<
           { max_line_ppm: number; max_order_ppm: number; max_line_amount_minor: string | null }[]
         >`
@@ -167,7 +185,8 @@ export class TenantDatabase {
           isPlatformAdmin,
           defaultLocationId,
           effectiveLocationId,
-          permissions: new Set(permRows.map((r) => r.permission)),
+          permissions,
+          grants,
           discountLimits: {
             maxLinePpm: limits?.max_line_ppm ?? 0,
             maxOrderPpm: limits?.max_order_ppm ?? 0,

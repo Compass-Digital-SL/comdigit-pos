@@ -74,7 +74,7 @@ What each person can do is decided by their **role**, not by who they are. A rol
 | **Accountant** | Books | Reports, cash reconciliation, customer credit. |
 | **Pharmacist** | Dispensing | Sell, dispense prescriptions, catalogue and stock lookups. |
 
-**Locations.** A role can be granted for **all locations** or for **one location only**. A cashier scoped to your Main Store cannot act at a branch — at the branch they have no permissions there.
+**Locations.** A role can be granted for **all locations** or for **one location only**. A cashier scoped to your Main Store cannot act at a branch — at the branch they have no permissions there. Lists such as stock, serials and terminals show only the locations your role covers. Changes that affect every shop, such as a default price or shop-wide settings, need a role for all locations. If you have only one shop, a role at that shop is enough to set default prices.
 
 **Discount limits.** Each role has a **discount ceiling** (a maximum percentage for a line and for a whole order). A cashier might be capped at 5%. Trying to go above the ceiling does not just fail — it asks for a **manager override**.
 
@@ -97,7 +97,7 @@ Anyone with the **Manage users** permission (Owner and Admin by default) manages
 
 **Invite someone.** Enter their **email**, pick a **role**, and choose whether the role applies to **all locations** or specific ones. They get a **"You're invited to &lt;shop&gt;"** email with a link that works **once** and expires after **7 days**. They set their own name and password on that link — this is the **only** way a new staff account is created; nobody can sign up without an invitation. You can **resend** (issues a fresh link) or **cancel** a pending invitation.
 
-**Edit a user.** Change their **roles** and **location scope** at any time. You can only grant a role whose permissions you yourself hold — you can never hand out more access than you have.
+**Edit a user.** Change their **roles** and **location scope** at any time. You can only grant a role whose permissions you yourself hold — you can never hand out more access than you have. If your own role covers one location, you can grant roles only there, and you cannot change the roles of someone who also works elsewhere.
 
 **Deactivate / reactivate.** Deactivating a user **signs them out of every device immediately** and **revokes their POS PIN** (the terminal wipes it at its next sync). Their history is kept. Reactivate to restore access (they set a PIN again).
 

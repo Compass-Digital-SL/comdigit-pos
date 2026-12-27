@@ -2270,6 +2270,9 @@
                       ],
                       "additionalProperties": false
                     },
+                    "canSetDefaultPrices": {
+                      "type": "boolean"
+                    },
                     "modules": {
                       "type": "array",
                       "items": {
@@ -2351,6 +2354,7 @@
                     "isPlatformAdmin",
                     "permissions",
                     "discountLimits",
+                    "canSetDefaultPrices",
                     "modules",
                     "limits",
                     "serviceStatus",

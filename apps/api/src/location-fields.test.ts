@@ -1,0 +1,52 @@
+import { describe, expect, it } from "vitest";
+import { z } from "zod";
+import { allRoutes } from "./routes.js";
+
+/**
+ * `assertRequestLocations` checks `locationId` / `locationIds` on every route. A
+ * location under any other name is not checked, so its service must do it (see
+ * `location-scope.ts`). List the field here once it does.
+ */
+const CHECKED_IN_SERVICE = [
+  // A location or terminal id, depending on `scope`: `setSettings`.
+  "PUT /settings/:module scopeId",
+];
+
+/** Names that can carry a location or terminal id. */
+const SUSPECT = /location|branch|warehouse|terminal|scopeId/i;
+
+function fieldNames(schema: unknown, out = new Set<string>()): Set<string> {
+  if (Array.isArray(schema)) for (const s of schema) fieldNames(s, out);
+  else if (schema !== null && typeof schema === "object") {
+    for (const [key, value] of Object.entries(schema)) {
+      if (key === "properties") for (const name of Object.keys(value as object)) out.add(name);
+      fieldNames(value, out);
+    }
+  }
+  return out;
+}
+
+describe("location fields in requests", () => {
+  const fields = allRoutes.flatMap((route) =>
+    [route.schema.body, route.schema.query, route.schema.params].flatMap((schema) =>
+      schema
+        ? [...fieldNames(z.toJSONSchema(schema, { io: "input", unrepresentable: "any" }))].map(
+            (name) => ({ name, id: `${route.method} ${route.url} ${name}` }),
+          )
+        : [],
+    ),
+  );
+
+  it("finds the fields the shared check covers", () => {
+    const ids = fields.map((f) => f.id);
+    expect(ids).toContain("POST /inventory/movements locationId");
+    expect(ids).toContain("POST /users/invite locationIds");
+  });
+
+  it("every other location field is checked by its service", () => {
+    const unchecked = fields
+      .filter((f) => SUSPECT.test(f.name) && !/^locationIds?$/.test(f.name))
+      .map((f) => f.id);
+    expect(unchecked).toEqual(CHECKED_IN_SERVICE);
+  });
+});

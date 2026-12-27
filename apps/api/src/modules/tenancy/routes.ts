@@ -9,6 +9,7 @@ import {
   TenancyResourceParams,
   TerminalResponse,
 } from "@comdigit/contracts";
+import { assertLocationAllowed } from "../../location-scope.js";
 import { type AnyRouteDef, defineRoute } from "../../registry/define-route.js";
 import { assertCreateWithinLicence } from "../settings/index.js";
 import {
@@ -38,7 +39,7 @@ const listLocationsRoute = defineRoute({
   rateClass: "read",
   summary: "List the tenant's locations.",
   schema: { response: ListLocationsResponse },
-  handler: async (ctx) => ({ locations: await listLocations(ctx.tx) }),
+  handler: async (ctx) => ({ locations: await listLocations(ctx) }),
 });
 
 const getLocationRoute = defineRoute({
@@ -49,7 +50,11 @@ const getLocationRoute = defineRoute({
   rateClass: "read",
   summary: "Get one location by id.",
   schema: { params: TenancyResourceParams, response: LocationResponse },
-  handler: async (ctx, input) => ({ location: await getLocation(ctx.tx, input.params.id) }),
+  handler: async (ctx, input) => {
+    const location = await getLocation(ctx.tx, input.params.id);
+    assertLocationAllowed(ctx, location.id);
+    return { location };
+  },
 });
 
 const createLocationRoute = defineRoute({
@@ -61,6 +66,7 @@ const createLocationRoute = defineRoute({
   summary: "Create a location (supports Idempotency-Key; emits an outbox event).",
   schema: { body: CreateLocation, response: CreateLocationResponse },
   handler: async (ctx, input) => {
+    assertLocationAllowed(ctx, null);
     await assertCreateWithinLicence(ctx, "location");
     ctx.reply.code(201);
     const location = await createLocation(ctx.tx, input.body);
@@ -76,7 +82,7 @@ const listTerminalsRoute = defineRoute({
   rateClass: "read",
   summary: "List the tenant's terminals.",
   schema: { response: ListTerminalsResponse },
-  handler: async (ctx) => ({ terminals: await listTerminals(ctx.tx) }),
+  handler: async (ctx) => ({ terminals: await listTerminals(ctx) }),
 });
 
 const getTerminalRoute = defineRoute({
@@ -87,7 +93,11 @@ const getTerminalRoute = defineRoute({
   rateClass: "read",
   summary: "Get one terminal by id.",
   schema: { params: TenancyResourceParams, response: TerminalResponse },
-  handler: async (ctx, input) => ({ terminal: await getTerminal(ctx.tx, input.params.id) }),
+  handler: async (ctx, input) => {
+    const terminal = await getTerminal(ctx.tx, input.params.id);
+    assertLocationAllowed(ctx, terminal.locationId);
+    return { terminal };
+  },
 });
 
 const createTerminalRoute = defineRoute({

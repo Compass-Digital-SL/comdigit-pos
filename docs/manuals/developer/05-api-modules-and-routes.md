@@ -51,6 +51,9 @@ Every registry route runs through, in order (`src/register-routes.ts`):
    route's permission is a governed key. `x-deny-permissions` remains a testing
    seam that forces a 403. A request with no user is refused (401);
    only a `public` route called without a session skips the guard.
+   `assertRequestLocations` then refuses (403) any `locationId` or `locationIds`
+   in the body, query or path that the route's permission does not cover (see
+   "Location limits").
 7. **Tenant transaction** — `TenantDatabase.runInTenantTx` opens a transaction,
    runs `SET LOCAL app.tenant_id` (and `app.user_id` / `app.location_id`), and
    hands the handler a branded `TenantTx`. **This is the only query handle** —
@@ -92,6 +95,27 @@ routes collide. The same check runs as a unit test (`registry/check.test.ts`).
 Routes need a signed-in user by default. `public: true` lifts that, and is a
 security decision: add the route to the list in
 `src/require-session.integration.test.ts` and to `docs/architecture/security.md`.
+
+### Location limits
+
+A role is granted for every location or for one, so each permission has its own
+set of locations (`ctx.access.grants`). The header check covers only the active
+location. `src/location-scope.ts` covers the rest, always against the route's own
+permission:
+
+| The route… | What to do |
+|---|---|
+| takes `locationId` or `locationIds`, at any depth | Nothing: the pipeline checks it |
+| takes a location under another name (`toLocationId`, `scopeId`) | Call `assertLocationAllowed(ctx, id)` in the service, then list the field in `location-fields.test.ts`, which fails until you do |
+| finds a record by id | Load it, then `assertLocationAllowed(ctx, row.location_id)` before returning or changing it |
+| lists records, or takes an optional location | Filter with `permittedLocations(ctx)` (`null` = all): `where (${locs}::uuid[] is null or location_id = any(${locs}::uuid[]))`, in the count query too |
+| changes something that applies at every location (tenant settings, a new location) | `assertLocationAllowed(ctx, null)`: only an all-locations role passes |
+| sets a default price (one with no location) | `await assertDefaultPricesAllowed(ctx)`: as above, but a role at the tenant's only location also passes. Screens read `canSetDefaultPrices` from `/me/capabilities` |
+| names a terminal | `await assertTerminalAllowed(ctx, terminalId)` |
+
+A record that is not at any location yet, such as a new serial, stays visible to
+everyone with the permission. Add each new location-taking route to
+`location-scope.integration.test.ts`.
 
 ### Rate-limit classes
 

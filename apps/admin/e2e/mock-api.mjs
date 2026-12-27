@@ -29,6 +29,7 @@ const CAPABILITIES = {
     "catalog.manage",
   ],
   discountLimits: { maxLinePpm: 0, maxOrderPpm: 0, maxLineAmountMinor: null },
+  canSetDefaultPrices: true,
   modules: [
     "catalog",
     "inventory",

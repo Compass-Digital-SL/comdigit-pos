@@ -6,6 +6,7 @@ import { type RequestIdentity, resolveIdentity, type TestIdentity } from "./cont
 import type { TenantAccess, TenantDatabase } from "./db.js";
 import { ForbiddenError, UnauthorizedError } from "./errors.js";
 import { withIdempotency } from "./idempotency.js";
+import { assertRequestLocations } from "./location-scope.js";
 import type { Auth } from "./modules/identity/auth.js";
 import { assertModuleAvailable } from "./modules/settings/index.js";
 import { enforcePermission } from "./plugins/permission-guard.js";
@@ -16,7 +17,7 @@ import type { AnyRouteDef, RouteContext } from "./registry/define-route.js";
  * Turn a {@link AnyRouteDef} from the registry into a live Fastify route. This
  * is where the per-request pipeline (overview.md step 2–6) is assembled, in
  * order: resolve identity (401 without a session, unless the route is `public`)
- * → membership + permission guard → open the tenant transaction with
+ * → membership + permission guard, location limits → open the tenant transaction with
  * `SET LOCAL app.tenant_id` → (POST) Idempotency-Key → handler. Request and response are validated by the Zod type provider, so a
  * handler cannot emit a field its response schema does not declare.
  */
@@ -140,6 +141,16 @@ export function registerRoute(
           access,
           deny: headerList(request, "x-deny-permissions"),
         });
+        // The guard covered the header's location; this covers the ones named in
+        // the request itself.
+        if (access && def.module !== "identity") {
+          assertRequestLocations(
+            { access, permission: def.permission },
+            request.body,
+            request.query,
+            request.params,
+          );
+        }
       }
 
       const input = {
@@ -158,6 +169,7 @@ export function registerRoute(
           userId: identity.userId,
           impersonatorUserId,
           locationId: identity.locationId,
+          permission: def.permission,
           access,
           request,
           reply,

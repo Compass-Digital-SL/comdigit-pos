@@ -12,6 +12,7 @@ import type {
   UserSummary,
 } from "@comdigit/contracts";
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "../../errors.js";
+import { assertLocationAllowed, holdsAt } from "../../location-scope.js";
 import type { RouteContext } from "../../registry/define-route.js";
 import { record } from "../audit/index.js";
 import { hashPassword } from "../identity/index.js";
@@ -34,12 +35,6 @@ function sha256(input: string): string {
   return createHash("sha256").update(input).digest("hex");
 }
 
-/** True when the caller may grant permission `key` (platform admin, or holds it). */
-function callerHolds(ctx: RouteContext, key: string): boolean {
-  if (ctx.access?.isPlatformAdmin) return true;
-  return ctx.access?.permissions.has(key) ?? false;
-}
-
 /** The permission keys a tenant role grants. */
 async function rolePermissionKeys(ctx: RouteContext, roleId: string): Promise<string[]> {
   const rows = (await ctx.tx`
@@ -58,11 +53,18 @@ async function requireRole(ctx: RouteContext, roleId: string): Promise<{ id: str
   return row;
 }
 
-/** Throw 403 unless the caller holds every permission the role grants (escalation guard). */
-async function assertMayGrantRole(ctx: RouteContext, roleId: string): Promise<void> {
-  if (ctx.access?.isPlatformAdmin) return;
+/**
+ * Throw 403 unless the caller holds every permission the role grants at every
+ * location it is granted for (escalation guard). `null` = all locations.
+ */
+async function assertMayGrantRole(
+  ctx: RouteContext,
+  roleId: string,
+  locationIds: readonly (string | null)[],
+): Promise<void> {
+  for (const locationId of locationIds) assertLocationAllowed(ctx, locationId);
   const perms = await rolePermissionKeys(ctx, roleId);
-  const missing = perms.filter((p) => !callerHolds(ctx, p));
+  const missing = perms.filter((p) => locationIds.some((l) => !holdsAt(ctx, p, l)));
   if (missing.length > 0) {
     throw new ForbiddenError(
       `You cannot grant a role with permissions you do not hold: ${missing.join(", ")}.`,
@@ -185,8 +187,8 @@ export async function inviteUser(
   body: InviteUserBody,
 ): Promise<InvitationSummary> {
   await requireRole(ctx, body.roleId);
-  await assertMayGrantRole(ctx, body.roleId);
   const locationIds = body.locationIds ?? [];
+  await assertMayGrantRole(ctx, body.roleId, locationIds.length > 0 ? locationIds : [null]);
   await assertLocationsExist(ctx, locationIds);
 
   // Supersede any existing pending invite for this email (keeps the partial
@@ -399,9 +401,15 @@ export async function updateUserRoles(
   await requireMembership(ctx, userId);
   for (const grant of body.roles) {
     await requireRole(ctx, grant.roleId);
-    await assertMayGrantRole(ctx, grant.roleId);
+    await assertMayGrantRole(ctx, grant.roleId, [grant.locationId ?? null]);
     if (grant.locationId) await assertLocationsExist(ctx, [grant.locationId]);
   }
+
+  // Replacing the set also removes what is there now, wherever it applies.
+  const current = (await ctx.tx`
+    select location_id from role_assignments where user_id = ${userId}
+  `) as unknown as { location_id: string | null }[];
+  for (const row of current) assertLocationAllowed(ctx, row.location_id);
 
   await ctx.tx`delete from role_assignments where user_id = ${userId}`;
   for (const grant of body.roles) {
