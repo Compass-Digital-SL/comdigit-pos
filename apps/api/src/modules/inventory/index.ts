@@ -29,3 +29,11 @@ export {
   recordMovements,
   verifyStockLevels,
 } from "./service.js";
+export {
+  approveStockCount,
+  createStockCount,
+  freezeStockCount,
+  getStockCount,
+  submitCountEntries,
+} from "./stock-counts.js";
+export { createTransfer, getTransfer, receiveTransfer, sendTransfer } from "./transfers.js";

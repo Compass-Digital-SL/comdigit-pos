@@ -34,8 +34,8 @@ Status values: `todo` · `in-progress` · `in-review` (PR open) · `done` (merge
 | T15 | Catalog admin UI | done | #23 |
 | T16 | Import/export and data migration tooling | done | #24 |
 | T17 | Inventory ledger, serials/IMEI and warranty | done | #28 |
-| T18 | Batches and expiry | in-review | #29 |
-| T19 | Transfers and stock-takes | todo | |
+| T18 | Batches and expiry | done | #29 |
+| T19 | Transfers and stock-takes | in-review | |
 | T20 | Sync server and device enrolment | todo | |
 | T21 | Desktop POS shell (Tauri + PWA) | todo | |
 | T22 | Desktop selling screen | todo | |

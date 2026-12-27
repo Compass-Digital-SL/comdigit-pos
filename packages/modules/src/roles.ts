@@ -89,6 +89,7 @@ export const SYSTEM_ROLES: readonly SystemRole[] = [
       "catalog.manage",
       "inventory.read",
       "inventory.manage",
+      "inventory.approve_variance",
       "purchasing.manage",
       "reports.view",
       "customers.read",

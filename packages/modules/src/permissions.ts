@@ -105,6 +105,9 @@ export const PERMISSIONS: readonly Permission[] = [
   // Inventory
   perm("inventory.read", "inventory", "View stock levels"),
   perm("inventory.manage", "inventory", "Adjust stock, transfers and stock-takes"),
+  perm("inventory.approve_variance", "inventory", "Approve a stock-take variance", {
+    sensitive: true,
+  }),
   // Purchasing
   perm("purchasing.manage", "purchasing", "Manage purchasing, GRNs and supplier returns"),
   // Reports
