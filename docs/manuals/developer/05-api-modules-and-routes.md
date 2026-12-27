@@ -109,7 +109,8 @@ permission:
 | takes a location under another name (`toLocationId`, `scopeId`) | Call `assertLocationAllowed(ctx, id)` in the service, then list the field in `location-fields.test.ts`, which fails until you do |
 | finds a record by id | Load it, then `assertLocationAllowed(ctx, row.location_id)` before returning or changing it |
 | lists records, or takes an optional location | Filter with `permittedLocations(ctx)` (`null` = all): `where (${locs}::uuid[] is null or location_id = any(${locs}::uuid[]))`, in the count query too |
-| changes something that applies at every location (a price with no location, tenant settings) | `assertLocationAllowed(ctx, null)`: only an all-locations role passes |
+| changes something that applies at every location (tenant settings, a new location) | `assertLocationAllowed(ctx, null)`: only an all-locations role passes |
+| sets a default price (one with no location) | `await assertDefaultPricesAllowed(ctx)`: as above, but a role at the tenant's only location also passes. Screens read `canSetDefaultPrices` from `/me/capabilities` |
 | names a terminal | `await assertTerminalAllowed(ctx, terminalId)` |
 
 A record that is not at any location yet, such as a new serial, stays visible to

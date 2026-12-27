@@ -215,6 +215,8 @@ export const en = {
   "catalog.quickAdd.price": "Price",
   "catalog.quickAdd.save": "Save product",
   "catalog.quickAdd.saved": "Product added.",
+  "catalog.quickAdd.cannotPrice":
+    "Your role cannot set a price at this location, so the product was not added.",
   "catalog.quickAdd.skipScan": "Enter without scanning",
 
   "catalog.lookup.title": "Price lookup",

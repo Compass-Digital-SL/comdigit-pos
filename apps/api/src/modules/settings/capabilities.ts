@@ -1,5 +1,6 @@
 import type { CapabilitiesResponse } from "@comdigit/contracts";
 import { assignablePermissionKeys, getModule, platformDefaults } from "@comdigit/modules";
+import { maySetDefaultPrices } from "../../location-scope.js";
 import type { RouteContext } from "../../registry/define-route.js";
 import { enabledModuleIds, licensingSnapshot } from "./licensing.js";
 import { resolveSettings } from "./settings.js";
@@ -40,6 +41,7 @@ export async function myCapabilities(
     discountLimits: isPlatformAdmin
       ? { maxLinePpm: 1_000_000, maxOrderPpm: 1_000_000, maxLineAmountMinor: null }
       : (access?.discountLimits ?? { maxLinePpm: 0, maxOrderPpm: 0, maxLineAmountMinor: null }),
+    canSetDefaultPrices: await maySetDefaultPrices(ctx, "catalog.manage"),
     modules: [...enabled].sort(),
     limits,
     serviceStatus: snapshot.effective.serviceStatus,

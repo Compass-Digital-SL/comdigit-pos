@@ -510,6 +510,61 @@ describe("changes that reach every location need an all-locations role", () => {
   });
 });
 
+describe("default prices", () => {
+  const manage = { url: "/pricing/prices", method: "POST" as const };
+
+  it("capabilities say who may set them", async () => {
+    const flag = async (user: string) =>
+      (await req("GET", "/me/capabilities", { user, location: locA })).json().canSetDefaultPrices;
+    expect(await flag(uOwner)).toBe(true);
+    expect(await flag(uAdminA)).toBe(false);
+    expect(await flag(uStockA)).toBe(false);
+  });
+
+  it("a role at the tenant's only location may set them without multi-location", async () => {
+    const soloTenant = uuidv7();
+    const uManager = uuidv7();
+    await insertUser(sql, uManager);
+    const solo = await seedDemoTenant(sql, {
+      tenantId: soloTenant,
+      name: "Solo",
+      locations: [{ code: "MAIN", name: "Main", receiptPrefix: "MN" }],
+      terminals: [],
+      members: [{ userId: uManager, roleKeys: ["manager"], roleLocationCode: "MAIN" }],
+    });
+    await seedLicence(sql, soloTenant, seedLicenceDoc());
+    const as = {
+      user: uManager,
+      location: solo.locationIdsByCode.MAIN as string,
+      headers: { "x-tenant-id": soloTenant },
+    };
+    const caps = await req("GET", "/me/capabilities", as);
+    expect(caps.json().canSetDefaultPrices).toBe(true);
+
+    const product = await req("POST", "/catalog/products", {
+      ...as,
+      payload: { sku: "S1", name: "Solo" },
+    });
+    const productId = product.json().product.id;
+    const variants = await req("GET", `/catalog/variants?productId=${productId}`, as);
+    const payload = { variantId: variants.json().variants[0].id, unitPrice: 100 };
+    const created = await req(manage.method, manage.url, { ...as, payload });
+    expect(created.statusCode, created.body).toBe(201);
+    const archived = await req("POST", `/pricing/prices/${created.json().price.id}/archive`, {
+      ...as,
+      payload: {},
+    });
+    expect(archived.statusCode, archived.body).toBe(200);
+
+    // A second shop opens: the same role no longer covers every location.
+    await asTenant(sql, soloTenant, async (tx) => {
+      await tx`insert into locations (tenant_id, code, name, receipt_prefix)
+               values (${soloTenant}, 'BR01', 'Branch', 'B1')`;
+    });
+    expect((await req(manage.method, manage.url, { ...as, payload })).statusCode).toBe(403);
+  });
+});
+
 describe("the limit is per permission", () => {
   it("a wider role does not widen a narrower one", async () => {
     const as = { user: uMixed, location: locA };

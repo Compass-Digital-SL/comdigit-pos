@@ -9,6 +9,7 @@ const base: CapabilitiesResponse = {
   isPlatformAdmin: false,
   permissions: [],
   discountLimits: { maxLinePpm: 0, maxOrderPpm: 0, maxLineAmountMinor: null },
+  canSetDefaultPrices: true,
   modules: ["catalog", "inventory", "settings"],
   limits: { locations: 1, terminals: 2, users: 3 },
   serviceStatus: "ok",

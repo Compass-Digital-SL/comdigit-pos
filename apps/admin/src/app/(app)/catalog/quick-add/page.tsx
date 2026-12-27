@@ -1,17 +1,19 @@
 "use client";
 
-import type { Product, Variant } from "@comdigit/contracts";
+import type { CapabilitiesResponse, Product, Variant } from "@comdigit/contracts";
 import { useApiClient } from "@comdigit/sdk/react";
 import { Button, CameraScanner, Input, MoneyInput, useToast } from "@comdigit/ui";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
+import { newPriceScope } from "../../../../lib/price-scope";
 import { problemMessage } from "../../../../lib/problem";
 
 /**
  * Phone quick-add: scan a barcode (or skip), type a name and price, save. The
  * save creates the product, attaches the scanned barcode to its default variant
- * and sets a base price — the shop-floor "add a product in ≤ 30 s" flow (T15 AC).
+ * and sets a base price (at the active location when the caller's role is limited
+ * to it) — the shop-floor "add a product in ≤ 30 s" flow (T15 AC).
  */
 export default function QuickAddPage() {
   const t = useTranslations();
@@ -29,6 +31,12 @@ export default function QuickAddPage() {
     if (!name || price === null) return;
     setSaving(true);
     try {
+      // Checked first, and fresh, so a refused price never leaves half a product.
+      const scope = newPriceScope(await client.get<CapabilitiesResponse>("/me/capabilities"));
+      if (!scope) {
+        toast({ variant: "danger", description: t("catalog.quickAdd.cannotPrice") });
+        return;
+      }
       const sku = code || `QA-${Date.now()}`;
       const created = await client.post<{ product: Product }>("/catalog/products", {
         body: { sku, name },
@@ -44,7 +52,7 @@ export default function QuickAddPage() {
             body: { variantId, code, isPrimary: true },
           });
         }
-        await client.post("/pricing/prices", { body: { variantId, unitPrice: price } });
+        await client.post("/pricing/prices", { body: { variantId, unitPrice: price, ...scope } });
       }
       toast({ description: t("catalog.quickAdd.saved") });
       setCode("");

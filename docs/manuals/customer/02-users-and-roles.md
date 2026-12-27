@@ -74,7 +74,7 @@ What each person can do is decided by their **role**, not by who they are. A rol
 | **Accountant** | Books | Reports, cash reconciliation, customer credit. |
 | **Pharmacist** | Dispensing | Sell, dispense prescriptions, catalogue and stock lookups. |
 
-**Locations.** A role can be granted for **all locations** or for **one location only**. A cashier scoped to your Main Store cannot act at a branch — at the branch they have no permissions there. Lists such as stock, serials and terminals show only the locations your role covers. Changes that affect every shop, such as a default price or shop-wide settings, need a role for all locations.
+**Locations.** A role can be granted for **all locations** or for **one location only**. A cashier scoped to your Main Store cannot act at a branch — at the branch they have no permissions there. Lists such as stock, serials and terminals show only the locations your role covers. Changes that affect every shop, such as a default price or shop-wide settings, need a role for all locations. If you have only one shop, a role at that shop is enough to set default prices.
 
 **Discount limits.** Each role has a **discount ceiling** (a maximum percentage for a line and for a whole order). A cashier might be capped at 5%. Trying to go above the ceiling does not just fail — it asks for a **manager override**.
 

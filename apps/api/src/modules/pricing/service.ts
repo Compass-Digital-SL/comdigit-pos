@@ -11,7 +11,11 @@ import type {
   UpdatePricingSettings,
 } from "@comdigit/contracts";
 import { ApiError, BadRequestError, ConflictError, NotFoundError } from "../../errors.js";
-import { assertLocationAllowed, permittedLocations } from "../../location-scope.js";
+import {
+  assertDefaultPricesAllowed,
+  assertLocationAllowed,
+  permittedLocations,
+} from "../../location-scope.js";
 import type { RouteContext } from "../../registry/define-route.js";
 import { isModuleEnabled } from "../settings/index.js";
 
@@ -186,17 +190,23 @@ export async function listPrices(ctx: RouteContext, variantId: string): Promise<
   return rows.map(toPrice);
 }
 
-/** Check the caller may change a price; one with no location applies at every one. */
+/** Check the caller may set a price at a location; `null` is the default price. */
+async function assertPriceLocation(ctx: RouteContext, locationId: string | null): Promise<void> {
+  if (locationId === null) await assertDefaultPricesAllowed(ctx);
+  else assertLocationAllowed(ctx, locationId);
+}
+
+/** {@link assertPriceLocation} for an existing price. */
 async function assertPriceAllowed(ctx: RouteContext, id: string): Promise<void> {
   const rows = (await ctx.tx`
     select location_id from prices where id = ${id}
   `) as unknown as { location_id: string | null }[];
   if (!rows[0]) throw new NotFoundError(`price ${id} not found`);
-  assertLocationAllowed(ctx, rows[0].location_id);
+  await assertPriceLocation(ctx, rows[0].location_id);
 }
 
 export async function createPrice(ctx: RouteContext, body: CreatePrice): Promise<Price> {
-  assertLocationAllowed(ctx, body.locationId ?? null);
+  await assertPriceLocation(ctx, body.locationId ?? null);
   if (body.priceLevelId && !(await enabled(ctx, "price-levels")))
     throw new FeatureDisabledError("priceLevelId", "price-levels");
   if (body.customerLevelId && !(await enabled(ctx, "price-levels")))

@@ -116,6 +116,8 @@ export const CapabilitiesResponse = z.object({
     maxOrderPpm: z.number().int(),
     maxLineAmountMinor: z.string().nullable(),
   }),
+  /** May set prices that apply at every location (false for most location-scoped roles). */
+  canSetDefaultPrices: z.boolean(),
   /** Enabled module ids (always-on + licensed-and-enabled). */
   modules: z.array(z.string()),
   limits: LicenceLimitsDto,

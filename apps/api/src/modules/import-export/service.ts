@@ -19,7 +19,7 @@ import {
 } from "@comdigit/core";
 import type { TenantDatabase, TenantGucs, TenantTx } from "../../db.js";
 import { BadRequestError, ConflictError, NotFoundError } from "../../errors.js";
-import { assertLocationAllowed } from "../../location-scope.js";
+import { assertDefaultPricesAllowed } from "../../location-scope.js";
 import type { RouteContext } from "../../registry/define-route.js";
 import { record } from "../audit/index.js";
 import { ADAPTERS, entityAdapter, type RecordRow } from "./adapters.js";
@@ -154,7 +154,7 @@ export async function startCommit(ctx: RouteContext, id: string): Promise<Import
   const job = await loadJob(ctx.tx, id);
   if (!job) throw new NotFoundError(`import job ${id} not found`);
   // Imported prices are the default ones, which every location uses.
-  if (job.entity === "prices") assertLocationAllowed(ctx, null);
+  if (job.entity === "prices") await assertDefaultPricesAllowed(ctx);
   if (job.status === "committed") throw new ConflictError("this import has already been committed");
   if (job.status === "committing") throw new ConflictError("this import is already committing");
   if (job.status !== "validated") {

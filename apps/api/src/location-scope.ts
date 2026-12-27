@@ -60,6 +60,28 @@ export function assertLocationAllowed(ctx: ScopeContext, locationId: string | nu
   );
 }
 
+/**
+ * May the caller set the default prices, which every location uses? Yes with an
+ * all-locations role, or a role at the tenant's only location: a one-shop tenant
+ * has no other shop to protect, and may have no other kind of price.
+ */
+export async function maySetDefaultPrices(
+  ctx: Pick<RouteContext, "access" | "tx">,
+  permission: string,
+): Promise<boolean> {
+  if (holdsAt({ ...ctx, permission }, permission, null)) return true;
+  const rows = (await ctx.tx`select id from locations limit 2`) as unknown as { id: string }[];
+  const only = rows.length === 1 ? rows[0] : undefined;
+  return only !== undefined && holdsAt({ ...ctx, permission }, permission, only.id);
+}
+
+/** 403 unless the caller {@link maySetDefaultPrices} with this route's permission. */
+export async function assertDefaultPricesAllowed(
+  ctx: Pick<RouteContext, "access" | "permission" | "tx">,
+): Promise<void> {
+  if (!(await maySetDefaultPrices(ctx, ctx.permission))) assertLocationAllowed(ctx, null);
+}
+
 /** {@link assertLocationAllowed} for the location a terminal belongs to. */
 export async function assertTerminalAllowed(
   ctx: Pick<RouteContext, "access" | "permission" | "tx">,

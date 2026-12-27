@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 
 /**
  * Catalog admin UI (T15), exercised at all three viewport projects
@@ -54,6 +54,46 @@ test("create a product, then add a variant and a barcode", async ({ page }, test
   await page.screenshot({
     path: `e2e/screenshots/catalog-editor-${testInfo.project.name}.png`,
     fullPage: true,
+  });
+});
+
+test.describe("quick-add for a role limited to one location", () => {
+  const locationId = "00000000-0000-0000-0000-0000000000b1";
+  const limitTo = (page: Page, modules: string[]) =>
+    page.route("**/bff/me/capabilities", async (route) => {
+      const response = await route.fetch();
+      const caps = await response.json();
+      await route.fulfill({
+        response,
+        json: { ...caps, canSetDefaultPrices: false, modules: [...caps.modules, ...modules] },
+      });
+    });
+  const fillAndSave = async (page: Page) => {
+    await page.goto("/catalog/quick-add");
+    await page.getByLabel("Product name").fill("Limited product");
+    await page.getByRole("textbox", { name: "Price", exact: true }).fill("150");
+    await page.getByRole("button", { name: "Save product" }).click();
+  };
+
+  test("saves the price at the active location", async ({ page }) => {
+    await limitTo(page, ["multi-location"]);
+    const priced = page.waitForRequest(
+      (r) => r.method() === "POST" && r.url().endsWith("/pricing/prices"),
+    );
+    await fillAndSave(page);
+    expect((await priced).postDataJSON()).toMatchObject({ locationId });
+    await expect(page.getByText("Product added.").first()).toBeVisible();
+  });
+
+  test("creates nothing when no price could be set", async ({ page }) => {
+    await limitTo(page, []);
+    let created = false;
+    page.on("request", (r) => {
+      if (r.method() === "POST" && r.url().endsWith("/catalog/products")) created = true;
+    });
+    await fillAndSave(page);
+    await expect(page.getByText("the product was not added").first()).toBeVisible();
+    expect(created).toBe(false);
   });
 });
 
