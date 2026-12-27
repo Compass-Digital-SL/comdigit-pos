@@ -89,7 +89,7 @@ export type Tombstone = z.infer<typeof Tombstone>;
 export const PullQuery = z.object({
   scope: SyncScope,
   /** Max `row_version` already applied for this scope; omit for the first delta. */
-  cursor: seq.optional(),
+  cursor: z.coerce.number().int().nonnegative().optional(),
   limit: z.coerce.number().int().min(1).max(10000).optional(),
 });
 export type PullQuery = z.infer<typeof PullQuery>;

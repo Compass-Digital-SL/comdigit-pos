@@ -7,6 +7,7 @@ import { dataRoutes } from "./modules/import-export/index.js";
 import { inventoryRoutes } from "./modules/inventory/index.js";
 import { pricingRoutes } from "./modules/pricing/index.js";
 import { settingsRoutes } from "./modules/settings/index.js";
+import { syncRoutes } from "./modules/sync/index.js";
 import { tenancyRoutes } from "./modules/tenancy/index.js";
 import { usersRoutes } from "./modules/users/index.js";
 import type { AnyRouteDef } from "./registry/define-route.js";
@@ -32,4 +33,5 @@ export const allRoutes: AnyRouteDef[] = [
   ...dataRoutes,
   ...usersRoutes,
   ...impersonationRoutes,
+  ...syncRoutes,
 ];

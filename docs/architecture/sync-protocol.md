@@ -15,6 +15,8 @@ Status: **normative**. The rules here are law for T20–T25, T28 and every later
 3. Cashier login on the terminal uses a **PIN**, verified offline against a per-device salted hash (argon2id), with lockout after N tries. Staff/PIN data arrives through pull.
 4. **Revoke:** marks the terminal revoked. At its next contact the terminal gets `410 revoked` + a `wipe` instruction. It deletes the local DB and journal **after** pushing any unsynced commands, if the server accepts them.
 
+> Implementation note (T20, not a rule change): the "signed JWT" access token in R1 is an HMAC-signed compact token (`base64url(claims).base64url(HMAC-SHA256)`) keyed on the server auth secret — functionally an HS256 JWS. It is stateless (never stored); the refresh token and pairing code are stored only as SHA-256 hashes.
+
 ## 3. Endpoints (`/sync/v{N}`)
 | Endpoint | Purpose |
 |---|---|

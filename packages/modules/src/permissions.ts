@@ -41,6 +41,7 @@ export type PermissionModule =
   | "identity"
   | "data"
   | "platform"
+  | "sync"
   | "example";
 
 export interface Permission {
@@ -135,6 +136,25 @@ export const PERMISSIONS: readonly Permission[] = [
     assignable: false,
   }),
   perm("audit.read", "audit", "Read the audit log", { sensitive: true }),
+  // Sync & device enrolment (T20). Managing device credentials (pairing codes,
+  // revoke/wipe) and reviewing the quarantine are sensitive, audited actions;
+  // reading terminal health is a plain read. Raising the resync epoch after a
+  // server restore is an operator action, kept to Owner/Admin (not on Manager).
+  perm("sync.devices.manage", "sync", "Pair, revoke and wipe POS devices", { sensitive: true }),
+  perm("sync.quarantine.manage", "sync", "Review and resolve quarantined commands", {
+    sensitive: true,
+  }),
+  perm("sync.health.read", "sync", "View terminal sync health"),
+  perm("sync.resync", "sync", "Raise the resync epoch after a server restore", {
+    sensitive: true,
+  }),
+  // The device-authenticated sync endpoints (/sync/v1/*) authenticate with a
+  // device credential, not a staff session, so they carry no user permission:
+  // this key is nominal (public routes skip the RBAC guard) but must be governed
+  // so the route-registry contract holds. Never role-assignable.
+  perm("sync.device", "sync", "Device sync endpoint (device-authenticated)", {
+    assignable: false,
+  }),
   // Import / export and data migration (T16). Both are audited: a bulk import
   // changes master data wholesale, and an export removes data from the instance
   // (security.md "data export" is a sensitive, audited action).
