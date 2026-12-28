@@ -13,7 +13,10 @@
   "dependencies": {
     "@comdigit/i18n": "workspace:*",
     "@comdigit/ui": "workspace:*",
+    "@sqlite.org/sqlite-wasm": "3.55.0-build1",
     "@tanstack/react-router": "^1.95.0",
+    "@tauri-apps/api": "^2",
+    "hash-wasm": "^4.12.0",
     "react": "^19",
     "react-dom": "^19"
   },

@@ -126,9 +126,10 @@ behind seams so the same logic runs under Tauri (desktop) and the PWA:
 - **`storage/`** — the `StorageDriver` seam plus the startup **self-check** and
   **safe mode** orchestration (`self-check.ts`, §7) and the pre-update backup.
   The in-memory driver backs the unit tests; the native SQLite (Tauri) and
-  SQLite-WASM/OPFS (PWA) drivers implement the same seam.
+  SQLite-WASM/OPFS (PWA) drivers implement the same seam (T21b, below).
 - **`auth/`** — offline PIN: `pin-kdf.ts` (PBKDF2-SHA-256 via WebCrypto, device
-  pepper; argon2id swap-in is a T21b follow-up), `pin-guard.ts` lockout,
+  pepper; argon2id available via `hashPinArgon2id`, `verifyPin` dispatches on the
+  stored `kdf` tag — ADR-0009), `pin-guard.ts` lockout,
   `session-lock.ts` lock / auto-lock / cashier switch, `pin-store.ts` per-device
   verifier (populated from the `staff` pull).
 - **`keymap/`** — the keymap registry (`registry.ts`) with build-time conflict
@@ -137,8 +138,39 @@ behind seams so the same logic runs under Tauri (desktop) and the PWA:
 - **`app/`** — the Vite + React 19 + TanStack Router shell (PWA manifest +
   service worker in `public/`).
 
-**Native layer (`apps/pos/src-tauri`, Rust).** Scaffolded here but **not built by
-PR CI** (Linux-only; ADR-0015). Durable SQLite (`WAL`, `synchronous=FULL`) +
-fsync'd journal, the 50× crash-loop durability script, Tauri WebDriver tests, the
-signed updater end-to-end and the NSIS/MSI installer (`release.yml`, tag-only)
-are completed and verified on a Windows runner in **T21b**.
+## Native + PWA storage drivers (T21b)
+
+Both drivers back the same `StorageDriver` seam, so the self-check, safe mode and
+pre-update backup logic in `storage/self-check.ts` is written once and runs
+unchanged on each platform. `selectStorageDriver()` picks one at boot
+(`bootstrapPosRuntime`): Tauri → native, else OPFS → PWA, else the in-memory
+fallback (ADR-0006).
+
+- **Native (`storage/tauri-driver.ts` → `apps/pos/src-tauri`).** A thin
+  `invoke` bridge to the Rust command layer (`commands.rs`). The durability core
+  is the **Tauri-free `pos-store` crate**: `Store` opens SQLite with
+  `journal_mode=WAL` + `synchronous=FULL`; a completed sale is written
+  **journal-line fsync first, then the DB commit**, so a crash between the two
+  leaves a journal-only sale the self-check re-imports, and a torn WAL frame
+  never fails `quick_check`. Safe mode closes the connection, moves the corrupt
+  file aside (support, T40) and reopens a fresh store; the pre-update backup
+  checkpoints the WAL and copies the DB + journal aside.
+- **PWA (`storage/opfs-driver.ts` + `opfs-worker.ts`).** SQLite-WASM on the
+  `opfs-sahpool` VFS plus a second OPFS journal of fsync'd (`FileSystemSyncAccess
+  Handle.flush()`) JSONL lines, both in a worker (OPFS sync handles are
+  worker-only). Needs a cross-origin-isolated context — `vite.config.ts` and
+  `public/_headers` set COOP/COEP.
+- **Updater (`src-tauri/src/updater.rs`).** The Tauri updater verifies every
+  artifact's signature against the public key baked into `tauri.conf.json`; an
+  unsigned or tampered artifact is refused before install. The release
+  **channel** (staging/beta/stable/security-only) is substituted into the
+  endpoint from device config. `install_update` takes the pre-update backup
+  first.
+
+**Verification (Windows/Chromium CI, not Linux PR CI; ADR-0015).**
+`pos-store` unit tests + the 50× crash-loop (`scripts/pos-crash-loop.ps1`) run on
+the Windows runner; the OPFS driver proves the shared contract in Chromium
+(`apps/pos/e2e-opfs`); the WebDriver suite (`apps/pos/e2e-tauri`) covers the
+shell + cold-start on the built app; `scripts/pos-updater-e2e.ps1` exercises the
+good-vs-tampered updater; the signed NSIS/MSI installer is built by
+`release.yml` on a tag. All are wired in `.github/workflows/pos-native.yml`.

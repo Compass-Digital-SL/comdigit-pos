@@ -1,0 +1,12 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Core permissions for the COMDIGIT POS desktop shell (T21b). App-defined storage/updater commands are invoked directly from the shell and are not gated by the ACL; this grants only the core window/event surface the shell needs. The updater is driven from Rust (commands.rs), so no JS-side updater permission is required.",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "core:window:allow-set-fullscreen",
+    "core:window:allow-is-fullscreen",
+    "core:event:default"
+  ]
+}

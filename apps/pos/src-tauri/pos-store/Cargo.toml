@@ -1,0 +1,33 @@
+[package]
+name = "pos-store"
+version = "0.0.0"
+description = "COMDIGIT POS durable local store core (SQLite WAL + fsync'd JSONL journal)"
+edition = "2021"
+rust-version = "1.77"
+publish = false
+
+# Pure durability core (T21b, ADR-0006): no Tauri dependency, so it builds and
+# `cargo test`s on a Windows runner without the built frontend or app icons that
+# the Tauri `generate_context!` macro needs. The Tauri app crate depends on this
+# for its storage commands; the crash-loop harness bin links only this crate.
+
+[lib]
+name = "pos_store"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# `bundled` compiles SQLite with the crate, so the terminal does not depend on a
+# system SQLite and we control the compile options (WAL, synchronous=FULL).
+rusqlite = { version = "0.32", features = ["bundled"] }
+thiserror = "1"
+
+[dev-dependencies]
+# Real-filesystem temp dirs for the durability unit tests (store/journal/backup).
+tempfile = "3"
+
+# The crash-loop durability harness (T21b). Drives the native store from an
+# external process the test script kills mid-write; see scripts/pos-crash-loop.*.
+[[bin]]
+name = "crash_writer"
+path = "src/bin/crash_writer.rs"

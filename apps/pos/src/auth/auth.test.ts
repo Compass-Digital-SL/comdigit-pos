@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_PIN_GUARD, PinGuard } from "./pin-guard.js";
-import { hashPin, InvalidPinShapeError, verifyPin } from "./pin-kdf.js";
+import { hashPin, hashPinArgon2id, InvalidPinShapeError, verifyPin } from "./pin-kdf.js";
 import { SessionLock } from "./session-lock.js";
 
 const PEPPER = "device-pepper-abc";
@@ -33,6 +33,30 @@ describe("PIN hashing (offline verify)", () => {
     await expect(hashPin("12", PEPPER, iters)).rejects.toThrow(InvalidPinShapeError);
     await expect(hashPin("abcd", PEPPER, iters)).rejects.toThrow(InvalidPinShapeError);
     await expect(hashPin("1234567", PEPPER, iters)).rejects.toThrow(InvalidPinShapeError);
+  });
+});
+
+describe("PIN hashing — argon2id swap-in (ADR-0009)", () => {
+  // Low cost keeps the suite fast; the terminal uses the memory-hard defaults.
+  const params = { iterations: 1, memoryKiB: 256, parallelism: 1 } as const;
+
+  it("verifies through the same verifyPin, dispatching on the kdf tag", async () => {
+    const stored = await hashPinArgon2id("1234", PEPPER, params);
+    expect(stored.kdf).toBe("argon2id");
+    expect(stored.memoryKiB).toBe(256);
+    expect(await verifyPin("1234", PEPPER, stored)).toBe(true);
+    expect(await verifyPin("1235", PEPPER, stored)).toBe(false);
+  });
+
+  it("is bound to the device pepper and salted per hash", async () => {
+    const a = await hashPinArgon2id("4321", PEPPER, params);
+    const b = await hashPinArgon2id("4321", PEPPER, params);
+    expect(a.salt).not.toBe(b.salt);
+    expect(await verifyPin("4321", "other-pepper", a)).toBe(false);
+  });
+
+  it("rejects malformed PINs before hashing", async () => {
+    await expect(hashPinArgon2id("12", PEPPER, params)).rejects.toThrow(InvalidPinShapeError);
   });
 });
 

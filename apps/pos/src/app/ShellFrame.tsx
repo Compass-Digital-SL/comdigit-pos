@@ -58,6 +58,10 @@ export function ShellFrame(): React.JSX.Element {
 
   const verify = useCallback((pin: string) => runtime.pinStore.identify(pin), [runtime]);
 
+  // Safe mode (ADR-0006): the startup self-check found a corrupt DB and started
+  // a fresh store so selling continues; surface it until the next clean launch.
+  const selfCheck = runtime.lastSelfCheck();
+
   return (
     <div className="pos-shell">
       <header className="pos-header">
@@ -79,6 +83,12 @@ export function ShellFrame(): React.JSX.Element {
         </nav>
         <StatusIndicator />
       </header>
+
+      {selfCheck?.safeMode ? (
+        <div className="pos-banner pos-banner--warn" role="alert" data-safe-mode="true">
+          <strong>{t("pos.safeMode.title")}</strong> {t("pos.safeMode.body")}
+        </div>
+      ) : null}
 
       <main className="pos-main">
         <Outlet />

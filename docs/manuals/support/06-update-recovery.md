@@ -37,7 +37,10 @@ recovered from the journal where possible.
 ## Pre-update backup
 
 Before applying any app update the terminal **snapshots its database and
-journal**, so a bad update can be rolled back with data intact.
+journal** into a labelled `backups/pre-update-<version>-<timestamp>/` folder
+beside the store, so a bad update can be rolled back with data intact. On the
+desktop the WAL is checkpointed first so the copied database is self-contained;
+the PWA exports the SQLite database bytes and copies the OPFS journal.
 
 ## Signed updates
 
@@ -51,7 +54,10 @@ When a terminal is revoked in the back office, at its next contact it **uploads
 any unsynced sales the server still accepts, then clears its local database and
 journal**. Use this for a lost or stolen PC.
 
-> **Native recovery note (T21b).** The automated crash-loop durability test (50+
-> power-pulls per reference device), the Windows installer and the end-to-end
-> signed-updater check are completed in the native follow-up; this page
-> describes the behaviour the shell implements.
+> **Native recovery (T21b).** On the desktop the store runs on native SQLite
+> (`WAL` + `synchronous=FULL`) with an fsync'd JSONL journal written **before**
+> each database commit, so the automated 50×-kill crash-loop leaves the database
+> passing `quick_check` and the journal reconciling every time. A deliberately
+> corrupted database triggers safe mode on the real file (old file preserved for
+> support), and the signed-updater end-to-end confirms a tampered package is
+> refused. Hardware power-pull certification (50+ per reference device) is T44.

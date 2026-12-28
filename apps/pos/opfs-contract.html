@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>POS OPFS storage contract</title>
+  </head>
+  <body>
+    <!--
+      Dev/test-only harness (T21b). Served by the Vite dev server (which sets the
+      COOP/COEP headers OPFS needs); the Playwright OPFS contract test
+      (apps/pos/e2e-opfs) navigates here and reads #result. Not referenced from
+      index.html, so it is never part of the production build.
+    -->
+    <pre id="result">running…</pre>
+    <script type="module" src="/opfs-contract.ts"></script>
+  </body>
+</html>

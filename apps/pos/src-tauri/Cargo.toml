@@ -13,6 +13,11 @@ publish = false
 # Windows runner in the T21b follow-up. The TypeScript shell this wraps
 # (`apps/pos/src`) is fully covered by the Linux CI suite.
 
+# This package is also the Cargo workspace root; the durability core lives in
+# the Tauri-free `pos-store` member so it can build/test without the frontend.
+[workspace]
+members = ["pos-store"]
+
 [lib]
 name = "comdigit_pos_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
@@ -25,10 +30,9 @@ tauri = { version = "2", features = [] }
 tauri-plugin-updater = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-# `bundled` compiles SQLite with the crate, so the terminal does not depend on a
-# system SQLite and we control the compile options (WAL, synchronous=FULL).
-rusqlite = { version = "0.32", features = ["bundled"] }
-thiserror = "1"
+url = "2"
+# The platform-agnostic durable store + journal + backup (Tauri-free core).
+pos-store = { path = "pos-store" }
 
 [features]
 # Default production bundle; a `custom-protocol` build is used for release.

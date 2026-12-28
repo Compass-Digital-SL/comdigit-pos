@@ -95,6 +95,13 @@ jobs:
         with:
           workspaces: apps/pos/src-tauri
       - run: pnpm install --frozen-lockfile
+      - name: Native store durability (contract + 50x crash-loop)
+        shell: pwsh
+        run: |
+          cargo test -p pos-store --manifest-path apps/pos/src-tauri/Cargo.toml
+          ./scripts/pos-crash-loop.ps1 -Iterations 50
+      - name: Generate the app icons from the source PNG
+        run: pnpm dlx @tauri-apps/cli@2 icon apps/pos/src-tauri/app-icon.png
       - name: Build the signed Windows installer
         env:
           # Updater signing key (ADR-0015). Absent => unsigned internal build.
