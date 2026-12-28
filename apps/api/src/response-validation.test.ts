@@ -28,5 +28,7 @@ describe("response schema validation", () => {
     expect(res.json()).toEqual({ a: "ok" });
     expect(res.body).not.toContain("leak");
     await app.close();
-  });
+    // Building a Fastify app can exceed the 5 s default when the full `verify`
+    // run saturates the machine; the assertion itself is sub-second.
+  }, 20_000);
 });
