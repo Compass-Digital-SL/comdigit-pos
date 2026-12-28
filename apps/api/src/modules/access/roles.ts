@@ -7,8 +7,10 @@ import type {
 } from "@comdigit/contracts";
 import { isAssignablePermissionKey } from "@comdigit/modules";
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "../../errors.js";
+import { holdsAt } from "../../location-scope.js";
 import type { RouteContext } from "../../registry/define-route.js";
 import { record } from "../audit/index.js";
+import { pendingInvitationLocations } from "../users/index.js";
 
 /**
  * Role administration (T12): list roles, and create / edit / delete custom
@@ -34,6 +36,34 @@ function assertGrantablePermissions(ctx: RouteContext, permissions: string[]): v
   if (missing.length > 0) {
     throw new ForbiddenError(
       `You cannot grant permissions you do not hold: ${missing.join(", ")}.`,
+    );
+  }
+}
+
+/**
+ * Editing a role changes it wherever it is granted. Throw 403 unless the caller
+ * may edit roles, and holds every requested permission, at each of those places
+ * (`null` = all locations), pending invitations included.
+ */
+async function assertMayEditGrantedRole(
+  ctx: RouteContext,
+  roleId: string,
+  permissions: string[],
+): Promise<void> {
+  const assigned = (await ctx.tx`
+    select distinct location_id from role_assignments where role_id = ${roleId}
+  `) as unknown as { location_id: string | null }[];
+  const granted = [
+    ...assigned.map((r) => r.location_id),
+    ...(await pendingInvitationLocations(ctx, roleId)),
+  ];
+  if (granted.some((l) => !holdsAt(ctx, ctx.permission, l))) {
+    throw new ForbiddenError("This role is used at locations where you cannot manage roles.");
+  }
+  const missing = permissions.filter((p) => granted.some((l) => !holdsAt(ctx, p, l)));
+  if (missing.length > 0) {
+    throw new ForbiddenError(
+      `This role is used at locations where you do not hold: ${missing.join(", ")}.`,
     );
   }
 }
@@ -128,6 +158,7 @@ export async function updateRole(
 ): Promise<RoleSummary> {
   await requireCustomRole(ctx, roleId);
   assertGrantablePermissions(ctx, body.permissions);
+  await assertMayEditGrantedRole(ctx, roleId, body.permissions);
 
   await ctx.tx`
     update roles

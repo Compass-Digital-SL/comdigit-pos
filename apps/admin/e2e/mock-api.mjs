@@ -140,7 +140,12 @@ const USERS = {
       status: "active",
       defaultLocationId: CAPABILITIES.locationId,
       roles: [
-        { roleId: ROLES.roles[1].id, locationId: null, roleKey: "cashier", roleName: "Cashier" },
+        {
+          roleId: ROLES.roles[1].id,
+          locationId: LOCATIONS.locations[0].id,
+          roleKey: "cashier",
+          roleName: "Cashier",
+        },
       ],
       hasActivePin: false,
     },
