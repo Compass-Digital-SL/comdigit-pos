@@ -7,7 +7,7 @@ import type {
 } from "@comdigit/contracts";
 import { isAssignablePermissionKey } from "@comdigit/modules";
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "../../errors.js";
-import { holdsAt } from "../../location-scope.js";
+import { holdsAt, onlyLocationId } from "../../location-scope.js";
 import type { RouteContext } from "../../registry/define-route.js";
 import { record } from "../audit/index.js";
 import { pendingInvitationLocations } from "../users/index.js";
@@ -43,7 +43,8 @@ function assertGrantablePermissions(ctx: RouteContext, permissions: string[]): v
 /**
  * Editing a role changes it wherever it is granted. Throw 403 unless the caller
  * may edit roles, and holds every requested permission, at each of those places
- * (`null` = all locations), pending invitations included.
+ * (`null` = all locations), pending invitations included. In a one-shop tenant,
+ * "all locations" is that shop.
  */
 async function assertMayEditGrantedRole(
   ctx: RouteContext,
@@ -53,10 +54,11 @@ async function assertMayEditGrantedRole(
   const assigned = (await ctx.tx`
     select distinct location_id from role_assignments where role_id = ${roleId}
   `) as unknown as { location_id: string | null }[];
+  const only = await onlyLocationId(ctx);
   const granted = [
     ...assigned.map((r) => r.location_id),
     ...(await pendingInvitationLocations(ctx, roleId)),
-  ];
+  ].map((locationId) => locationId ?? only);
   if (granted.some((l) => !holdsAt(ctx, ctx.permission, l))) {
     throw new ForbiddenError("This role is used at locations where you cannot manage roles.");
   }
