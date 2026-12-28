@@ -3,22 +3,27 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Vite React POS (PWA) + src-tauri (Windows desktop).",
-  "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
-  "exports": {
-    ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
-    }
-  },
+  "description": "Vite React POS (PWA) + src-tauri (Windows desktop). Shell: local store, sync client, PIN lock, keymap registry.",
   "scripts": {
+    "dev": "vite",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "build": "tsc -p tsconfig.json"
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@comdigit/i18n": "workspace:*",
+    "@comdigit/ui": "workspace:*",
+    "@tanstack/react-router": "^1.95.0",
+    "react": "^19",
+    "react-dom": "^19"
   },
   "devDependencies": {
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@vitejs/plugin-react": "^4.3.4",
+    "jsdom": "^26",
     "typescript": "^7",
+    "vite": "^6",
     "vitest": "^5"
   }
 }

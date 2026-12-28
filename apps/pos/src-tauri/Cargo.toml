@@ -1,0 +1,35 @@
+[package]
+name = "comdigit-pos"
+version = "0.0.0"
+description = "COMDIGIT POS desktop shell (Windows)"
+edition = "2021"
+rust-version = "1.77"
+publish = false
+
+# NOTE (T21): this crate is NOT built by PR CI — the repo's CI is Linux-only and
+# Windows/native builds are tag-only in `.github/workflows/release.yml`
+# (ADR-0015). The durable SQLite store, crash-loop recovery, safe mode, the
+# signed updater and the NSIS/MSI installer are finished and verified on a
+# Windows runner in the T21b follow-up. The TypeScript shell this wraps
+# (`apps/pos/src`) is fully covered by the Linux CI suite.
+
+[lib]
+name = "comdigit_pos_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-updater = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# `bundled` compiles SQLite with the crate, so the terminal does not depend on a
+# system SQLite and we control the compile options (WAL, synchronous=FULL).
+rusqlite = { version = "0.32", features = ["bundled"] }
+thiserror = "1"
+
+[features]
+# Default production bundle; a `custom-protocol` build is used for release.
+custom-protocol = ["tauri/custom-protocol"]
