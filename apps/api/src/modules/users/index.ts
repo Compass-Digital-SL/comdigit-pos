@@ -6,4 +6,4 @@
  */
 
 export { usersRoutes } from "./routes.js";
-export { INVITE_TTL_DAYS } from "./service.js";
+export { INVITE_TTL_DAYS, pendingInvitationLocations } from "./service.js";

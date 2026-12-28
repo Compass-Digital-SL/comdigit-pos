@@ -72,6 +72,20 @@ async function assertMayGrantRole(
   }
 }
 
+/**
+ * Where pending invitations will grant a role once accepted (`null` = all
+ * locations). Expired ones count: resending one makes it valid again.
+ */
+export async function pendingInvitationLocations(
+  ctx: RouteContext,
+  roleId: string,
+): Promise<(string | null)[]> {
+  const rows = (await ctx.tx`
+    select location_ids from invitations where role_id = ${roleId} and status = 'pending'
+  `) as unknown as { location_ids: string[] | null }[];
+  return rows.flatMap((r) => (r.location_ids?.length ? r.location_ids : [null]));
+}
+
 /** Validate that every location id belongs to the tenant (RLS-scoped). */
 async function assertLocationsExist(ctx: RouteContext, locationIds: string[]): Promise<void> {
   if (locationIds.length === 0) return;

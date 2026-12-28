@@ -32,6 +32,49 @@ test("roles page shows system + custom roles and the create action", async ({ pa
   });
 });
 
+test("editing roles keeps and changes where each role applies", async ({ page }, testInfo) => {
+  const cashier = "10000000-0000-0000-0000-000000000002";
+  const main = "00000000-0000-0000-0000-0000000000b1";
+  const branch = "00000000-0000-0000-0000-0000000000b2";
+  const dialog = page.getByRole("dialog");
+  const open = async () => {
+    await page
+      .getByRole("row", { name: /carl@example\.com/ })
+      .getByRole("button", { name: "Roles" })
+      .click();
+    await expect(dialog.getByRole("checkbox", { name: /Main Store/ })).toBeChecked();
+  };
+  const save = async () => {
+    const sent = page.waitForRequest((r) => r.method() === "PUT" && r.url().endsWith("/roles"));
+    await dialog.getByRole("button", { name: "Save" }).click();
+    const { roles } = (await sent).postDataJSON();
+    await expect(dialog).toBeHidden();
+    return roles;
+  };
+  await page.goto("/settings/users");
+
+  // Saving without a change must not widen a limited role to every location.
+  await open();
+  await page.screenshot({ path: `e2e/screenshots/user-roles-${testInfo.project.name}.png` });
+  expect(await save()).toEqual([{ roleId: cashier, locationId: main }]);
+
+  await open();
+  await dialog.getByRole("checkbox", { name: /Branch One/ }).check();
+  expect(await save()).toEqual([
+    { roleId: cashier, locationId: main },
+    { roleId: cashier, locationId: branch },
+  ]);
+
+  // Clearing the last location is not "everywhere": it has to be chosen.
+  await open();
+  await dialog.getByRole("checkbox", { name: /Main Store/ }).uncheck();
+  await expect(dialog.getByRole("button", { name: "Save" })).toBeDisabled();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await open(); // the cancelled change is gone
+  await dialog.getByRole("checkbox", { name: "All locations" }).check();
+  expect(await save()).toEqual([{ roleId: cashier, locationId: null }]);
+});
+
 test("audit page renders entries with both identities", async ({ page }, testInfo) => {
   await page.goto("/settings/audit");
   await expect(page.getByRole("heading", { name: "Audit log", level: 1 })).toBeVisible();
