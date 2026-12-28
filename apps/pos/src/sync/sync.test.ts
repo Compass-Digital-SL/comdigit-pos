@@ -185,6 +185,25 @@ describe("token rotation (401)", () => {
     expect(t.accessToken).toBe("a1"); // rotated
     expect(persistCredential).toHaveBeenCalledTimes(2); // enrol + rotate
   });
+
+  it("maps a 410 that arrives on the post-401 retry (still wipes)", async () => {
+    const t = new FakeTransport();
+    t.enrolResponse = { ...t.enrolResponse, scopes: ["catalog"] };
+    const { client, wipe } = makeClient(t, new Outbox());
+    await client.enrol("c", "k");
+    // First pull 401 -> rotate -> retry pull 410 -> revoke + wipe.
+    t.throwOnce.set("pull", new SyncHttpError(401));
+    const original = t.pull.bind(t);
+    let calls = 0;
+    t.pull = async (scope, cursor, limit) => {
+      calls += 1;
+      if (calls === 2) throw new SyncHttpError(410);
+      return original(scope, cursor, limit);
+    };
+    await expect(client.pullOnce()).rejects.toBeInstanceOf(TerminalRevokedError);
+    expect(wipe).toHaveBeenCalledOnce();
+    expect(client.status().phase).toBe("revoked");
+  });
 });
 
 describe("revocation (410)", () => {

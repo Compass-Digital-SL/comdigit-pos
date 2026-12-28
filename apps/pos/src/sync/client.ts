@@ -229,7 +229,7 @@ export class SyncClient {
   }
 
   /** Run an authed operation, mapping protocol edges. Retries once after 401. */
-  private async guard(fn: () => Promise<unknown>): Promise<void> {
+  private async guard(fn: () => Promise<unknown>, retriedAuth = false): Promise<void> {
     try {
       await fn();
       this.online = true;
@@ -237,11 +237,12 @@ export class SyncClient {
       this.backoff.reset();
     } catch (err) {
       if (err instanceof SyncHttpError) {
-        if (err.status === 401) {
+        if (err.status === 401 && !retriedAuth) {
           await this.rotateToken();
-          await fn(); // one retry with the fresh token
-          this.online = true;
-          this.lastError = undefined;
+          // Route the retry back through the same edge handling, so a 410/426
+          // or a network failure on the retry is mapped (a 401→410 must still
+          // wipe). `retriedAuth` stops an endless loop on a persistent 401.
+          await this.guard(fn, true);
           return;
         }
         if (err.status === 410) {
