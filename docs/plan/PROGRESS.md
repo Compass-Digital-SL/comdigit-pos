@@ -38,6 +38,7 @@ Status values: `todo` · `in-progress` · `in-review` (PR open) · `done` (merge
 | T19 | Transfers and stock-takes | done | #31 |
 | T20 | Sync server and device enrolment | in-review | |
 | T21 | Desktop POS shell (Tauri + PWA) | todo | |
+| T21b | Desktop POS native runtime (storage, durability, updater, installer) | blocked | needs T21 merged |
 | T22 | Desktop selling screen | todo | |
 | T23 | Checkout, payments and sale ingestion | todo | |
 | T24 | Void, reverse sale, returns and refunds | todo | |
