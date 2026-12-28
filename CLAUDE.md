@@ -47,7 +47,7 @@ Compass Digital's configurable, offline-first POS and retail platform. One codeb
 
 ## 4. Git and releases
 - Trunk-based; squash-merge PRs; **no direct pushes to `main`** (team rule).
-- Branch `feature|fix|chore/Txx[b]-slug` (CI checks).
+- Branch `feature|fix|chore/Txx[b]-slug` (CI checks). The `Txx` id is **required even for `chore`/CI branches** (`branch-name` fails without it); cross-cutting work with no task of its own uses the id of the task that enabled it or that it unblocks (e.g. `chore/T21-ci-hardening`) — same id in the commit.
 - Commit `type(scope): summary Txx` (ADR-0015-A1). Scopes: `api, admin, pos, mobile, agent, fleet, core, db, ui, printing, infra, docs, ci`.
 - release-please owns versions and CHANGELOG (channels `staging → beta → stable` + `security-only`); never hand-edit.
 

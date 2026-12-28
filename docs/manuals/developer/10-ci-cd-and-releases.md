@@ -71,9 +71,15 @@ plus a task reference) so they satisfy `commitlint.config.mjs`.
 
 - **Branch:** `(feature|fix|chore)/T<nn>-<kebab-slug>`, checked by
   `scripts/ci/check-branch-name.sh`. The task id may carry a `b` suffix (`T11b`):
-  the same reference `commitlint` accepts (ADR-0015-A1).
+  the same reference `commitlint` accepts (ADR-0015-A1). The `T<nn>` id is
+  **always required — chore and CI branches included**; a branch like
+  `chore/ci-hardening` fails the `branch-name` check. Cross-cutting work with no
+  task of its own (a CI or tooling fix, a flaky-test stabilisation) takes the id of
+  the **task that enabled it or that it unblocks** — e.g. a CI fix surfaced while
+  integrating T21 is `chore/T21-ci-hardening`. Use that same id in the commit.
 - **Commit:** Conventional Commits + a task reference (enforced by the
-  `commit-msg` hook).
+  `commit-msg` hook) — `commitlint` rejects a commit with no `T<nn>` in the
+  subject, body or footer, so the same "use the enabling/nearest task" rule applies.
 - **PR:** use `.github/pull_request_template.md` (Definition of Done checklist);
   CODEOWNERS requests review. Reviews cannot be *required* on Free — it is a team
   rule.
