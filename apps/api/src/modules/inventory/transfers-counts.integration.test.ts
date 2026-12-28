@@ -9,6 +9,7 @@ import { buildApp } from "../../app.js";
 import type { AppConfig } from "../../config.js";
 import { TenantDatabase } from "../../db.js";
 import type { RouteContext } from "../../registry/define-route.js";
+import { headerIdentity } from "../../test-support.js";
 import { _clearSettingsCaches } from "../settings/service.js";
 
 /**
@@ -192,7 +193,9 @@ beforeAll(async () => {
   main = seeded.locationIdsByCode.MAIN as string;
   branch = seeded.locationIdsByCode.BR01 as string;
 
-  ({ app } = await buildApp(configFor(customer.creds.roles.app.url)));
+  ({ app } = await buildApp(configFor(customer.creds.roles.app.url), {
+    testIdentity: headerIdentity,
+  }));
   await app.ready();
 
   await licence(tenant, ["multi-location", "transfers", "stock-take", "batches-expiry"]);
