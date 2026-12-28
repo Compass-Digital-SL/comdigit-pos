@@ -33,6 +33,7 @@ interface Pending {
 class OpfsBridge {
   private nextId = 1;
   private readonly pending = new Map<number, Pending>();
+  private deadError: Error | undefined;
 
   constructor(private readonly worker: Worker) {
     worker.addEventListener("message", (ev: MessageEvent<OpfsResponse>) => {
@@ -44,13 +45,16 @@ class OpfsBridge {
       else p.reject(new Error(msg.error));
     });
     worker.addEventListener("error", (ev) => {
-      const err = new Error(`OPFS worker error: ${ev.message}`);
-      for (const [, p] of this.pending) p.reject(err);
+      // The worker is gone: fail the in-flight calls and every later one, so a
+      // seam call after a crash rejects instead of hanging forever.
+      this.deadError = new Error(`OPFS worker error: ${ev.message}`);
+      for (const [, p] of this.pending) p.reject(this.deadError);
       this.pending.clear();
     });
   }
 
   call<T>(request: OpfsOp): Promise<T> {
+    if (this.deadError) return Promise.reject(this.deadError);
     const id = this.nextId++;
     const message: OpfsRequest = { id, request };
     return new Promise<T>((resolve, reject) => {
@@ -79,7 +83,14 @@ export async function createOpfsStorage(
 ): Promise<{ driver: StorageDriver; seed: ContractSeed }> {
   const w = worker ?? new Worker(new URL("./opfs-worker.js", import.meta.url), { type: "module" });
   const bridge = new OpfsBridge(w);
-  await bridge.call<void>({ op: "init" });
+  try {
+    await bridge.call<void>({ op: "init" });
+  } catch (err) {
+    // Init failed (OPFS/SQLite-WASM unavailable): don't leak the worker; the
+    // caller falls back to another driver.
+    w.terminate();
+    throw err;
+  }
 
   const driver: StorageDriver = {
     quickCheck() {

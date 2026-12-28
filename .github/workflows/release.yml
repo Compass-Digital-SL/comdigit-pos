@@ -102,6 +102,24 @@ jobs:
           ./scripts/pos-crash-loop.ps1 -Iterations 50
       - name: Generate the app icons from the source PNG
         run: pnpm dlx @tauri-apps/cli@2 icon apps/pos/src-tauri/app-icon.png
+      - name: Bake the updater public key into the config
+        # The updater verifies against the public key baked at build time. Public
+        # keys are safe to expose; it is supplied as a secret so it tracks the
+        # offline signing key (ADR-0015). Absent => unsigned internal build whose
+        # updater is inert until the key is set.
+        shell: pwsh
+        env:
+          PUBKEY: ${{ secrets.TAURI_UPDATER_PUBLIC_KEY }}
+        run: |
+          if ($env:PUBKEY) {
+            $conf = "apps/pos/src-tauri/tauri.conf.json"
+            $json = Get-Content $conf -Raw | ConvertFrom-Json
+            $json.plugins.updater.pubkey = $env:PUBKEY
+            ($json | ConvertTo-Json -Depth 64) | Set-Content $conf -Encoding utf8
+            Write-Host "Updater public key baked into tauri.conf.json."
+          } else {
+            Write-Host "::warning::TAURI_UPDATER_PUBLIC_KEY not set — updater will be inert in this build."
+          }
       - name: Build the signed Windows installer
         env:
           # Updater signing key (ADR-0015). Absent => unsigned internal build.

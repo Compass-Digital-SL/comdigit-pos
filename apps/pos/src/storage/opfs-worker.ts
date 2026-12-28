@@ -31,6 +31,7 @@ const BACKUP_DIR = ["store", "backups"] as const;
 interface SyncAccessHandle {
   write(buffer: ArrayBufferView, opts?: { at?: number }): number;
   getSize(): number;
+  truncate(newSize: number): void;
   flush(): void;
   close(): void;
 }
@@ -60,6 +61,9 @@ function stamp(): string {
 async function writeFileDurable(handle: FileSystemFileHandle, bytes: Uint8Array): Promise<void> {
   const access = await (handle as unknown as SyncCapable).createSyncAccessHandle();
   try {
+    // Truncate first so writing over an existing (possibly larger) file never
+    // leaves stale trailing bytes in the copy.
+    access.truncate(0);
     access.write(bytes, { at: 0 });
     access.flush();
   } finally {
