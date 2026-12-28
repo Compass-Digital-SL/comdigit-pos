@@ -110,3 +110,35 @@ restore point — dedup makes the replay safe.
 `apps/api/load/sync-load.k6.js` is a reduced k6 push/pull load test (200 VUs). It
 is not in CI (k6 is not a repo dependency); run it against a staging cell with
 pre-enrolled device tokens. T42 extends it into the full performance suite.
+
+## Terminal (POS client) side — T21
+
+The client half lives in `apps/pos/src` as pure, platform-agnostic TypeScript,
+behind seams so the same logic runs under Tauri (desktop) and the PWA:
+
+- **`sync/`** — the client state machine (`client.ts`) drives enrol → snapshot →
+  pull → push → health over a `SyncTransport` seam (`http-transport.ts` is the
+  real fetch client). `outbox.ts` holds completed commands in `terminal_seq`
+  order and batches them (≤ 200 / ≤ 1 MB); `backoff.ts` spaces retries.
+  Protocol edges: **401** rotates the token once; **410** does one final push
+  then wipes; **426** stays sellable and stops syncing. `status()` feeds the
+  online/offline + unsynced-count/age badge.
+- **`storage/`** — the `StorageDriver` seam plus the startup **self-check** and
+  **safe mode** orchestration (`self-check.ts`, §7) and the pre-update backup.
+  The in-memory driver backs the unit tests; the native SQLite (Tauri) and
+  SQLite-WASM/OPFS (PWA) drivers implement the same seam.
+- **`auth/`** — offline PIN: `pin-kdf.ts` (PBKDF2-SHA-256 via WebCrypto, device
+  pepper; argon2id swap-in is a T21b follow-up), `pin-guard.ts` lockout,
+  `session-lock.ts` lock / auto-lock / cashier switch, `pin-store.ts` per-device
+  verifier (populated from the `staff` pull).
+- **`keymap/`** — the keymap registry (`registry.ts`) with build-time conflict
+  detection, per-terminal remap, and the live `F1` overlay; defaults in
+  `default-map.ts` mirror `pos-keymap.md`.
+- **`app/`** — the Vite + React 19 + TanStack Router shell (PWA manifest +
+  service worker in `public/`).
+
+**Native layer (`apps/pos/src-tauri`, Rust).** Scaffolded here but **not built by
+PR CI** (Linux-only; ADR-0015). Durable SQLite (`WAL`, `synchronous=FULL`) +
+fsync'd journal, the 50× crash-loop durability script, Tauri WebDriver tests, the
+signed updater end-to-end and the NSIS/MSI installer (`release.yml`, tag-only)
+are completed and verified on a Windows runner in **T21b**.

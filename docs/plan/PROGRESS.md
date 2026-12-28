@@ -37,7 +37,7 @@ Status values: `todo` · `in-progress` · `in-review` (PR open) · `done` (merge
 | T18 | Batches and expiry | done | #29 |
 | T19 | Transfers and stock-takes | done | #31 |
 | T20 | Sync server and device enrolment | in-review | |
-| T21 | Desktop POS shell (Tauri + PWA) | todo | |
+| T21 | Desktop POS shell (Tauri + PWA) | in-review | |
 | T22 | Desktop selling screen | todo | |
 | T23 | Checkout, payments and sale ingestion | todo | |
 | T24 | Void, reverse sale, returns and refunds | todo | |
@@ -86,6 +86,9 @@ Status values: `todo` · `in-progress` · `in-review` (PR open) · `done` (merge
 - `apps/api` `response-validation.test.ts` flaky (>5 s cold import under turbo): set `testTimeout` (T11, T11b); same cold-import flake now also hits `@comdigit/config` `boundaries.test.ts` (T17)
 - T22/T23/T20: in the sale call `allocateFefoForVariant`, record one movement per batch, pass batch MRP (`effectiveMrpMinor`) to the cart cap; server FEFO re-allocation on sync (C6) + flag; near-expiry alerts → notifications; configurable tenant tz for the expiry business date (T18)
 - T23/T20: sales/sync call `inventory.recordMovements` in the sale tx and `queueSerialConflict` on serial C5; set serial sale/customer refs; oversell `warn`/`allow` from pos-core settings; wire `tenants()` for the nightly `inventory.verify` job (T17)
+- T21b (native, Windows runner): wire native SQLite (WAL+`synchronous=FULL`) + PWA OPFS storage drivers; 50× crash-loop durability script; Tauri WebDriver tests; signed-updater E2E (refuses tampered); produce NSIS/MSI installer; secrets `TAURI_UPDATER_PRIVATE_KEY`/`WINDOWS_CERT_THUMBPRINT`; cold-start ≤2.5 s measured on the reference PC (T21)
+- T21/T20: PIN distribution — populate the terminal `PinStore` from the `staff` pull (argon2id over staff); needs the staff payload to carry per-device hashes (T20 returns memberships only)
+- T38: apply `/config` keymap overrides + feature registry into the POS registry/feature gate (T21)
 - Repo admin (manual): squash-only, delete branch on merge, Dependabot alerts, `vars.RELEASE_MANAGERS`, CODEOWNERS (T03)
 
 ## Handoffs

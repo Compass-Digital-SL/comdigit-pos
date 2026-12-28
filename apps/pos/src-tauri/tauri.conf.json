@@ -1,0 +1,50 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "COMDIGIT POS",
+  "version": "0.0.0",
+  "identifier": "lk.compassdigital.pos",
+  "build": {
+    "frontendDist": "../dist",
+    "devUrl": "http://localhost:5174",
+    "beforeDevCommand": "pnpm --filter @comdigit/pos dev",
+    "beforeBuildCommand": "pnpm --filter @comdigit/pos build"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "COMDIGIT POS",
+        "width": 1280,
+        "height": 800,
+        "minWidth": 1024,
+        "minHeight": 600,
+        "resizable": true,
+        "fullscreen": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' https:"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis", "msi"],
+    "icon": ["icons/icon.ico"],
+    "windows": {
+      "nsis": { "installMode": "perMachine" },
+      "//signing": "Thumbprint is supplied at release time from an offline/HSM cert (ADR-0015/0016); never stored in the repo or CI. Until the production cert is ordered (T46), internal builds use a self-signed cert.",
+      "certificateThumbprint": null,
+      "digestAlgorithm": "sha256",
+      "timestampUrl": "http://timestamp.digicert.com"
+    }
+  },
+  "plugins": {
+    "updater": {
+      "//pubkey": "Public key of the offline updater signing key (ADR-0015). The updater refuses an unsigned or tampered artifact. Channel comes from device config; endpoints are per channel.",
+      "pubkey": "",
+      "endpoints": [
+        "https://updates.compassdigital.lk/pos/{{target}}/{{channel}}/{{current_version}}"
+      ],
+      "windows": { "installMode": "passive" }
+    }
+  }
+}

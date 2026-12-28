@@ -66,8 +66,47 @@ jobs:
         run: |
           echo "Guards passed. Build + sign steps are added by:"
           echo "  T06 — signed server bundles"
-          echo "  T21 — signed Windows installer"
           echo "  T28 — signed Android AAB"
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.dry_run }}" = "true" ]; then
             echo "Dry run: nothing published."
           fi
+
+  # T21 — signed Windows installer (Tauri 2, NSIS). Tag-only and Windows-only, so
+  # it never runs in PR CI (ADR-0015: the repo's CI is Linux and cannot build
+  # Rust or run a Windows runner). Signing material is injected here from an
+  # offline/HSM step (ADR-0015/0016); when the secrets are absent the build is a
+  # valid but unsigned internal installer. The native durability/updater
+  # verification is completed in T21b.
+  windows-installer:
+    needs: guard
+    if: github.ref_type == 'tag'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Install the Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+      - name: Cache cargo + the Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/pos/src-tauri
+      - run: pnpm install --frozen-lockfile
+      - name: Build the signed Windows installer
+        env:
+          # Updater signing key (ADR-0015). Absent => unsigned internal build.
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_UPDATER_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_UPDATER_KEY_PASSWORD }}
+          # Windows Authenticode thumbprint from the machine cert store / HSM.
+          WINDOWS_CERT_THUMBPRINT: ${{ secrets.WINDOWS_CERT_THUMBPRINT }}
+        working-directory: apps/pos
+        run: pnpm dlx @tauri-apps/cli@2 build --bundles nsis
+      - name: Upload the installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pos-windows-installer
+          path: apps/pos/src-tauri/target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
