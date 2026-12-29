@@ -9,6 +9,7 @@ import type {
 } from "@comdigit/contracts";
 import { countVarianceMilli } from "@comdigit/core";
 import { ApiError, BadRequestError, ConflictError, NotFoundError } from "../../errors.js";
+import { assertLocationAllowed, permittedLocations } from "../../location-scope.js";
 import type { RouteContext } from "../../registry/define-route.js";
 import { record as auditRecord } from "../audit/index.js";
 import { isModuleEnabled } from "../settings/index.js";
@@ -21,7 +22,11 @@ import { recordMovements } from "./service.js";
  * per line — so sales that happen after the freeze are preserved (the variance is
  * measured against the snapshot, never the live level; see `@comdigit/core`
  * stock-count.ts). Approval is a sensitive action (audited) gated on
- * `inventory.approve_variance` at the route.
+ * `inventory.approve_variance` at the route. A line nobody counted is left alone
+ * unless the approver confirms it is zero.
+ *
+ * Every step locks the count row first, so two requests cannot both act on the same
+ * status, and needs its permission at the count's location.
  *
  * A stock-take is a licensed feature (`stock-take`), gated here as serials gate on
  * `serials-warranty`.
@@ -79,6 +84,8 @@ type CountLineRow = {
   batch_id: string | null;
   snapshot_qty_milli: string;
   counted_qty_milli: string;
+  counted: boolean;
+  my_qty_milli: string | null;
 };
 const toLine = (r: CountLineRow): StockCountLine => {
   const snapshot = Number(r.snapshot_qty_milli);
@@ -89,15 +96,21 @@ const toLine = (r: CountLineRow): StockCountLine => {
     variantId: r.variant_id,
     batchId: r.batch_id,
     snapshotQtyMilli: snapshot,
+    counted: r.counted,
     countedQtyMilli: counted,
-    varianceQtyMilli: Number(countVarianceMilli(BigInt(counted), BigInt(snapshot))),
+    myQtyMilli: r.my_qty_milli === null ? null : Number(r.my_qty_milli),
+    varianceQtyMilli: varianceOf(r),
   };
 };
 
+/** What approval posts for the line. A line nobody counted says nothing about its stock. */
+const varianceOf = (r: CountLineRow): number =>
+  r.counted
+    ? Number(countVarianceMilli(BigInt(r.counted_qty_milli), BigInt(r.snapshot_qty_milli)))
+    : 0;
+
 const COUNT_COLS =
   "id, reference, location_id, scope, scope_ref, status, note, frozen_at, approved_at";
-const LINE_COLS =
-  "id, count_id, variant_id, batch_id, (snapshot_qty_milli * 1000)::bigint as snapshot_qty_milli, (counted_qty_milli * 1000)::bigint as counted_qty_milli";
 
 // --- Reads -----------------------------------------------------------------
 
@@ -109,10 +122,34 @@ async function loadCount(ctx: RouteContext, id: string): Promise<CountRow> {
   return rows[0];
 }
 
+/**
+ * Load a count to change it. The row lock makes concurrent requests take turns, so
+ * the second one sees the status the first one left.
+ */
+async function lockCount(ctx: RouteContext, id: string): Promise<CountRow> {
+  const rows = (await ctx.tx`
+    select ${ctx.tx.unsafe(COUNT_COLS)} from stock_counts where id = ${id} for update
+  `) as unknown as CountRow[];
+  if (!rows[0]) throw new NotFoundError("Stock-take not found.");
+  assertLocationAllowed(ctx, rows[0].location_id);
+  return rows[0];
+}
+
 async function loadLines(ctx: RouteContext, id: string): Promise<CountLineRow[]> {
   return (await ctx.tx`
-    select ${ctx.tx.unsafe(LINE_COLS)} from stock_count_lines
-    where count_id = ${id} order by variant_id asc, batch_id asc nulls first
+    select l.id, l.count_id, l.variant_id, l.batch_id,
+      (l.snapshot_qty_milli * 1000)::bigint as snapshot_qty_milli,
+      (l.counted_qty_milli * 1000)::bigint as counted_qty_milli,
+      coalesce(e.counted, false) as counted, e.my_qty_milli
+    from stock_count_lines l
+    left join (
+      select variant_id, batch_id, true as counted,
+        (sum(qty_milli) filter (where counter_user_id = ${ctx.userId ?? null}::uuid) * 1000)::bigint
+          as my_qty_milli
+      from stock_count_entries where count_id = ${id}
+      group by variant_id, batch_id
+    ) e on e.variant_id = l.variant_id and e.batch_id is not distinct from l.batch_id
+    where l.count_id = ${id} order by l.variant_id asc, l.batch_id asc nulls first
   `) as unknown as CountLineRow[];
 }
 
@@ -120,8 +157,9 @@ export async function getStockCount(
   ctx: RouteContext,
   id: string,
 ): Promise<{ count: StockCount; lines: StockCountLine[] }> {
-  const [count, lines] = await Promise.all([loadCount(ctx, id), loadLines(ctx, id)]);
-  return { count: toCount(count), lines: lines.map(toLine) };
+  const count = await loadCount(ctx, id);
+  assertLocationAllowed(ctx, count.location_id);
+  return { count: toCount(count), lines: (await loadLines(ctx, id)).map(toLine) };
 }
 
 export interface ListStockCountsArgs {
@@ -136,15 +174,18 @@ export async function listStockCounts(
 ): Promise<{ counts: StockCount[]; total: number }> {
   const status = args.status ?? null;
   const loc = args.locationId ?? null;
+  const locs = permittedLocations(ctx);
   const totalRows = (await ctx.tx`
     select count(*)::int as n from stock_counts
     where (${status}::stock_count_status is null or status = ${status}::stock_count_status)
       and (${loc}::uuid is null or location_id = ${loc})
+      and (${locs}::uuid[] is null or location_id = any(${locs}::uuid[]))
   `) as unknown as { n: number }[];
   const rows = (await ctx.tx`
     select ${ctx.tx.unsafe(COUNT_COLS)} from stock_counts
     where (${status}::stock_count_status is null or status = ${status}::stock_count_status)
       and (${loc}::uuid is null or location_id = ${loc})
+      and (${locs}::uuid[] is null or location_id = any(${locs}::uuid[]))
     order by created_at desc
     limit ${args.limit} offset ${args.offset}
   `) as unknown as CountRow[];
@@ -187,7 +228,7 @@ export async function freezeStockCount(
   id: string,
 ): Promise<{ count: StockCount; lines: StockCountLine[] }> {
   await assertStockTakeEnabled(ctx);
-  const count = await loadCount(ctx, id);
+  const count = await lockCount(ctx, id);
   if (count.status !== "draft") {
     throw new ConflictError(
       `Only a draft stock-take can be frozen (this one is ${count.status}).`,
@@ -221,6 +262,36 @@ export async function freezeStockCount(
   return { count: toCount(rows[0] as CountRow), lines: (await loadLines(ctx, id)).map(toLine) };
 }
 
+/**
+ * 400 if a variant is unknown, or outside a category/brand count: one stray item
+ * found on the shelf says nothing about the rest of that product's stock.
+ */
+async function assertInScope(
+  ctx: RouteContext,
+  count: CountRow,
+  variantIds: string[],
+): Promise<void> {
+  const rows = (await ctx.tx`
+    select v.id, p.sku,
+      (${count.scope}::stock_count_scope = 'full'
+        or (${count.scope}::stock_count_scope = 'category' and p.category_id = ${count.scope_ref})
+        or (${count.scope}::stock_count_scope = 'brand' and p.brand_id = ${count.scope_ref})
+        or exists (select 1 from stock_count_lines l
+          where l.count_id = ${count.id} and l.variant_id = v.id)) as in_scope
+    from variants v join products p on p.id = v.product_id
+    where v.id = any(${variantIds}::uuid[])
+  `) as unknown as { id: string; sku: string; in_scope: boolean | null }[];
+  if (rows.length < variantIds.length) {
+    throw new BadRequestError("A counted product does not exist.");
+  }
+  const outside = rows.filter((r) => !r.in_scope).map((r) => r.sku);
+  if (outside.length > 0) {
+    throw new BadRequestError(
+      `Not part of this ${count.scope} stock-take: ${outside.join(", ")}. Remove from your count.`,
+    );
+  }
+}
+
 // --- Submit tallies (counting): one counter's tally, merged into the line ----
 
 export async function submitCountEntries(
@@ -229,7 +300,7 @@ export async function submitCountEntries(
   body: SubmitCountBody,
 ): Promise<{ count: StockCount; lines: StockCountLine[] }> {
   await assertStockTakeEnabled(ctx);
-  const count = await loadCount(ctx, id);
+  const count = await lockCount(ctx, id);
   if (count.status !== "counting") {
     throw new ConflictError(
       `Tallies can only be submitted while a stock-take is counting (this one is ${count.status}).`,
@@ -239,31 +310,49 @@ export async function submitCountEntries(
   const counter = ctx.userId ?? null;
   if (!counter) throw new BadRequestError("A counter identity is required to submit a count.");
 
-  for (const e of body.entries) {
-    const batch = e.batchId ?? null;
-    // Replace this counter's tally for the line (idempotent re-submit).
-    await ctx.tx`
-      insert into stock_count_entries (tenant_id, count_id, variant_id, batch_id, counter_user_id, qty_milli)
-      values (nullif(current_setting('app.tenant_id', true), '')::uuid,
-        ${id}, ${e.variantId}, ${batch}, ${counter}, ${e.qtyMilli}::numeric / 1000)
-      on conflict (tenant_id, count_id, variant_id,
-        coalesce(batch_id, '00000000-0000-0000-0000-000000000000'::uuid), counter_user_id)
-      do update set qty_milli = excluded.qty_milli, updated_at = now()
-    `;
-    // Merge: the line's counted quantity is the sum of every counter's tally.
-    await ctx.tx`
-      insert into stock_count_lines (tenant_id, count_id, variant_id, batch_id, snapshot_qty_milli, counted_qty_milli)
-      values (nullif(current_setting('app.tenant_id', true), '')::uuid,
-        ${id}, ${e.variantId}, ${batch}, 0,
-        (select coalesce(sum(qty_milli), 0) from stock_count_entries
-         where count_id = ${id} and variant_id = ${e.variantId}
-           and coalesce(batch_id, '00000000-0000-0000-0000-000000000000'::uuid)
-             = coalesce(${batch}::uuid, '00000000-0000-0000-0000-000000000000'::uuid)))
-      on conflict (tenant_id, count_id, variant_id,
-        coalesce(batch_id, '00000000-0000-0000-0000-000000000000'::uuid))
-      do update set counted_qty_milli = excluded.counted_qty_milli, updated_at = now()
-    `;
+  // The snapshot is per variant, so a per-batch tally has nothing to compare with.
+  if (body.entries.some((e) => e.batchId)) {
+    throw new BadRequestError("Stock-takes count per product, not per batch.");
   }
+  // Two barcodes can name one variant, so add up the entries for it.
+  const tallies = new Map<string, number>();
+  for (const e of body.entries) {
+    const variantId = e.variantId.toLowerCase();
+    tallies.set(variantId, (tallies.get(variantId) ?? 0) + e.qtyMilli);
+  }
+  const variantIds = [...tallies.keys()];
+  await assertInScope(ctx, count, variantIds);
+
+  // Replace this counter's tallies (idempotent re-submit).
+  await ctx.tx`
+    insert into stock_count_entries (tenant_id, count_id, variant_id, counter_user_id, qty_milli)
+    select nullif(current_setting('app.tenant_id', true), '')::uuid, ${id}, t.variant_id,
+      ${counter}, t.qty_milli::numeric / 1000
+    from unnest(${variantIds}::uuid[], ${[...tallies.values()].map(String)}::bigint[])
+      as t (variant_id, qty_milli)
+    on conflict (tenant_id, count_id, variant_id,
+      coalesce(batch_id, '00000000-0000-0000-0000-000000000000'::uuid), counter_user_id)
+    do update set qty_milli = excluded.qty_milli, updated_at = now()
+  `;
+  // Merge: a line's counted quantity is the sum of every counter's tally. A variant
+  // the freeze did not list gets its level at the freeze (the level now, less what
+  // moved since) as its snapshot, or its stock would be added a second time.
+  await ctx.tx`
+    insert into stock_count_lines (tenant_id, count_id, variant_id, snapshot_qty_milli, counted_qty_milli)
+    select nullif(current_setting('app.tenant_id', true), '')::uuid, c.id, t.variant_id,
+      coalesce((select qty_milli from stock_levels
+        where variant_id = t.variant_id and location_id = c.location_id), 0)
+      - coalesce((select sum(qty_milli) from stock_movements
+        where variant_id = t.variant_id and location_id = c.location_id
+          and created_at > c.frozen_at), 0),
+      (select sum(qty_milli) from stock_count_entries
+        where count_id = c.id and variant_id = t.variant_id and batch_id is null)
+    from unnest(${variantIds}::uuid[]) as t (variant_id)
+    join stock_counts c on c.id = ${id}
+    on conflict (tenant_id, count_id, variant_id,
+      coalesce(batch_id, '00000000-0000-0000-0000-000000000000'::uuid))
+    do update set counted_qty_milli = excluded.counted_qty_milli, updated_at = now()
+  `;
   return getStockCount(ctx, id);
 }
 
@@ -274,7 +363,7 @@ export async function reviewStockCount(
   id: string,
 ): Promise<{ count: StockCount; lines: StockCountLine[] }> {
   await assertStockTakeEnabled(ctx);
-  const count = await loadCount(ctx, id);
+  const count = await lockCount(ctx, id);
   if (count.status !== "counting") {
     throw new ConflictError(
       `Only a counting stock-take can go to review (this one is ${count.status}).`,
@@ -287,7 +376,7 @@ export async function reviewStockCount(
   return getStockCount(ctx, id);
 }
 
-// --- Approve (review/counting → approved): post count_variance movements ------
+// --- Approve (review → approved): post count_variance movements ------
 
 export async function approveStockCount(
   ctx: RouteContext,
@@ -295,23 +384,19 @@ export async function approveStockCount(
   body: ApproveCountBody,
 ): Promise<{ count: StockCount; lines: StockCountLine[] }> {
   await assertStockTakeEnabled(ctx);
-  const count = await loadCount(ctx, id);
-  if (count.status !== "review" && count.status !== "counting") {
+  const count = await lockCount(ctx, id);
+  if (count.status !== "review") {
     throw new ConflictError(
-      `A ${count.status} stock-take cannot be approved.`,
+      `Only a stock-take in review can be approved (this one is ${count.status}).`,
       "count-not-approvable",
     );
   }
+  if (body.uncountedAsZero) await countRestAsZero(ctx, id);
   const lines = await loadLines(ctx, id);
   // One count_variance movement per non-zero variance (counted − snapshot). Applied
   // on top of the live level, so post-freeze sales are preserved (stock-count.ts).
   const movements = lines
-    .map((l) => ({
-      line: l,
-      variance: Number(
-        countVarianceMilli(BigInt(l.counted_qty_milli), BigInt(l.snapshot_qty_milli)),
-      ),
-    }))
+    .map((l) => ({ line: l, variance: varianceOf(l) }))
     .filter((m) => m.variance !== 0)
     .map((m) => ({
       variantId: m.line.variant_id,
@@ -342,9 +427,27 @@ export async function approveStockCount(
       locationId: count.location_id,
       varianceLines: movements.length,
       totalVarianceMilli: movements.reduce((s, m) => s + m.qtyMilli, 0),
+      uncountedLines: lines.filter((l) => !l.counted).length,
+      uncountedAsZero: body.uncountedAsZero ?? false,
     },
   });
   return { count: toCount(rows[0] as CountRow), lines: (await loadLines(ctx, id)).map(toLine) };
+}
+
+/** The approver confirms that whatever nobody counted is not there: a tally of 0 each. */
+async function countRestAsZero(ctx: RouteContext, id: string): Promise<void> {
+  const approver = ctx.userId ?? null;
+  if (!approver) throw new BadRequestError("An approver identity is required to confirm zeros.");
+  await ctx.tx`
+    insert into stock_count_entries
+      (tenant_id, count_id, variant_id, batch_id, counter_user_id, qty_milli)
+    select l.tenant_id, l.count_id, l.variant_id, l.batch_id, ${approver}, 0
+    from stock_count_lines l
+    where l.count_id = ${id} and not exists (
+      select 1 from stock_count_entries e
+      where e.count_id = l.count_id and e.variant_id = l.variant_id
+        and e.batch_id is not distinct from l.batch_id)
+  `;
 }
 
 // --- Cancel ----------------------------------------------------------------
@@ -354,7 +457,7 @@ export async function cancelStockCount(
   id: string,
 ): Promise<{ count: StockCount; lines: StockCountLine[] }> {
   await assertStockTakeEnabled(ctx);
-  const count = await loadCount(ctx, id);
+  const count = await lockCount(ctx, id);
   if (count.status === "approved" || count.status === "cancelled") {
     throw new ConflictError(`A ${count.status} stock-take cannot be cancelled.`, "count-final");
   }

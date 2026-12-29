@@ -10,7 +10,7 @@ import { allRoutes } from "./routes.js";
 const CHECKED_IN_SERVICE = [
   // A location or terminal id, depending on `scope`: `setSettings`.
   "PUT /settings/:module scopeId",
-  // Transfer endpoints (T19): both ids are validated by `createTransfer`.
+  // `createTransfer` checks the source; the destination may be any location.
   "POST /inventory/transfers fromLocationId",
   "POST /inventory/transfers toLocationId",
   // Device sync endpoints (T20): the terminal is the device's own id. The device

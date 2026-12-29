@@ -299,7 +299,8 @@ export const en = {
   "inventory.stock.countTitle": "Counting",
   "inventory.stock.cameraMode": "Camera scan",
   "inventory.stock.keyboardMode": "Scanner / keyboard",
-  "inventory.stock.scanHint": "Each scan adds 1. Adjust quantities below.",
+  "inventory.stock.scanHint":
+    "Each scan adds 1. Adjust quantities below; enter 0 for a product that is not on the shelf.",
   "inventory.stock.submit": "Submit my count",
   "inventory.stock.submitted": "Count submitted.",
   "inventory.stock.snapshot": "Expected",
@@ -312,6 +313,11 @@ export const en = {
   "inventory.stock.cancel": "Cancel",
   "inventory.stock.myTally": "My tally",
   "inventory.stock.notFound": "No product for {code}.",
+  "inventory.stock.removeRow": "Remove {name} from my count",
+  "inventory.stock.notCounted": "Not counted",
+  "inventory.stock.uncountedHint":
+    "{count, plural, one {# product was} other {# products were}} not counted. Stock for {count, plural, one {it} other {them}} stays as it is.",
+  "inventory.stock.uncountedAsZero": "None of these are on the shelf: set their stock to zero.",
 
   // Import / export wizard (T16)
   "admin.data.title": "Import & export",

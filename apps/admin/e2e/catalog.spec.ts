@@ -65,7 +65,11 @@ test.describe("quick-add for a role limited to one location", () => {
       const caps = await response.json();
       await route.fulfill({
         response,
-        json: { ...caps, canSetDefaultPrices: false, modules: [...caps.modules, ...modules] },
+        json: {
+          ...caps,
+          canSetDefaultPrices: false,
+          modules: [...caps.modules.filter((m: string) => m !== "multi-location"), ...modules],
+        },
       });
     });
   const fillAndSave = async (page: Page) => {

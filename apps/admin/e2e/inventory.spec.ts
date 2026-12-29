@@ -141,10 +141,28 @@ test("stock-take: freeze, count (mocked camera + HID), review, approve", async (
   // advancing so the entries POST lands before the status transitions.
   await page.getByRole("button", { name: "Submit my count" }).click();
   await expect(tally.getByRole("listitem")).toHaveCount(0);
+
+  // Two more scans of a submitted product continue from its 40, not from zero.
+  for (let i = 0; i < 2; i++) {
+    await input.fill(codes[0] as string);
+    await input.press("Enter");
+  }
+  const again = tally.getByRole("spinbutton");
+  await expect(again).toHaveValue("42");
+  await page.getByRole("button", { name: "Submit my count" }).click();
+  await expect(tally.getByRole("listitem")).toHaveCount(0);
+  await expect(page.getByRole("cell", { name: "42", exact: true }).first()).toBeVisible();
+
+  // Approval waits for review, and says what happens to the product nobody counted.
+  await expect(page.getByRole("button", { name: "Approve variance" })).toHaveCount(0);
   await page.getByRole("button", { name: "Send to review" }).click();
   await expect(page.getByRole("heading", { name: /— review/ })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "Not counted" })).toBeVisible();
+  await expect(page.getByText("1 product was not counted.")).toBeVisible();
+  await page.getByRole("checkbox", { name: /set their stock to zero/ }).check();
   await page.getByRole("button", { name: "Approve variance" }).click();
   await expect(page.getByRole("heading", { name: /— approved/ })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "-7", exact: true })).toBeVisible();
 
   await page.screenshot({
     path: `e2e/screenshots/inventory-stock-take-${testInfo.project.name}.png`,
