@@ -7,7 +7,7 @@ import type {
 } from "@comdigit/contracts";
 import { isAssignablePermissionKey } from "@comdigit/modules";
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "../../errors.js";
-import { holdsAt } from "../../location-scope.js";
+import { holdsAt, onlyLocationId } from "../../location-scope.js";
 import type { RouteContext } from "../../registry/define-route.js";
 import { record } from "../audit/index.js";
 import { pendingInvitationLocations } from "../users/index.js";
@@ -40,27 +40,59 @@ function assertGrantablePermissions(ctx: RouteContext, permissions: string[]): v
   }
 }
 
+/** Does the edit add a permission to the role, or raise one of its discount ceilings? */
+async function widensRole(
+  ctx: RouteContext,
+  roleId: string,
+  body: UpdateRoleBody,
+): Promise<boolean> {
+  const rows = (await ctx.tx`
+    select max_line_ppm, max_order_ppm,
+      array(select permission from role_permissions where role_id = roles.id) as permissions
+    from roles where id = ${roleId}
+  `) as unknown as { max_line_ppm: number; max_order_ppm: number; permissions: string[] }[];
+  const current = rows[0];
+  return (
+    !current ||
+    body.maxLinePpm > current.max_line_ppm ||
+    body.maxOrderPpm > current.max_order_ppm ||
+    body.permissions.some((p) => !current.permissions.includes(p))
+  );
+}
+
 /**
  * Editing a role changes it wherever it is granted. Throw 403 unless the caller
  * may edit roles, and holds every requested permission, at each of those places
  * (`null` = all locations), pending invitations included.
+ *
+ * In a one-shop tenant a role at that shop is enough for an all-locations grant,
+ * unless the edit adds a permission or raises a discount ceiling: the grant would
+ * carry those to every shop opened later.
  */
 async function assertMayEditGrantedRole(
   ctx: RouteContext,
   roleId: string,
-  permissions: string[],
+  body: UpdateRoleBody,
 ): Promise<void> {
   const assigned = (await ctx.tx`
     select distinct location_id from role_assignments where role_id = ${roleId}
   `) as unknown as { location_id: string | null }[];
-  const granted = [
+  const grants = [
     ...assigned.map((r) => r.location_id),
     ...(await pendingInvitationLocations(ctx, roleId)),
   ];
+  const everywhere = grants.includes(null);
+  if (everywhere && !holdsAt(ctx, ctx.permission, null) && (await widensRole(ctx, roleId, body))) {
+    throw new ForbiddenError(
+      "This role applies to all locations, so only someone who manages roles at all locations can add to it.",
+    );
+  }
+  const only = everywhere ? await onlyLocationId(ctx) : null;
+  const granted = grants.map((locationId) => locationId ?? only);
   if (granted.some((l) => !holdsAt(ctx, ctx.permission, l))) {
     throw new ForbiddenError("This role is used at locations where you cannot manage roles.");
   }
-  const missing = permissions.filter((p) => granted.some((l) => !holdsAt(ctx, p, l)));
+  const missing = body.permissions.filter((p) => granted.some((l) => !holdsAt(ctx, p, l)));
   if (missing.length > 0) {
     throw new ForbiddenError(
       `This role is used at locations where you do not hold: ${missing.join(", ")}.`,
@@ -158,7 +190,7 @@ export async function updateRole(
 ): Promise<RoleSummary> {
   await requireCustomRole(ctx, roleId);
   assertGrantablePermissions(ctx, body.permissions);
-  await assertMayEditGrantedRole(ctx, roleId, body.permissions);
+  await assertMayEditGrantedRole(ctx, roleId, body);
 
   await ctx.tx`
     update roles
