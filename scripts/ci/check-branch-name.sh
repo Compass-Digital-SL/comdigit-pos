@@ -13,6 +13,17 @@ if [ -z "$branch" ]; then
   exit 2
 fi
 
+# Tool-managed branches are exempt: their names are fixed by the automation that
+# creates them (release-please's `release-please--branches--*`, Dependabot's
+# `dependabot/*`), not by a developer, so the task-id convention cannot apply.
+# Without this, every generated PR (e.g. the release PR) fails branch-name forever.
+case "$branch" in
+  release-please--* | dependabot/*)
+    echo "Branch '$branch' is a tool-managed branch; convention check skipped."
+    exit 0
+    ;;
+esac
+
 pattern='^(feature|fix|chore)/T[0-9]{2}b?-[a-z0-9]+(-[a-z0-9]+)*$'
 
 if printf '%s' "$branch" | grep -qE "$pattern"; then
