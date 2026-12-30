@@ -38,6 +38,8 @@ const tenantNoMods = uuidv7();
 const uOwner = uuidv7();
 const uKeeper = uuidv7(); // stock_keeper: inventory.manage but NOT inventory.approve_variance
 const uPlatform = uuidv7();
+const uMain = uuidv7(); // manager at MAIN only
+const uBranch = uuidv7(); // manager at BR01 only
 let main = "";
 let branch = "";
 
@@ -100,6 +102,9 @@ function req(
 ) {
   const headers: Record<string, string> = { "x-tenant-id": opts.tenant };
   if (opts.user) headers["x-user-id"] = opts.user;
+  // Location-limited users always work at their own location.
+  if (opts.user === uMain) headers["x-location-id"] = main;
+  if (opts.user === uBranch) headers["x-location-id"] = branch;
   if (opts.payload !== undefined) headers["content-type"] = "application/json";
   return app.inject({
     method,
@@ -168,13 +173,80 @@ async function licence(t: string, modules: string[]): Promise<void> {
   expect(res.statusCode).toBe(200);
 }
 
+/** POST as a user of the shop. */
+const post = (url: string, user = uOwner, payload?: unknown) =>
+  req("POST", url, { tenant, user, payload });
+
+/** A product with an opening level at a location. */
+async function stocked(
+  sku: string,
+  qtyMilli: number,
+  locationId = main,
+  extra: Record<string, unknown> = {},
+): Promise<string> {
+  const v = await makeVariant(tenant, uOwner, sku, extra);
+  const res = await movement(tenant, uOwner, {
+    variantId: v,
+    locationId,
+    qtyMilli,
+    reason: "opening",
+  });
+  expect(res.statusCode, res.body).toBe(201);
+  return v;
+}
+
+async function draftTransfer(
+  lines: Record<string, unknown>[],
+  user = uOwner,
+): Promise<{ id: string; lineId: string }> {
+  const res = await post("/inventory/transfers", user, {
+    fromLocationId: main,
+    toLocationId: branch,
+    lines,
+  });
+  expect(res.statusCode, res.body).toBe(201);
+  return { id: res.json().transfer.id, lineId: res.json().lines[0].id };
+}
+
+async function newBrand(code: string): Promise<string> {
+  const res = await post("/catalog/brands", uOwner, { code, name: code });
+  expect(res.statusCode, res.body).toBe(201);
+  return res.json().brand.id;
+}
+
+/** A frozen stock-take, ready for counting. */
+async function startCount(payload: Record<string, unknown> = {}): Promise<string> {
+  const res = await post("/inventory/stock-counts", uOwner, { locationId: main, ...payload });
+  expect(res.statusCode, res.body).toBe(201);
+  const id = res.json().count.id as string;
+  expect((await post(`/inventory/stock-counts/${id}/freeze`)).statusCode).toBe(200);
+  return id;
+}
+
+async function tally(id: string, entries: Record<string, unknown>[], user = uOwner) {
+  return post(`/inventory/stock-counts/${id}/entries`, user, { entries });
+}
+
+async function approve(id: string, payload: Record<string, unknown> = {}) {
+  expect((await post(`/inventory/stock-counts/${id}/review`)).statusCode).toBe(200);
+  const res = await post(`/inventory/stock-counts/${id}/approve`, uOwner, payload);
+  expect(res.statusCode, res.body).toBe(200);
+  return res;
+}
+
+type Line = Record<string, unknown> & { variantId: string };
+const lineOf = (res: { json(): { lines: Line[] } }, v: string) =>
+  res.json().lines.find((l) => l.variantId === v);
+
+const codes = (all: { statusCode: number }[]) => all.map((r) => r.statusCode).sort();
+
 beforeAll(async () => {
   customer = await provisionTestCustomer();
   appSql = customer.app();
   tdb = new TenantDatabase(customer.creds.roles.app.url);
   _clearSettingsCaches();
 
-  for (const id of [uOwner, uKeeper, uPlatform]) await insertUser(appSql, id);
+  for (const id of [uOwner, uKeeper, uPlatform, uMain, uBranch]) await insertUser(appSql, id);
   await appSql`INSERT INTO platform_admin (user_id) VALUES (${uPlatform})`;
 
   const seeded = await seedDemoTenant(appSql, {
@@ -183,6 +255,8 @@ beforeAll(async () => {
     members: [
       { userId: uOwner, roleKeys: ["owner"], defaultLocationCode: "MAIN" },
       { userId: uKeeper, roleKeys: ["stock_keeper"], defaultLocationCode: "MAIN" },
+      { userId: uMain, roleKeys: ["admin"], roleLocationCode: "MAIN" },
+      { userId: uBranch, roleKeys: ["admin"], roleLocationCode: "BR01" },
     ],
   });
   await seedDemoTenant(appSql, {
@@ -198,7 +272,13 @@ beforeAll(async () => {
   }));
   await app.ready();
 
-  await licence(tenant, ["multi-location", "transfers", "stock-take", "batches-expiry"]);
+  await licence(tenant, [
+    "multi-location",
+    "transfers",
+    "stock-take",
+    "batches-expiry",
+    "serials-warranty",
+  ]);
   await licence(tenantNoMods, ["multi-location"]);
   _clearSettingsCaches();
 }, 90_000);
@@ -512,5 +592,246 @@ describe("stock-takes", () => {
     });
     expect(created.statusCode).toBe(422);
     expect(created.json().code).toBe("module-feature-disabled");
+  });
+});
+
+describe("one posting per step", () => {
+  it("two simultaneous sends take the stock out once", async () => {
+    const v = await stocked("ONCE-SEND", 50_000);
+    const { id } = await draftTransfer([{ variantId: v, qtyMilli: 10_000 }]);
+    const send = () => post(`/inventory/transfers/${id}/send`);
+    expect(codes(await Promise.all([send(), send(), send()]))).toEqual([200, 409, 409]);
+    expect(await levelAt(tenant, uOwner, v, main)).toBe(40_000);
+  });
+
+  it("two simultaneous receipts bring the stock in once", async () => {
+    const v = await stocked("ONCE-RECV", 50_000);
+    const { id, lineId } = await draftTransfer([{ variantId: v, qtyMilli: 10_000 }]);
+    await post(`/inventory/transfers/${id}/send`);
+    const receive = () =>
+      post(`/inventory/transfers/${id}/receive`, uOwner, {
+        lines: [{ lineId, receivedMilli: 10_000 }],
+      });
+    expect(codes(await Promise.all([receive(), receive(), receive()]))).toEqual([200, 409, 409]);
+    expect(await levelAt(tenant, uOwner, v, branch)).toBe(10_000);
+  });
+
+  it("two simultaneous approvals post the variance once", async () => {
+    const v = await stocked("ONCE-APPROVE", 10_000);
+    const id = await startCount();
+    await tally(id, [{ variantId: v, qtyMilli: 8_000 }]);
+    await post(`/inventory/stock-counts/${id}/review`);
+    const run = () => post(`/inventory/stock-counts/${id}/approve`, uOwner, {});
+    expect(codes(await Promise.all([run(), run(), run()]))).toEqual([200, 409, 409]);
+    expect(await levelAt(tenant, uOwner, v, main)).toBe(8_000);
+  });
+
+  it("counters who submit at the same moment are all counted", async () => {
+    const v = await stocked("ONCE-MERGE", 10_000);
+    const id = await startCount();
+    const users = [uOwner, uKeeper, uMain];
+    const sent = await Promise.all(
+      users.map((u) => tally(id, [{ variantId: v, qtyMilli: 3_000 }], u)),
+    );
+    expect(codes(sent)).toEqual([200, 200, 200]);
+    const res = await req("GET", `/inventory/stock-counts/${id}`, { tenant, user: uOwner });
+    expect(lineOf(res, v)).toMatchObject({ countedQtyMilli: 9_000, myQtyMilli: 3_000 });
+  });
+
+  it("a serial is sent only from where it is, and only once", async () => {
+    const v = await stocked("SERIAL", 2_000, main, { trackSerial: true });
+    const register = async (serial: string, locationId: string) => {
+      const res = await post("/inventory/serials", uOwner, { variantId: v, serial, locationId });
+      expect(res.statusCode, res.body).toBe(201);
+      return res.json().serial.id as string;
+    };
+    const here = await register("SN-MAIN", main);
+    const there = await register("SN-BRANCH", branch);
+    const draft = async (serialId: string, qtyMilli = 1_000) =>
+      (await draftTransfer([{ variantId: v, serialId, qtyMilli }])).id;
+
+    const elsewhere = await post(`/inventory/transfers/${await draft(there)}/send`);
+    expect(elsewhere.json().code).toBe("serial-not-at-source");
+    const two = await post(`/inventory/transfers/${await draft(here, 2_000)}/send`);
+    expect(two.json().code).toBe("serial-not-at-source");
+
+    const drafts = [await draft(here), await draft(here)];
+    const sent = await Promise.all(drafts.map((id) => post(`/inventory/transfers/${id}/send`)));
+    expect(codes(sent)).toEqual([200, 409]);
+    expect(await levelAt(tenant, uOwner, v, main)).toBe(1_000);
+  });
+});
+
+describe("a stock-take changes only what was counted", () => {
+  it("leaves products nobody counted alone", async () => {
+    const counted = await stocked("PART-A", 10_000);
+    const missed = await stocked("PART-B", 10_000);
+    const id = await startCount();
+    await tally(id, [{ variantId: counted, qtyMilli: 9_000 }]);
+    const early = await post(`/inventory/stock-counts/${id}/approve`, uOwner, {});
+    expect(early.statusCode, "not before review").toBe(409);
+
+    const res = await approve(id);
+    expect(lineOf(res, missed)).toMatchObject({ counted: false, varianceQtyMilli: 0 });
+    expect(await levelAt(tenant, uOwner, counted, main)).toBe(9_000);
+    expect(await levelAt(tenant, uOwner, missed, main)).toBe(10_000);
+  });
+
+  it("writes off a product counted as zero, or confirmed as zero on approval", async () => {
+    const brand = await newBrand("Zeroes");
+    const none = await stocked("ZERO-A", 10_000, main, { brandId: brand });
+    const rest = await stocked("ZERO-B", 10_000, main, { brandId: brand });
+    const id = await startCount({ scope: "brand", scopeRef: brand });
+    const res = await tally(id, [{ variantId: none, qtyMilli: 0 }]);
+    expect(lineOf(res, none)).toMatchObject({ counted: true, varianceQtyMilli: -10_000 });
+    await approve(id, { uncountedAsZero: true });
+    expect(await levelAt(tenant, uOwner, none, main)).toBe(0);
+    expect(await levelAt(tenant, uOwner, rest, main)).toBe(0);
+  });
+
+  it("sets an uncounted product that sold during the count to zero, not below", async () => {
+    const brand = await newBrand("SoldOut");
+    const v = await stocked("SOLD-OUT", 7_000, main, { brandId: brand });
+    const id = await startCount({ scope: "brand", scopeRef: brand });
+    await movement(tenant, uOwner, {
+      variantId: v,
+      locationId: main,
+      qtyMilli: -5_000,
+      reason: "sale",
+    });
+    const res = await approve(id, { uncountedAsZero: true });
+    expect(lineOf(res, v)).toMatchObject({ snapshotQtyMilli: 2_000, varianceQtyMilli: -2_000 });
+    expect(await levelAt(tenant, uOwner, v, main)).toBe(0);
+  });
+
+  it("refuses a product outside the count's brand and keeps its stock", async () => {
+    const brand = await newBrand("Scoped");
+    const inside = await stocked("SCOPE-IN", 10_000, main, { brandId: brand });
+    const outside = await stocked("SCOPE-OUT", 10_000);
+    const id = await startCount({ scope: "brand", scopeRef: brand });
+    const refused = await tally(id, [
+      { variantId: inside, qtyMilli: 10_000 },
+      { variantId: outside, qtyMilli: 10_000 },
+    ]);
+    expect(refused.statusCode).toBe(400);
+    expect(refused.json().detail).toContain("SCOPE-OUT");
+    expect((await tally(id, [{ variantId: uuidv7(), qtyMilli: 1_000 }])).statusCode).toBe(400);
+    await tally(id, [{ variantId: inside, qtyMilli: 10_000 }]);
+    await approve(id);
+    expect(await levelAt(tenant, uOwner, outside, main)).toBe(10_000);
+  });
+
+  it("compares a product that joined the brand after the freeze with its real level", async () => {
+    const brand = await newBrand("Late");
+    const v = await stocked("LATE", 10_000);
+    const id = await startCount({ scope: "brand", scopeRef: brand });
+    await movement(tenant, uOwner, {
+      variantId: v,
+      locationId: main,
+      qtyMilli: -1_000,
+      reason: "sale",
+    });
+    await appSql.begin(async (tx) => {
+      await tx`select set_config('app.tenant_id', ${tenant}, true)`;
+      await tx`update products set brand_id = ${brand} where sku = 'LATE'`;
+    });
+    const res = await tally(id, [{ variantId: v, qtyMilli: 10_000 }]);
+    expect(lineOf(res, v)).toMatchObject({ snapshotQtyMilli: 10_000, varianceQtyMilli: 0 });
+  });
+
+  it("adds up entries for one product, and refuses per-batch tallies", async () => {
+    const v = await stocked("TWO-CODES", 10_000);
+    const id = await startCount();
+    const res = await tally(id, [
+      { variantId: v, qtyMilli: 4_000 },
+      { variantId: v.toUpperCase(), qtyMilli: 6_000 },
+    ]);
+    expect(lineOf(res, v)).toMatchObject({ countedQtyMilli: 10_000, varianceQtyMilli: 0 });
+    const batch = await tally(id, [{ variantId: v, batchId: uuidv7(), qtyMilli: 1_000 }]);
+    expect(batch.statusCode).toBe(400);
+  });
+});
+
+describe("location limits", () => {
+  it("each end of a transfer does its own steps; both can see it", async () => {
+    const v = await stocked("LOC-TR", 10_000);
+    const reversed = await post("/inventory/transfers", uBranch, {
+      fromLocationId: main,
+      toLocationId: branch,
+      lines: [{ variantId: v, qtyMilli: 1_000 }],
+    });
+    expect(reversed.statusCode).toBe(403);
+
+    const { id, lineId } = await draftTransfer([{ variantId: v, qtyMilli: 1_000 }], uMain);
+    const act = (verb: string, user: string, payload?: unknown) =>
+      post(`/inventory/transfers/${id}/${verb}`, user, payload).then((r) => r.statusCode);
+    const receipt = { lines: [{ lineId, receivedMilli: 1_000 }] };
+
+    expect(await act("send", uBranch)).toBe(403);
+    expect(await act("cancel", uBranch)).toBe(403);
+    expect(await act("send", uMain)).toBe(200);
+    expect(await act("receive", uMain, receipt)).toBe(403);
+    expect(await act("close", uMain, { discrepancyReason: "lost" })).toBe(403);
+    expect(await act("receive", uBranch, receipt)).toBe(200);
+    expect(await act("close", uBranch, {})).toBe(200);
+    for (const user of [uMain, uBranch]) {
+      const seen = await req("GET", `/inventory/transfers/${id}`, { tenant, user });
+      expect(seen.statusCode).toBe(200);
+    }
+  });
+
+  it("a stock-take and its lines stay with its location", async () => {
+    const v = await stocked("LOC-ST", 10_000);
+    const id = await startCount();
+    const url = `/inventory/stock-counts/${id}`;
+    const entries = { entries: [{ variantId: v, qtyMilli: 1_000 }] };
+    const steps: [string, unknown][] = [
+      ["freeze", undefined],
+      ["entries", entries],
+      ["review", undefined],
+      ["approve", {}],
+      ["cancel", undefined],
+    ];
+    for (const [verb, payload] of steps) {
+      expect((await post(`${url}/${verb}`, uBranch, payload)).statusCode, verb).toBe(403);
+    }
+    expect((await req("GET", url, { tenant, user: uBranch })).statusCode).toBe(403);
+    expect((await post(`${url}/entries`, uMain, entries)).statusCode).toBe(200);
+  });
+
+  it("lists show only the caller's locations", async () => {
+    const list = async (path: string, user: string) =>
+      (await req("GET", `/inventory/${path}?limit=500`, { tenant, user })).json();
+    const all = await list("stock-counts", uOwner);
+    expect(all.total).toBeGreaterThan(0);
+    expect((await list("stock-counts", uMain)).total).toBe(all.total); // all are at MAIN
+    expect(await list("stock-counts", uBranch)).toEqual({ counts: [], total: 0 });
+
+    const { movements } = await list("movements", uBranch);
+    expect(movements.length).toBeGreaterThan(0);
+    expect(movements.every((m: { locationId: string }) => m.locationId === branch)).toBe(true);
+
+    // A transfer between two other locations is hidden; one with either end here is not.
+    const other = await post("/tenancy/locations", uOwner, {
+      code: "BR99",
+      name: "Third",
+      receiptPrefix: "T9",
+    });
+    expect(other.statusCode, other.body).toBe(201);
+    const v = await stocked("LOC-LIST", 1_000);
+    const away = await post("/inventory/transfers", uOwner, {
+      fromLocationId: main,
+      toLocationId: other.json().location.id,
+      lines: [{ variantId: v, qtyMilli: 1_000 }],
+    });
+    const hidden = away.json().transfer.id as string;
+    const ids = async (user: string) =>
+      (await list("transfers", user)).transfers.map((t: { id: string }) => t.id);
+    expect(await ids(uMain)).toContain(hidden);
+    const seen = await ids(uBranch);
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen).not.toContain(hidden);
+    const direct = await req("GET", `/inventory/transfers/${hidden}`, { tenant, user: uBranch });
+    expect(direct.statusCode).toBe(403);
   });
 });

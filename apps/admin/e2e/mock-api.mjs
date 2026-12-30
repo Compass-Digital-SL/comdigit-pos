@@ -519,15 +519,30 @@ const server = createServer(async (req, res) => {
     const verb = countMatch[3];
     const withVariance = () => ({
       count: rec.count,
-      lines: rec.lines.map((l) => ({
-        ...l,
-        varianceQtyMilli: l.countedQtyMilli - l.snapshotQtyMilli,
-      })),
+      lines: rec.lines.map((l) => {
+        // A single counter in the mock, so the merged count is also the caller's own.
+        const counted = `${l.variantId}:` in rec.entries;
+        return {
+          ...l,
+          counted,
+          myQtyMilli: counted ? l.countedQtyMilli : null,
+          varianceQtyMilli: counted ? l.countedQtyMilli - l.snapshotQtyMilli : 0,
+        };
+      }),
     });
     if (!verb && method === "GET") return send(res, 200, withVariance());
     if (verb === "freeze") {
       rec.count.status = "counting";
       rec.count.frozenAt = new Date().toISOString();
+      // One expected product that the browser test never scans.
+      rec.lines.push({
+        id: randomUUID(),
+        countId: rec.count.id,
+        variantId: randomUUID(),
+        batchId: null,
+        snapshotQtyMilli: 7000,
+        countedQtyMilli: 0,
+      });
     }
     if (verb === "entries") {
       const body = await readBody(req);
@@ -554,6 +569,9 @@ const server = createServer(async (req, res) => {
     }
     if (verb === "review") rec.count.status = "review";
     if (verb === "approve") {
+      if ((await readBody(req)).uncountedAsZero) {
+        for (const l of rec.lines) rec.entries[`${l.variantId}:`] ??= { c: 0 };
+      }
       rec.count.status = "approved";
       rec.count.approvedAt = new Date().toISOString();
     }

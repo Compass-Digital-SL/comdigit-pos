@@ -163,6 +163,7 @@ function CreateCount({ onClose }: { onClose: () => void }) {
 
 interface Tally {
   code: string;
+  /** Once resolved, the caller's whole count for the product, earlier submissions included. */
   count: number;
   variantId?: string;
   label?: string;
@@ -182,54 +183,80 @@ function CountDetail({ id, onClose }: { id: string; onClose: () => void }) {
   const [camera, setCamera] = useState(false);
   const [busy, setBusy] = useState(false);
   const [tallies, setTallies] = useState<Record<string, Tally>>({});
+  const [zeroRest, setZeroRest] = useState(false);
   const resolving = useRef<Set<string>>(new Set());
+  // A second barcode for a product already in the tally counts on that row.
+  const aliases = useRef<Map<string, string>>(new Map());
+  const linesRef = useRef<StockCountLine[]>([]);
+  linesRef.current = detail.data?.lines ?? [];
 
   // One scan = +1, applied to a local tally keyed by the raw code. The barcode →
   // variant resolution happens in the background (cached), so the scan path itself
   // is O(1) and never blocks on the network (acceptance: ≤ 300 ms per scan).
   const onScan = useCallback(
     (code: string) => {
+      const row = aliases.current.get(code) ?? code;
       setTallies((prev) => {
-        const existing = prev[code];
+        const existing = prev[row];
         return {
           ...prev,
-          [code]: existing
+          [row]: existing
             ? { ...existing, count: existing.count + 1 }
-            : { code, count: 1, unresolved: true },
+            : { code: row, count: 1, unresolved: true },
         };
       });
-      if (!resolving.current.has(code)) {
-        resolving.current.add(code);
-        void resolve(code)
-          .then((r) => {
-            setTallies((prev) => {
-              const cur = prev[code];
-              if (!cur) return prev;
-              return r
-                ? {
-                    ...prev,
-                    [code]: {
-                      ...cur,
-                      variantId: r.variantId,
-                      label: `${r.name} (${r.sku})`,
-                      unresolved: false,
-                    },
-                  }
-                : {
-                    ...prev,
-                    [code]: {
-                      ...cur,
-                      unresolved: true,
-                      label: t("inventory.stock.notFound", { code }),
-                    },
-                  };
-            });
-          })
-          .catch(() => undefined);
-      }
+      if (resolving.current.has(code)) return;
+      resolving.current.add(code);
+      void resolve(code)
+        .then((r) => {
+          setTallies((prev) => {
+            const cur = prev[code];
+            if (!cur) return prev;
+            if (!r) {
+              return {
+                ...prev,
+                [code]: { ...cur, label: t("inventory.stock.notFound", { code }) },
+              };
+            }
+            const same = Object.values(prev).find((tl) => tl.variantId === r.variantId);
+            if (same) {
+              aliases.current.set(code, same.code);
+              const { [code]: _merged, ...rest } = prev;
+              return { ...rest, [same.code]: { ...same, count: same.count + cur.count } };
+            }
+            // A submission replaces the caller's earlier one, so carry that count over.
+            const mine = linesRef.current.find((l) => l.variantId === r.variantId)?.myQtyMilli ?? 0;
+            return {
+              ...prev,
+              [code]: {
+                code,
+                count: cur.count + mine / 1000,
+                variantId: r.variantId,
+                label: `${r.name} (${r.sku})`,
+              },
+            };
+          });
+        })
+        // Look it up again on the next scan.
+        .catch(() => resolving.current.delete(code));
     },
     [resolve, t],
   );
+
+  /** Drop rows, so that the next scan of their codes starts afresh. */
+  function forget(codes: string[]) {
+    for (const code of codes) resolving.current.delete(code);
+    for (const [code, row] of aliases.current) {
+      if (!codes.includes(row)) continue;
+      aliases.current.delete(code);
+      resolving.current.delete(code);
+    }
+  }
+
+  function removeRow(code: string) {
+    forget([code]);
+    setTallies(({ [code]: _removed, ...rest }) => rest);
+  }
 
   function setCount(code: string, count: number) {
     setTallies((prev) => ({
@@ -238,32 +265,41 @@ function CountDetail({ id, onClose }: { id: string; onClose: () => void }) {
     }));
   }
 
-  async function action(verb: string, body?: unknown, okKey?: string) {
+  async function action(verb: string, body?: unknown, okKey?: string): Promise<boolean> {
     setBusy(true);
     try {
       await client.request("POST", `/inventory/stock-counts/${id}/${verb}`, body ? { body } : {});
       if (okKey) toast({ description: t(okKey) });
       await qc.invalidateQueries();
       await detail.refetch();
+      return true;
     } catch (error) {
       toast({ variant: "danger", description: problemMessage(error, t("admin.error.generic")) });
+      return false;
     } finally {
       setBusy(false);
     }
   }
 
   async function submit() {
-    const entries = Object.values(tallies)
-      .filter((tl) => tl.variantId && tl.count > 0)
-      .map((tl) => ({ variantId: tl.variantId as string, qtyMilli: tl.count * 1000 }));
-    if (entries.length === 0) return;
-    await action("entries", { entries }, "inventory.stock.submitted");
-    setTallies({});
-    resolving.current.clear();
+    const sent = Object.values(tallies).filter((tl) => tl.variantId);
+    if (sent.length === 0) return;
+    const entries = sent.map((tl) => ({
+      variantId: tl.variantId as string,
+      qtyMilli: Math.round(tl.count * 1000),
+    }));
+    if (!(await action("entries", { entries }, "inventory.stock.submitted"))) return;
+    // Keep what was not sent, and any row scanned again in the meantime.
+    setTallies((prev) => {
+      const done = sent.filter((tl) => prev[tl.code] === tl).map((tl) => tl.code);
+      forget(done);
+      return Object.fromEntries(Object.entries(prev).filter(([code]) => !done.includes(code)));
+    });
   }
 
   const count = detail.data?.count;
   const lines = detail.data?.lines ?? [];
+  const uncounted = lines.filter((l) => !l.counted).length;
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -323,11 +359,22 @@ function CountDetail({ id, onClose }: { id: string; onClose: () => void }) {
                     <input
                       type="number"
                       min={0}
+                      // The lookup adds the earlier count, so editing waits for it.
+                      disabled={!tl.variantId}
                       aria-label={`${tl.label ?? tl.code} ${t("inventory.stock.counted")}`}
                       value={tl.count}
                       onChange={(e) => setCount(tl.code, Math.round(Number(e.target.value)))}
-                      className="w-20 rounded-md border border-border bg-background px-2 py-1 text-right tabular-nums"
+                      className="ml-auto w-20 rounded-md border border-border bg-background px-2 py-1 text-right tabular-nums"
                     />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      aria-label={t("inventory.stock.removeRow", { name: tl.label ?? tl.code })}
+                      onClick={() => removeRow(tl.code)}
+                    >
+                      ×
+                    </Button>
                   </li>
                 ))}
               </ul>
@@ -371,7 +418,7 @@ function CountDetail({ id, onClose }: { id: string; onClose: () => void }) {
                           {fmtQty(l.snapshotQtyMilli)}
                         </td>
                         <td className="py-1 text-right tabular-nums">
-                          {fmtQty(l.countedQtyMilli)}
+                          {l.counted ? fmtQty(l.countedQtyMilli) : t("inventory.stock.notCounted")}
                         </td>
                         <td
                           className={`py-1 text-right tabular-nums ${
@@ -389,14 +436,36 @@ function CountDetail({ id, onClose }: { id: string; onClose: () => void }) {
                   </tbody>
                 </table>
               </div>
-              {(count.status === "review" || count.status === "counting") && (
-                <Button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void action("approve", {}, "inventory.stock.approved")}
-                >
-                  {t("inventory.stock.approve")}
-                </Button>
+              {count.status === "review" && (
+                <>
+                  {uncounted > 0 && (
+                    <div className="space-y-2 rounded-md bg-muted/40 p-3 text-sm">
+                      <p>{t("inventory.stock.uncountedHint", { count: uncounted })}</p>
+                      <label className="flex items-start gap-2">
+                        <input
+                          type="checkbox"
+                          className="mt-0.5 h-4 w-4"
+                          checked={zeroRest}
+                          onChange={(e) => setZeroRest(e.target.checked)}
+                        />
+                        {t("inventory.stock.uncountedAsZero")}
+                      </label>
+                    </div>
+                  )}
+                  <Button
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      void action(
+                        "approve",
+                        zeroRest && uncounted > 0 ? { uncountedAsZero: true } : {},
+                        "inventory.stock.approved",
+                      )
+                    }
+                  >
+                    {t("inventory.stock.approve")}
+                  </Button>
+                </>
               )}
             </section>
           )}

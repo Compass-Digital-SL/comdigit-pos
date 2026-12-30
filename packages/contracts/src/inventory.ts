@@ -478,11 +478,18 @@ export const StockCountLine = z.object({
   countId: uuid,
   variantId: uuid,
   batchId: uuid.nullable(),
-  /** Expected quantity frozen at the start of the count. */
+  /**
+   * Expected quantity frozen at the start of the count. For a line confirmed as zero
+   * on approval (`uncountedAsZero`), the level at approval instead.
+   */
   snapshotQtyMilli: qtyMilli,
+  /** False until someone submits a tally for the line (a tally of 0 counts). */
+  counted: z.boolean(),
   /** Merged counted quantity across all counters. */
   countedQtyMilli: qtyMilli,
-  /** Counted − snapshot (signed); the delta posted on approval. */
+  /** The caller's own tally, which their next submission replaces; null if none. */
+  myQtyMilli: qtyMilli.nullable(),
+  /** Counted − snapshot (signed), the delta posted on approval; 0 while not counted. */
   varianceQtyMilli: qtyMilli,
 });
 export type StockCountLine = z.infer<typeof StockCountLine>;
@@ -510,8 +517,12 @@ export type CreateStockCountBody = z.infer<typeof CreateStockCountBody>;
 /** A counter submits (merges) tallies for the lines they counted. +1 per scan client-side. */
 export const CountEntryInput = z.object({
   variantId: uuid,
+  /** Refused: stock-takes count per product, not per batch. */
   batchId: uuid.optional(),
-  /** This counter's tally for the line, in milli units (≥ 0; replaces their prior tally). */
+  /**
+   * This counter's tally for the line, in milli units (≥ 0; replaces their prior
+   * tally). Entries for the same variant in one request are added up.
+   */
   qtyMilli: z.number().int().nonnegative(),
 });
 export const SubmitCountBody = z.object({
@@ -519,7 +530,11 @@ export const SubmitCountBody = z.object({
 });
 export type SubmitCountBody = z.infer<typeof SubmitCountBody>;
 
-export const ApproveCountBody = z.object({ note });
+export const ApproveCountBody = z.object({
+  note,
+  /** Lines nobody counted keep their stock, unless this confirms there is none. */
+  uncountedAsZero: z.boolean().optional(),
+});
 export type ApproveCountBody = z.infer<typeof ApproveCountBody>;
 
 export const ListStockCountsQuery = z.object({
