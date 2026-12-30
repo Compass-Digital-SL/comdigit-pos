@@ -55,10 +55,14 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # The config requires `@playwright/test` (the test runner), so the dlx
+      # package must be `@playwright/test`, not `playwright` — the latter's dlx
+      # sandbox lacks `@playwright/test` and the config fails to load. Its bin is
+      # still `playwright`, so `install` and `test` invoke the same CLI.
       - name: Install Chromium for Playwright
-        run: pnpm dlx playwright@1 install --with-deps chromium
+        run: pnpm dlx @playwright/test@1 install --with-deps chromium
       - name: Run the OPFS driver contract
-        run: pnpm dlx playwright@1 test -c apps/pos/e2e-opfs/playwright.config.cjs
+        run: pnpm dlx @playwright/test@1 test -c apps/pos/e2e-opfs/playwright.config.cjs
 
   app-e2e:
     name: Shell WebDriver + signed-updater + cold-start (Windows)

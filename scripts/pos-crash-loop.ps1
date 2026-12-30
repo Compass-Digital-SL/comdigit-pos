@@ -26,7 +26,10 @@ $ErrorActionPreference = "Stop"
 $manifest = "apps/pos/src-tauri/Cargo.toml"
 
 Write-Host "Building crash_writer (release)..."
-cargo build --release --bin crash_writer --manifest-path $manifest
+# crash_writer is a bin of the `pos-store` workspace member, not of the root
+# (`comdigit-pos`) package. `--bin` alone searches only the default-run package,
+# so the member must be selected explicitly with `-p pos-store`.
+cargo build --release -p pos-store --bin crash_writer --manifest-path $manifest
 if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
 
 $bin = "apps/pos/src-tauri/target/release/crash_writer.exe"
