@@ -38,6 +38,22 @@ Performance is the #1 priority, alongside usability. **A change that breaks a bu
 > keeps the gate from flaking while still catching a true regression. Tighten it if
 > the route becomes statically optimisable or moves to a dedicated runner.
 
+## Measured results
+
+| Area | Metric | Budget | Measured | Where |
+|---|---|---|---|---|
+| Desktop POS | Cold start → ready to scan | ≤ 2.5 s | _pending first reference-PC run_ | T21b cold-start bench |
+
+> **Desktop cold start (T21b).** Measured from the shell's `pos:shell-ready`
+> performance mark by the WebDriver cold-start bench
+> (`scripts/pos-coldstart-bench.ps1`, asserted in `apps/pos/e2e-tauri`), run by
+> the `app-e2e` job of `.github/workflows/pos-native.yml` on the Windows runner.
+> The bench **fails the build** if the median exceeds 2.5 s. The number above is
+> filled from the first run on the reference PC (Celeron N4020/J4125, 4 GB) with
+> the 100k-product catalogue loaded; until then the gate runs on the CI runner,
+> which is faster than the reference device, so a green gate there is necessary
+> but not sufficient — the reference-PC figure is the one of record.
+
 ## Realistic data set (synthetic generator, T04 → T42)
 100k products · 300k barcodes · 20 locations · 200 terminals (incl. phones) · 5 years of history (~10M sale lines) · 50k customers with credit and loyalty ledgers · 20k serials · 30k batches.
 

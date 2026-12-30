@@ -1,0 +1,8 @@
+# Cross-origin isolation for the PWA store (T21b, ADR-0006).
+# OPFS FileSystemSyncAccessHandle and the SQLite-WASM opfs-sahpool VFS require a
+# cross-origin-isolated context. Served on every path so the worker and its
+# WASM chunk load under isolation. The Tauri desktop build does not use these
+# (it has the native SQLite store).
+/*
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp

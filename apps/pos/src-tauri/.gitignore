@@ -1,0 +1,7 @@
+# Rust build output and Tauri-generated files.
+/target
+/pos-store/target
+/gen
+# Generated icon set — produced from app-icon.png by `pnpm tauri icon` at build
+# time (CI and local); only the source PNG is committed.
+/icons

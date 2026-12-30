@@ -1,0 +1,101 @@
+# Desktop POS native runtime verification (T21b).
+#
+# The repo's main CI is Linux (ADR-0015); this is the Windows-runner job the
+# native work needs. It runs only when the native surface changes (or on manual
+# dispatch), so ordinary Linux PRs are unaffected:
+#   - durability: native store contract (cargo test) + the 50x crash-loop, on
+#     Windows — no frontend/icons needed (pos-store is Tauri-free);
+#   - opfs-contract: the PWA OPFS driver against the shared storage-seam
+#     contract, in headless Chromium on Linux (OPFS works there);
+#   - app-e2e: full Tauri build + WebDriver shell/cold-start + signed-updater
+#     E2E. Costly and GUI-bound, so manual dispatch / tag only.
+name: POS native
+
+on:
+  pull_request:
+    paths:
+      - "apps/pos/src-tauri/**"
+      - "apps/pos/e2e-tauri/**"
+      - "apps/pos/e2e-opfs/**"
+      - "apps/pos/opfs-contract.*"
+      - "apps/pos/src/storage/**"
+      - "scripts/pos-crash-loop.ps1"
+      - "scripts/pos-updater-e2e.ps1"
+      - "scripts/pos-coldstart-bench.ps1"
+      - ".github/workflows/pos-native.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  durability:
+    name: Native store durability (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/pos/src-tauri
+      - name: Native store contract (cargo test)
+        run: cargo test -p pos-store --manifest-path apps/pos/src-tauri/Cargo.toml
+      - name: Crash-loop durability (50x kill during write)
+        shell: pwsh
+        run: ./scripts/pos-crash-loop.ps1 -Iterations 50
+
+  opfs-contract:
+    name: PWA OPFS storage-seam contract (Chromium)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # The config requires `@playwright/test` (the test runner), so the dlx
+      # package must be `@playwright/test`, not `playwright` — the latter's dlx
+      # sandbox lacks `@playwright/test` and the config fails to load. Its bin is
+      # still `playwright`, so `install` and `test` invoke the same CLI.
+      - name: Install Chromium for Playwright
+        run: pnpm dlx @playwright/test@1 install --with-deps chromium
+      - name: Run the OPFS driver contract
+        run: pnpm dlx @playwright/test@1 test -c apps/pos/e2e-opfs/playwright.config.cjs
+
+  app-e2e:
+    name: Shell WebDriver + signed-updater + cold-start (Windows)
+    if: github.event_name == 'workflow_dispatch' || github.ref_type == 'tag'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/pos/src-tauri
+      - run: pnpm install --frozen-lockfile
+      - name: Build the frontend + generate icons
+        run: |
+          pnpm --filter @comdigit/pos build
+          pnpm dlx @tauri-apps/cli@2 icon apps/pos/src-tauri/app-icon.png
+      - name: Build the desktop app
+        working-directory: apps/pos
+        run: pnpm dlx @tauri-apps/cli@2 build --bundles nsis
+      - name: Install tauri-driver
+        run: cargo install tauri-driver --locked
+      - name: Shell + cold-start WebDriver suite
+        shell: pwsh
+        env:
+          POS_TAURI_APP_BINARY: ${{ github.workspace }}\apps\pos\src-tauri\target\release\comdigit-pos.exe
+        run: pnpm dlx @wdio/cli@9 wdio apps/pos/e2e-tauri/wdio.conf.cjs
+      - name: Signed-updater E2E (good applies, tampered refused)
+        shell: pwsh
+        env:
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+        run: ./scripts/pos-updater-e2e.ps1

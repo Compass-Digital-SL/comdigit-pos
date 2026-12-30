@@ -441,3 +441,16 @@ kbd {
     grid-template-columns: 1fr;
   }
 }
+
+/* Safe-mode banner (T21b): shown when the startup self-check recovered a
+   corrupt DB into a fresh store. */
+.pos-banner {
+  padding: 0.5rem 1rem;
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+.pos-banner--warn {
+  background: var(--color-warn-bg, #fff4e5);
+  color: var(--color-warn-fg, #7a4a00);
+  border-bottom: 1px solid var(--color-warn-border, #f0c27a);
+}

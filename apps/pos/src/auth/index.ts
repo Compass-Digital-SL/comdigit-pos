@@ -8,8 +8,12 @@ export {
 } from "./pin-guard.js";
 export {
   assertPinShape,
+  DEFAULT_ARGON2_ITERATIONS,
+  DEFAULT_ARGON2_MEMORY_KIB,
+  DEFAULT_ARGON2_PARALLELISM,
   DEFAULT_PBKDF2_ITERATIONS,
   hashPin,
+  hashPinArgon2id,
   InvalidPinShapeError,
   type PinHash,
   type PinKdf,
