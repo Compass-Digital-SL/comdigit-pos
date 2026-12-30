@@ -478,7 +478,10 @@ export const StockCountLine = z.object({
   countId: uuid,
   variantId: uuid,
   batchId: uuid.nullable(),
-  /** Expected quantity frozen at the start of the count. */
+  /**
+   * Expected quantity frozen at the start of the count. For a line confirmed as zero
+   * on approval (`uncountedAsZero`), the level at approval instead.
+   */
   snapshotQtyMilli: qtyMilli,
   /** False until someone submits a tally for the line (a tally of 0 counts). */
   counted: z.boolean(),

@@ -142,12 +142,23 @@ test("stock-take: freeze, count (mocked camera + HID), review, approve", async (
   await page.getByRole("button", { name: "Submit my count" }).click();
   await expect(tally.getByRole("listitem")).toHaveCount(0);
 
-  // Two more scans of a submitted product continue from its 40, not from zero.
+  // Two more scans of a submitted product continue from its 40, not from zero. The
+  // number cannot be edited until the lookup has added the 40.
+  let finishLookup = () => {};
+  const held = new Promise<void>((done) => {
+    finishLookup = done;
+  });
+  await page.route("**/barcodes/resolve*", async (route) => {
+    await held;
+    await route.continue();
+  });
   for (let i = 0; i < 2; i++) {
     await input.fill(codes[0] as string);
     await input.press("Enter");
   }
   const again = tally.getByRole("spinbutton");
+  await expect(again).toBeDisabled();
+  finishLookup();
   await expect(again).toHaveValue("42");
   await page.getByRole("button", { name: "Submit my count" }).click();
   await expect(tally.getByRole("listitem")).toHaveCount(0);

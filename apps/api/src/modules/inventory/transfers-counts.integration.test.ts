@@ -689,6 +689,21 @@ describe("a stock-take changes only what was counted", () => {
     expect(await levelAt(tenant, uOwner, rest, main)).toBe(0);
   });
 
+  it("sets an uncounted product that sold during the count to zero, not below", async () => {
+    const brand = await newBrand("SoldOut");
+    const v = await stocked("SOLD-OUT", 7_000, main, { brandId: brand });
+    const id = await startCount({ scope: "brand", scopeRef: brand });
+    await movement(tenant, uOwner, {
+      variantId: v,
+      locationId: main,
+      qtyMilli: -5_000,
+      reason: "sale",
+    });
+    const res = await approve(id, { uncountedAsZero: true });
+    expect(lineOf(res, v)).toMatchObject({ snapshotQtyMilli: 2_000, varianceQtyMilli: -2_000 });
+    expect(await levelAt(tenant, uOwner, v, main)).toBe(0);
+  });
+
   it("refuses a product outside the count's brand and keeps its stock", async () => {
     const brand = await newBrand("Scoped");
     const inside = await stocked("SCOPE-IN", 10_000, main, { brandId: brand });

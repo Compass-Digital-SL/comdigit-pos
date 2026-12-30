@@ -359,6 +359,8 @@ function CountDetail({ id, onClose }: { id: string; onClose: () => void }) {
                     <input
                       type="number"
                       min={0}
+                      // The lookup adds the earlier count, so editing waits for it.
+                      disabled={!tl.variantId}
                       aria-label={`${tl.label ?? tl.code} ${t("inventory.stock.counted")}`}
                       value={tl.count}
                       onChange={(e) => setCount(tl.code, Math.round(Number(e.target.value)))}

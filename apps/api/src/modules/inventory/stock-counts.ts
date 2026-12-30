@@ -391,7 +391,7 @@ export async function approveStockCount(
       "count-not-approvable",
     );
   }
-  if (body.uncountedAsZero) await countRestAsZero(ctx, id);
+  if (body.uncountedAsZero) await countRestAsZero(ctx, count);
   const lines = await loadLines(ctx, id);
   // One count_variance movement per non-zero variance (counted − snapshot). Applied
   // on top of the live level, so post-freeze sales are preserved (stock-count.ts).
@@ -434,16 +434,35 @@ export async function approveStockCount(
   return { count: toCount(rows[0] as CountRow), lines: (await loadLines(ctx, id)).map(toLine) };
 }
 
-/** The approver confirms that whatever nobody counted is not there: a tally of 0 each. */
-async function countRestAsZero(ctx: RouteContext, id: string): Promise<void> {
+/**
+ * The approver confirms that whatever nobody counted is not there now: a tally of 0
+ * each. The confirmation is about today's shelf, so these lines are compared with the
+ * live level (locked until the variance is posted), not the freeze. Otherwise what
+ * sold since the freeze would be taken out twice.
+ */
+async function countRestAsZero(ctx: RouteContext, count: CountRow): Promise<void> {
   const approver = ctx.userId ?? null;
   if (!approver) throw new BadRequestError("An approver identity is required to confirm zeros.");
+  await ctx.tx`
+    with live as (
+      select variant_id, qty_milli from stock_levels
+      where location_id = ${count.location_id} and variant_id in (
+        select l.variant_id from stock_count_lines l
+        where l.count_id = ${count.id} and not exists (
+          select 1 from stock_count_entries e
+          where e.count_id = l.count_id and e.variant_id = l.variant_id
+            and e.batch_id is not distinct from l.batch_id))
+      order by variant_id for update
+    )
+    update stock_count_lines l set snapshot_qty_milli = live.qty_milli, updated_at = now()
+    from live where l.count_id = ${count.id} and l.variant_id = live.variant_id
+  `;
   await ctx.tx`
     insert into stock_count_entries
       (tenant_id, count_id, variant_id, batch_id, counter_user_id, qty_milli)
     select l.tenant_id, l.count_id, l.variant_id, l.batch_id, ${approver}, 0
     from stock_count_lines l
-    where l.count_id = ${id} and not exists (
+    where l.count_id = ${count.id} and not exists (
       select 1 from stock_count_entries e
       where e.count_id = l.count_id and e.variant_id = l.variant_id
         and e.batch_id is not distinct from l.batch_id)
