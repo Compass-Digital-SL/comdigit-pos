@@ -109,7 +109,7 @@ A **PIN** (4–6 digits) lets a cashier unlock the till quickly on a shared term
 
 ## 2.9 Custom roles
 
-Beyond the seven system roles (which cannot be changed), anyone with **Manage roles** can create **custom roles** from **Settings → Roles**: give the role a name, tick the **permissions** it grants (grouped by area) and set its **discount ceiling**. You can only tick permissions you hold yourself. Editing a role changes it for everyone who has it, so you can edit one only if you can manage roles, and hold its permissions, at every location where it is used or offered in a pending invitation. A custom role can be edited, and deleted once no user is assigned to it. System roles are read-only.
+Beyond the seven system roles (which cannot be changed), anyone with **Manage roles** can create **custom roles** from **Settings → Roles**: give the role a name, tick the **permissions** it grants (grouped by area) and set its **discount ceiling**. You can only tick permissions you hold yourself. Editing a role changes it for everyone who has it, so you can edit one only if you can manage roles, and hold its permissions, at every location where it is used or offered in a pending invitation. If you have only one shop, a role at that shop is enough, except for adding permissions or raising the discount ceiling on a role someone has for **all locations**: that needs someone who manages roles at all locations, because the change would also apply to any shop you open later. A custom role can be edited, and deleted once no user is assigned to it. System roles are read-only.
 
 ## 2.10 Support access (Compass impersonation)
 

@@ -61,6 +61,15 @@ export function assertLocationAllowed(ctx: ScopeContext, locationId: string | nu
 }
 
 /**
+ * The tenant's only location, or `null` if it has several. With one shop, a role
+ * there and a role at every location reach the same things.
+ */
+export async function onlyLocationId(ctx: Pick<RouteContext, "tx">): Promise<string | null> {
+  const rows = (await ctx.tx`select id from locations limit 2`) as unknown as { id: string }[];
+  return rows.length === 1 ? (rows[0]?.id ?? null) : null;
+}
+
+/**
  * May the caller set the default prices, which every location uses? Yes with an
  * all-locations role, or a role at the tenant's only location: a one-shop tenant
  * has no other shop to protect, and may have no other kind of price.
@@ -70,9 +79,7 @@ export async function maySetDefaultPrices(
   permission: string,
 ): Promise<boolean> {
   if (holdsAt({ ...ctx, permission }, permission, null)) return true;
-  const rows = (await ctx.tx`select id from locations limit 2`) as unknown as { id: string }[];
-  const only = rows.length === 1 ? rows[0] : undefined;
-  return only !== undefined && holdsAt({ ...ctx, permission }, permission, only.id);
+  return holdsAt({ ...ctx, permission }, permission, await onlyLocationId(ctx));
 }
 
 /** 403 unless the caller {@link maySetDefaultPrices} with this route's permission. */

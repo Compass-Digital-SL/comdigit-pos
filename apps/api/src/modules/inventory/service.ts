@@ -255,10 +255,12 @@ export async function listMovements(
 ): Promise<{ movements: Movement[]; total: number }> {
   const variant = args.variantId ?? null;
   const loc = args.locationId ?? null;
+  const locs = permittedLocations(ctx);
   const totalRows = (await ctx.tx`
     select count(*)::int as n from stock_movements
     where (${variant}::uuid is null or variant_id = ${variant})
       and (${loc}::uuid is null or location_id = ${loc})
+      and (${locs}::uuid[] is null or location_id = any(${locs}::uuid[]))
   `) as unknown as { n: number }[];
   const rows = (await ctx.tx`
     select id, variant_id, location_id, batch_id, serial_id,
@@ -267,6 +269,7 @@ export async function listMovements(
     from stock_movements
     where (${variant}::uuid is null or variant_id = ${variant})
       and (${loc}::uuid is null or location_id = ${loc})
+      and (${locs}::uuid[] is null or location_id = any(${locs}::uuid[]))
     order by occurred_at desc, id desc
     limit ${args.limit} offset ${args.offset}
   `) as unknown as MovementRow[];

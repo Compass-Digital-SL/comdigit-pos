@@ -59,4 +59,78 @@ To change a key, open **Keyboard shortcuts** in the header, press **Change** nex
 to an action, then press the new key. A key already used by another action is
 refused. **F1** (help) cannot be changed.
 
+## Selling
+
+The selling screen is built around one **scan / search box** that always has the
+focus, so you can scan or type without clicking anything.
+
+### Add an item
+
+- **Scan** a barcode: the item drops onto the sale and the totals update instantly.
+  Scanning the same plain item again just adds to its quantity.
+- **Search**: start typing a name or code. A list appears; use **↑ / ↓** to pick
+  and **Enter** to add. Type part of several words to narrow it (e.g. `pan ext`).
+- **Quantity up front**: type a number, a `*`, then scan or search — `3*` then a
+  scan adds three. Decimals are allowed where the item is sold that way (`2.75*`
+  for 2.75 m of cable).
+
+### Change a line
+
+Use **↑ / ↓** to select a line, then:
+
+| Key | Action |
+|---|---|
+| **+ / −** | Add or remove one of the selected line |
+| **F3** | Set the quantity (and the selling unit, e.g. piece or box). Decimals are allowed only for items sold that way |
+| **F4** | Override the unit price (see below) |
+| **F5** | Discount this line |
+| **F9** | Void (remove) this line |
+| **F10** | Discount the whole sale |
+| **F8** | Price check — look up a price without adding it |
+| **F6** | Hold the sale or recall a held one |
+| **F2** | Attach a customer |
+| **Ctrl + K** | Command palette — search every action |
+
+### Price overrides and discounts
+
+A price override (**F4**) or a discount (**F5** / **F10**) above your role's limit
+needs a **manager override**: a manager enters their PIN to authorise it once, and
+the override is recorded against the sale for the audit log. For a medicine with a
+maximum retail price (MRP), the price can **never** be set above the MRP — not even
+with an override.
+
+### Customers, credit and loyalty (F2)
+
+Search a customer by phone, or quick-add a new one. Once attached, the sale uses
+their price level, and the panel shows their available credit and the loyalty
+points this sale will earn. Credit and loyalty balances are the last-synced
+figures while you are offline.
+
+### Serial / IMEI items
+
+For a serialised item (e.g. a phone), a capture box opens: scan or type the
+**serial / IMEI** for each unit and press **Enter**. An IMEI is checked for the
+correct format, and a serial already sold (as far as the terminal knows) is
+refused. You cannot take payment until every unit's serial is captured.
+
+### Batches, expiry and FEFO
+
+For a batch-tracked item the terminal picks the **earliest-expiry batch first
+(FEFO)** automatically. You can choose batches manually, but an **expired batch
+can never be sold** — this is enforced on the terminal, offline, for pharmacy
+items (and whenever your shop turns the block on).
+
+### Prescription (Rx) items
+
+An Rx-only medicine opens a **prescription** form: prescriber, patient, reference
+and date (and an optional photo). You must hold the dispensing permission (or get
+a manager override), and the sale cannot be paid until the prescription is
+recorded.
+
+### Everything works offline
+
+Scanning, searching, totals, discounts, serials, batches and Rx capture all run
+with no connection. Sales queue on the terminal and upload when the line returns;
+the sync badge shows how many are waiting.
+
 See also: [update & recovery](../support/06-update-recovery.md).

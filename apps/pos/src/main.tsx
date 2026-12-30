@@ -4,10 +4,17 @@ import { createRoot } from "react-dom/client";
 import { router } from "./app/router.js";
 import { bootstrapPosRuntime } from "./app/runtime.js";
 import { RuntimeProvider } from "./app/runtime-context.js";
+import { createDefaultSellData, SellDataProvider } from "./sell/sell-context.js";
 import "./app/app.css";
 
 const rootEl = document.getElementById("root");
 if (!rootEl) throw new Error("POS shell: missing #root element.");
+
+// The selling-screen data seam (T22). The in-memory product index starts empty;
+// populating it from the sync snapshot/pull is a follow-up (the sync client holds
+// the rows). Pricing, operator permissions and the business date are wired from
+// settings/auth in later tasks; the safe defaults keep the screen usable now.
+const sellData = createDefaultSellData();
 
 // Select the platform store driver and run the startup self-check (ADR-0006)
 // before the first screen renders; safe mode recovery happens inside, so this
@@ -16,7 +23,9 @@ void bootstrapPosRuntime().then(({ runtime }) => {
   createRoot(rootEl).render(
     <StrictMode>
       <RuntimeProvider value={runtime}>
-        <RouterProvider router={router} />
+        <SellDataProvider value={sellData}>
+          <RouterProvider router={router} />
+        </SellDataProvider>
       </RuntimeProvider>
     </StrictMode>,
   );

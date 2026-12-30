@@ -129,6 +129,10 @@ through four stages:
   asks for a **discrepancy reason** and records the shortfall as a loss (it is
   written to the audit log).
 
+If your role covers only one location, you can create, send and cancel transfers
+**from** it, and receive and close transfers **to** it. You can see both. A serial or
+IMEI item can be sent only while it is in stock at the source.
+
 A draft can be **cancelled** before it is sent. Use the **transfer note** button to
 open a printable dispatch/receive note (print it or save it as a PDF from your
 browser) to travel with the goods.
@@ -149,14 +153,20 @@ moves through:
   counting. Count by **scanning** each item: a desktop scanner or phone keyboard
   (type the code, press Enter) or the **phone camera** ( **Camera scan** ). Every
   scan adds **one**; adjust any line's number by hand if you need to. Several
-  people can count at once and their tallies add up. Sales that happen **after**
-  the freeze are preserved, so counting does not have to stop the shop.
+  people can count at once and their tallies add up. If you submit twice, a product
+  you scan again **continues from your earlier number**. If a product is **not on
+  the shelf**, enter its code and set the number to **0**. In a category or brand
+  count, products outside it are refused: remove them from your list and submit
+  again. Sales made **after a product is counted** are preserved. Do not sell or
+  receive a product between the freeze and counting it, or the difference will be
+  wrong; count before opening if you can.
 - **Review** — submit your count and send it for review. The **variance** report
   shows, per item, the expected quantity, the counted quantity and the difference
-  (short in red, over in green).
+  (short in red, over in green). Products nobody counted are marked **Not counted**.
 - **Approved** — a manager **approves the variance**. Only then is stock adjusted
   to match the count, as ledger movements, and the approval is written to the
-  audit log. The person counting cannot approve their own count — approving a
+  audit log. **Products nobody counted keep their stock**, unless the manager ticks
+  the box to set them to zero. The person counting cannot approve their own count — approving a
   variance is a separate, manager-level permission — so counting and sign-off stay
   separate.
 

@@ -6,7 +6,14 @@ import type {
   TransferStatus,
 } from "@comdigit/contracts";
 import { receivableMilli } from "@comdigit/core";
-import { ApiError, BadRequestError, ConflictError, NotFoundError } from "../../errors.js";
+import {
+  ApiError,
+  BadRequestError,
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+} from "../../errors.js";
+import { assertLocationAllowed, holdsAt, permittedLocations } from "../../location-scope.js";
 import type { RouteContext } from "../../registry/define-route.js";
 import { record as auditRecord } from "../audit/index.js";
 import { isModuleEnabled } from "../settings/index.js";
@@ -20,6 +27,10 @@ import { getCost, recordMovements } from "./service.js";
  * is a discrepancy (lost in transit) recorded with a reason on close. On-hand always
  * derives from the ledger (`recordMovements`) — these functions own only the
  * workflow. Expired batches are blocked from dispatch by `recordMovements`.
+ *
+ * Every step locks the transfer row first, so two requests cannot both post its
+ * stock. The source's staff create, send and cancel; the destination's staff receive
+ * and close, because only they know what arrived; both can see it.
  *
  * A transfer is a licensed feature (`transfers`, which depends on `multi-location`);
  * the service gates on it, as serials gate on `serials-warranty`. The in-transit
@@ -120,6 +131,24 @@ async function loadTransfer(ctx: RouteContext, id: string): Promise<TransferRow>
   return rows[0];
 }
 
+/**
+ * Load a transfer to change it, for a caller who may act at the given end. The row
+ * lock makes concurrent requests take turns, so the second one sees the status and
+ * received quantities the first one left.
+ */
+async function lockTransfer(
+  ctx: RouteContext,
+  id: string,
+  end: "from_location_id" | "to_location_id",
+): Promise<TransferRow> {
+  const rows = (await ctx.tx`
+    select ${ctx.tx.unsafe(TRANSFER_COLS)} from transfers where id = ${id} for update
+  `) as unknown as TransferRow[];
+  if (!rows[0]) throw new NotFoundError("Transfer not found.");
+  assertLocationAllowed(ctx, rows[0][end]);
+  return rows[0];
+}
+
 async function loadLines(ctx: RouteContext, id: string): Promise<LineRow[]> {
   return (await ctx.tx`
     select ${ctx.tx.unsafe(LINE_COLS)} from transfer_lines
@@ -131,8 +160,12 @@ export async function getTransfer(
   ctx: RouteContext,
   id: string,
 ): Promise<{ transfer: Transfer; lines: TransferLine[] }> {
-  const [transfer, lines] = await Promise.all([loadTransfer(ctx, id), loadLines(ctx, id)]);
-  return { transfer: toTransfer(transfer), lines: lines.map(toLine) };
+  const transfer = await loadTransfer(ctx, id);
+  const ends = [transfer.from_location_id, transfer.to_location_id];
+  if (!ends.some((l) => holdsAt(ctx, ctx.permission, l))) {
+    throw new ForbiddenError("This transfer is between locations you do not have access to.");
+  }
+  return { transfer: toTransfer(transfer), lines: (await loadLines(ctx, id)).map(toLine) };
 }
 
 export interface ListTransfersArgs {
@@ -147,15 +180,20 @@ export async function listTransfers(
 ): Promise<{ transfers: Transfer[]; total: number }> {
   const status = args.status ?? null;
   const loc = args.locationId ?? null;
+  const locs = permittedLocations(ctx);
   const totalRows = (await ctx.tx`
     select count(*)::int as n from transfers
     where (${status}::transfer_status is null or status = ${status}::transfer_status)
       and (${loc}::uuid is null or from_location_id = ${loc} or to_location_id = ${loc})
+      and (${locs}::uuid[] is null or from_location_id = any(${locs}::uuid[])
+        or to_location_id = any(${locs}::uuid[]))
   `) as unknown as { n: number }[];
   const rows = (await ctx.tx`
     select ${ctx.tx.unsafe(TRANSFER_COLS)} from transfers
     where (${status}::transfer_status is null or status = ${status}::transfer_status)
       and (${loc}::uuid is null or from_location_id = ${loc} or to_location_id = ${loc})
+      and (${locs}::uuid[] is null or from_location_id = any(${locs}::uuid[])
+        or to_location_id = any(${locs}::uuid[]))
     order by created_at desc
     limit ${args.limit} offset ${args.offset}
   `) as unknown as TransferRow[];
@@ -172,6 +210,8 @@ export async function createTransfer(
   if (body.fromLocationId === body.toLocationId) {
     throw new BadRequestError("A transfer's source and destination must differ.");
   }
+  // The destination may be any location: sending there is what a transfer is for.
+  assertLocationAllowed(ctx, body.fromLocationId);
   try {
     const rows = (await ctx.tx`
       insert into transfers (tenant_id, reference, from_location_id, to_location_id, note)
@@ -197,6 +237,38 @@ export async function createTransfer(
   }
 }
 
+/**
+ * 409 unless every serial on the transfer is one unit of its line's product, in stock
+ * at the source. Locks them, so two transfers cannot both send the same unit.
+ */
+async function assertSerialsAtSource(
+  ctx: RouteContext,
+  fromLocationId: string,
+  lines: LineRow[],
+): Promise<void> {
+  const wanted = lines.filter((l) => l.serial_id !== null);
+  if (wanted.length === 0) return;
+  const ids = [...new Set(wanted.map((l) => l.serial_id as string))];
+  const rows = (await ctx.tx`
+    select id, variant_id from serials
+    where id = any(${ids}::uuid[]) and status in ('in_stock', 'returned')
+      and (location_id is null or location_id = ${fromLocationId})
+    order by id for update
+  `) as unknown as { id: string; variant_id: string }[];
+  const variantOf = new Map(rows.map((r) => [r.id, r.variant_id]));
+  const ok =
+    ids.length === wanted.length &&
+    wanted.every(
+      (l) => variantOf.get(l.serial_id as string) === l.variant_id && Number(l.qty_milli) === 1000,
+    );
+  if (!ok) {
+    throw new ConflictError(
+      "A serial on this transfer is not in stock at the source, or is listed wrongly.",
+      "serial-not-at-source",
+    );
+  }
+}
+
 // --- Send (draft → sent): out movements + in-transit -----------------------
 
 export async function sendTransfer(
@@ -204,12 +276,14 @@ export async function sendTransfer(
   id: string,
 ): Promise<{ transfer: Transfer; lines: TransferLine[] }> {
   await assertTransfersEnabled(ctx);
-  const transfer = await loadTransfer(ctx, id);
+  const transfer = await lockTransfer(ctx, id, "from_location_id");
   if (transfer.status !== "draft") {
     throw new ConflictError(`A ${transfer.status} transfer cannot be sent.`, "transfer-not-draft");
   }
   const lines = await loadLines(ctx, id);
   if (lines.length === 0) throw new BadRequestError("A transfer has no lines to send.");
+
+  await assertSerialsAtSource(ctx, transfer.from_location_id, lines);
 
   // Dispatch each line: a negative movement at the source. recordMovements blocks
   // expired batches on transfer_out, so an expired lot refuses the whole send.
@@ -256,7 +330,7 @@ export async function receiveTransfer(
   body: ReceiveTransferBody,
 ): Promise<{ transfer: Transfer; lines: TransferLine[] }> {
   await assertTransfersEnabled(ctx);
-  const transfer = await loadTransfer(ctx, id);
+  const transfer = await lockTransfer(ctx, id, "to_location_id");
   if (transfer.status !== "sent") {
     throw new ConflictError(
       `Only a sent transfer can be received (this one is ${transfer.status}).`,
@@ -344,7 +418,7 @@ export async function closeTransfer(
   discrepancyReason?: string | undefined,
 ): Promise<{ transfer: Transfer; lines: TransferLine[] }> {
   await assertTransfersEnabled(ctx);
-  const transfer = await loadTransfer(ctx, id);
+  const transfer = await lockTransfer(ctx, id, "to_location_id");
   if (transfer.status !== "sent" && transfer.status !== "received") {
     throw new ConflictError(`A ${transfer.status} transfer cannot be closed.`, "transfer-not-open");
   }
@@ -384,7 +458,7 @@ export async function cancelTransfer(
   id: string,
 ): Promise<{ transfer: Transfer; lines: TransferLine[] }> {
   await assertTransfersEnabled(ctx);
-  const transfer = await loadTransfer(ctx, id);
+  const transfer = await lockTransfer(ctx, id, "from_location_id");
   if (transfer.status !== "draft") {
     throw new ConflictError("Only a draft transfer can be cancelled.", "transfer-not-draft");
   }

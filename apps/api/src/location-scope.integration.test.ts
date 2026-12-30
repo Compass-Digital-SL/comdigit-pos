@@ -617,6 +617,65 @@ describe("editing a custom role", () => {
     expect(res.statusCode, res.body).toBe(200);
   });
 
+  it("a role at the tenant's only location covers all-location grants", async () => {
+    const soloTenant = uuidv7();
+    const uAdmin = uuidv7();
+    await insertUser(sql, uAdmin);
+    const solo = await seedDemoTenant(sql, {
+      tenantId: soloTenant,
+      name: "Solo",
+      locations: [{ code: "MAIN", name: "Main", receiptPrefix: "MN" }],
+      terminals: [],
+      members: [{ userId: uAdmin, roleKeys: ["admin"], roleLocationCode: "MAIN" }],
+    });
+    await seedLicence(sql, soloTenant, seedLicenceDoc());
+    const as = {
+      user: uAdmin,
+      location: solo.locationIdsByCode.MAIN as string,
+      headers: { "x-tenant-id": soloTenant },
+    };
+    const body = {
+      name: "Shared",
+      permissions: ["inventory.manage", "inventory.read"],
+      maxLinePpm: 50_000,
+      maxOrderPpm: 50_000,
+    };
+    const created = await req("POST", "/roles", { ...as, payload: { key: "shared", ...body } });
+    expect(created.statusCode, created.body).toBe(201);
+    const roleId = created.json().id;
+    await asTenant(sql, soloTenant, async (tx) => {
+      await tx`insert into role_assignments (tenant_id, user_id, role_id)
+               values (${soloTenant}, ${uAdmin}, ${roleId})`;
+      await tx`insert into invitations
+                 (tenant_id, email, role_id, invited_by, token_hash, expires_at)
+               values (${soloTenant}, 'solo@example.test', ${roleId}, ${uAdmin}, 'h', now())`;
+    });
+    const save = (change: object = {}) =>
+      req("PUT", `/roles/${roleId}`, { ...as, payload: { ...body, ...change } });
+    const saved = await save({ name: "Renamed" });
+    expect(saved.statusCode, saved.body).toBe(200);
+
+    // Adding to the role would reach shops opened later, so that stays refused.
+    for (const added of [
+      { permissions: [...body.permissions, "roles.manage"] },
+      { maxLinePpm: 60_000 },
+      { maxOrderPpm: 60_000 },
+    ]) {
+      expect((await save(added)).statusCode, JSON.stringify(added)).toBe(403);
+    }
+    // Swapping one permission for another adds one too.
+    expect((await save({ permissions: ["inventory.read", "roles.manage"] })).statusCode).toBe(403);
+    const narrowed = { permissions: ["inventory.read"], maxLinePpm: 0, maxOrderPpm: 0 };
+    expect((await save(narrowed)).statusCode).toBe(200);
+
+    // A second shop opens: the grant now reaches further than the admin does.
+    await asTenant(sql, soloTenant, async (tx) => {
+      await tx`insert into locations (tenant_id, code, name, receipt_prefix)
+               values (${soloTenant}, 'BR01', 'Branch', 'B1')`;
+    });
+    expect((await save(narrowed)).statusCode).toBe(403);
+  });
+
   it("needs each permission wherever the role is granted, not only roles.manage", async () => {
     await own("POST", "/roles", {
       key: "role_editor",

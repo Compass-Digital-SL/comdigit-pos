@@ -4,11 +4,11 @@ import {
   createRoute,
   createRouter,
 } from "@tanstack/react-router";
+import { SellingScreen } from "../sell/SellingScreen.js";
 import { useRuntime } from "./runtime-context.js";
 import { ShellFrame } from "./ShellFrame.js";
 import { EnrolmentScreen } from "./screens/EnrolmentScreen.js";
 import { KeymapSettings } from "./screens/KeymapSettings.js";
-import { SellingPlaceholder } from "./screens/SellingPlaceholder.js";
 
 function EnrolmentRoute(): React.JSX.Element {
   const runtime = useRuntime();
@@ -38,7 +38,7 @@ const shellLayout = createRoute({
 const indexRoute = createRoute({
   getParentRoute: () => shellLayout,
   path: "/",
-  component: SellingPlaceholder,
+  component: SellingScreen,
 });
 
 const keymapRoute = createRoute({
