@@ -205,8 +205,239 @@ kbd {
   border-radius: 0.3rem;
 }
 
+/* --- Selling screen (T22) --- */
+.pos-sell {
+  display: grid;
+  grid-template-columns: 1fr minmax(16rem, 22rem);
+  gap: 1rem;
+  height: 100%;
+}
+
+.pos-sell__main {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.pos-sell__scan {
+  position: relative;
+}
+
+.pos-sell__scanrow {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.pos-sell__scaninput {
+  flex: 1;
+  width: 100%;
+}
+
+.pos-sell__pendingqty {
+  font-weight: 700;
+  color: var(--pos-accent);
+  padding: 0.3rem 0.5rem;
+  border: 1px solid var(--pos-accent);
+  border-radius: 0.4rem;
+}
+
+.pos-sell__results {
+  list-style: none;
+  margin: 0.25rem 0 0;
+  padding: 0;
+  border: 1px solid var(--pos-border);
+  border-radius: 0.5rem;
+  overflow: hidden;
+  background: var(--pos-panel);
+}
+
+.pos-sell__result {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  gap: 1rem;
+  padding: 0.45rem 0.7rem;
+  background: transparent;
+  border: none;
+  color: var(--pos-fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pos-sell__result.is-active,
+.pos-sell__result:hover {
+  background: var(--pos-accent);
+  color: #fff;
+}
+
+.pos-sell__flash {
+  margin: 0;
+  padding: 0.4rem 0.6rem;
+  border-radius: 0.4rem;
+  font-size: 0.9rem;
+}
+.pos-sell__flash--error {
+  background: rgba(239, 68, 68, 0.15);
+  color: var(--pos-off);
+}
+.pos-sell__flash--ok {
+  background: rgba(34, 197, 94, 0.15);
+  color: var(--pos-ok);
+}
+.pos-sell__flash--info {
+  background: rgba(37, 99, 235, 0.15);
+  color: var(--pos-fg);
+}
+
+.pos-sell__cart {
+  flex: 1;
+  overflow: auto;
+  border: 1px solid var(--pos-border);
+  border-radius: 0.5rem;
+}
+.pos-sell__cart--virtual {
+  position: relative;
+}
+
+.pos-sell__empty {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  border: 1px dashed var(--pos-border);
+  border-radius: 0.5rem;
+}
+
+.pos-sell__line {
+  display: grid;
+  grid-template-columns: 1fr auto auto auto;
+  gap: 0.75rem;
+  align-items: center;
+  width: 100%;
+  padding: 0.5rem 0.7rem;
+  border: none;
+  border-bottom: 1px solid var(--pos-border);
+  background: transparent;
+  color: var(--pos-fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.pos-sell__line.is-selected {
+  background: rgba(37, 99, 235, 0.18);
+}
+.pos-sell__linename {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+.pos-sell__lineqty,
+.pos-sell__lineprice,
+.pos-sell__linetotal {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pos-sell__lineprice.is-overridden {
+  color: var(--pos-warn);
+}
+
+.pos-badge {
+  font-size: 0.72rem;
+  padding: 0.05rem 0.4rem;
+  border: 1px solid var(--pos-border);
+  border-radius: 0.3rem;
+  color: var(--pos-muted);
+}
+.pos-badge--rx {
+  color: #fff;
+  background: var(--pos-off);
+  border-color: var(--pos-off);
+}
+
+.pos-sell__hints {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.9rem;
+  font-size: 0.8rem;
+  color: var(--pos-muted);
+}
+.pos-sell__hint {
+  white-space: nowrap;
+}
+
+.pos-sell__totals {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1rem;
+  border: 1px solid var(--pos-border);
+  border-radius: 0.5rem;
+  background: var(--pos-panel);
+  align-self: start;
+}
+.pos-sell__totalsgrid {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.3rem 1rem;
+  margin: 0;
+}
+.pos-sell__totalsgrid dt {
+  color: var(--pos-muted);
+}
+.pos-sell__totalsgrid dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.pos-sell__grand {
+  font-size: 1.4rem;
+  font-weight: 700;
+}
+.pos-sell__customer {
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--pos-border);
+}
+
+.pos-dialog {
+  width: min(32rem, 95vw);
+}
+.pos-dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+.pos-dialog__seg {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+.pos-dialog__quickadd {
+  border: 1px solid var(--pos-border);
+  border-radius: 0.5rem;
+  padding: 0.6rem;
+  margin: 0.75rem 0;
+}
+.pos-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  margin-bottom: 0.6rem;
+}
+.pos-input--sm {
+  width: 6rem;
+  font-size: 1rem;
+  padding: 0.3rem;
+}
+
 @media (max-width: 768px) {
   .pos-overlay__cols {
+    grid-template-columns: 1fr;
+  }
+  .pos-sell {
     grid-template-columns: 1fr;
   }
 }
