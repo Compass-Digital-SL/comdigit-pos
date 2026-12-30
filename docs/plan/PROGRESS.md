@@ -39,7 +39,7 @@ Status values: `todo` · `in-progress` · `in-review` (PR open) · `done` (merge
 | T20 | Sync server and device enrolment | in-review | |
 | T21 | Desktop POS shell (Tauri + PWA) | in-review | |
 | T21b | Desktop POS native runtime (storage, durability, updater, installer) | blocked | needs T21 merged |
-| T22 | Desktop selling screen | todo | |
+| T22 | Desktop selling screen | in-review | |
 | T23 | Checkout, payments and sale ingestion | todo | |
 | T24 | Void, reverse sale, returns and refunds | todo | |
 | T25 | Shifts, cash and card reconciliation | todo | |
@@ -90,6 +90,7 @@ Status values: `todo` · `in-progress` · `in-review` (PR open) · `done` (merge
 - T21b (native, Windows runner): wire native SQLite (WAL+`synchronous=FULL`) + PWA OPFS storage drivers; 50× crash-loop durability script; Tauri WebDriver tests; signed-updater E2E (refuses tampered); produce NSIS/MSI installer; secrets `TAURI_UPDATER_PRIVATE_KEY`/`WINDOWS_CERT_THUMBPRINT`; cold-start ≤2.5 s measured on the reference PC (T21)
 - T21/T20: PIN distribution — populate the terminal `PinStore` from the `staff` pull (argon2id over staff); needs the staff payload to carry per-device hashes (T20 returns memberships only)
 - T38: apply `/config` keymap overrides + feature registry into the POS registry/feature gate (T21)
+- T23: feed the POS `ProductIndex` from the catalogue snapshot + incremental pulls (sync → `upsert`/`remove`) — it is empty until wired; wire the selling-screen seams (`recordOverride`, `loadBatches`, `serialStatus`, `searchCustomers`) to real services; record the reference-PC scan/search p95 (T22)
 - Repo admin (manual): squash-only, delete branch on merge, Dependabot alerts, `vars.RELEASE_MANAGERS`, CODEOWNERS (T03)
 
 ## Handoffs

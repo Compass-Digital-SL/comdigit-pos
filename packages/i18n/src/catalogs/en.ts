@@ -545,4 +545,108 @@ export const en = {
   "pos.safeMode.body":
     "The local database could not be opened and was set aside for support. Selling continues on a fresh database.",
   "pos.shell.title": "COMDIGIT POS",
+
+  // Selling screen (T22)
+  "pos.sell.scanPlaceholder": "Scan or search…",
+  "pos.sell.searchHint": "Type to search, or scan a barcode",
+  "pos.sell.empty": "Scan an item to start a sale.",
+  "pos.sell.noResults": "No matching products.",
+  "pos.sell.notFound": "No product for barcode {code}.",
+  "pos.sell.colItem": "Item",
+  "pos.sell.colQty": "Qty",
+  "pos.sell.colPrice": "Price",
+  "pos.sell.colTotal": "Total",
+  "pos.sell.subtotal": "Subtotal",
+  "pos.sell.lineDiscounts": "Line discounts",
+  "pos.sell.orderDiscount": "Order discount",
+  "pos.sell.net": "Net",
+  "pos.sell.tax": "Tax",
+  "pos.sell.total": "Total",
+  "pos.sell.payable": "To pay",
+  "pos.sell.items": "{count} items",
+  "pos.sell.mrp": "MRP {amount}",
+  "pos.sell.priceChecked": "{name}: {price}",
+  "pos.sell.overridden": "overridden",
+  "pos.sell.flaggedNegative": "Stock will go negative",
+  "pos.sell.loyaltyPreview": "Earns {points} points",
+
+  // Quantity dialog
+  "pos.sell.qty.title": "Quantity",
+  "pos.sell.qty.label": "Quantity",
+  "pos.sell.qty.unit": "Unit",
+  "pos.sell.qty.decimalHint": "Decimals allowed (e.g. 2.75)",
+  "pos.sell.qty.invalid": "Enter a valid quantity.",
+  "pos.sell.qty.noDecimals": "This item is sold in whole units.",
+
+  // Price override / discount dialogs
+  "pos.sell.priceOverride.title": "Price override",
+  "pos.sell.priceOverride.label": "New unit price",
+  "pos.sell.priceOverride.mrpBlocked": "Price may not exceed the MRP ({mrp}).",
+  "pos.sell.discount.title": "Discount",
+  "pos.sell.discount.percent": "Percent",
+  "pos.sell.discount.amount": "Amount",
+  "pos.sell.discount.value": "Value",
+  "pos.sell.discount.needsOverride": "Above your limit — manager override required.",
+
+  // Customer attach
+  "pos.sell.customer.title": "Attach customer",
+  "pos.sell.customer.search": "Search by phone",
+  "pos.sell.customer.quickAdd": "Quick add",
+  "pos.sell.customer.name": "Name",
+  "pos.sell.customer.phone": "Phone",
+  "pos.sell.customer.none": "No customer found.",
+  "pos.sell.customer.credit": "Credit available: {amount}",
+  "pos.sell.customer.loyalty": "Loyalty points: {points}",
+  "pos.sell.customer.detach": "Remove customer",
+
+  // Batch picker
+  "pos.sell.batch.title": "Choose batch",
+  "pos.sell.batch.fefo": "FEFO (recommended)",
+  "pos.sell.batch.manual": "Manual pick",
+  "pos.sell.batch.expiry": "Expiry {date}",
+  "pos.sell.batch.noExpiry": "No expiry",
+  "pos.sell.batch.available": "{qty} available",
+  "pos.sell.batch.expired": "Expired — cannot be sold.",
+  "pos.sell.batch.shortfall": "Only {qty} available; the rest will be flagged.",
+
+  // Serial capture
+  "pos.sell.serial.title": "Capture serial / IMEI",
+  "pos.sell.serial.label": "Serial / IMEI",
+  "pos.sell.serial.scanHint": "Scan or type, then Enter",
+  "pos.sell.serial.invalid": "Not a valid {type}.",
+  "pos.sell.serial.alreadySold": "This serial is already sold.",
+  "pos.sell.serial.duplicate": "Already captured on this sale.",
+  "pos.sell.serial.progress": "{captured} of {needed} captured",
+
+  // Rx capture
+  "pos.sell.rx.title": "Prescription (Rx)",
+  "pos.sell.rx.prescriber": "Prescriber",
+  "pos.sell.rx.patient": "Patient",
+  "pos.sell.rx.reference": "Reference",
+  "pos.sell.rx.date": "Date",
+  "pos.sell.rx.photo": "Attach photo",
+  "pos.sell.rx.required": "Prescriber, patient, reference and date are required.",
+  "pos.sell.rx.noPermission": "You may not dispense Rx items — manager override required.",
+  "pos.sell.rx.blocked": "Rx record required before payment.",
+
+  // Hold / recall
+  "pos.sell.hold.title": "Held sales",
+  "pos.sell.hold.held": "Sale held.",
+  "pos.sell.hold.recall": "Recall",
+  "pos.sell.hold.none": "No held sales.",
+  "pos.sell.hold.empty": "Nothing to hold.",
+
+  // Manager override prompt
+  "pos.sell.override.title": "Manager override",
+  "pos.sell.override.prompt": "Manager PIN to authorise: {action}",
+  "pos.sell.override.pin": "Manager PIN",
+  "pos.sell.override.authorise": "Authorise",
+  "pos.sell.override.denied": "Override denied.",
+  "pos.sell.override.recorded": "Override recorded.",
+
+  // Common dialog actions
+  "pos.sell.apply": "Apply",
+  "pos.sell.cancel": "Cancel",
+  "pos.sell.remove": "Remove",
+  "pos.sell.close": "Close",
 } satisfies Catalog;
