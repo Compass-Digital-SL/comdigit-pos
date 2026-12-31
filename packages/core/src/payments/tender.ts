@@ -117,6 +117,7 @@ export function settle(
 
   // Only cash may over-tender (producing change). Non-cash is capped at what it
   // can cover, so a card/QR/bank overpayment never shows up as change.
+  // biome-ignore lint/complexity/useMathMinMax: Math.min coerces to number and corrupts bigint money.
   const effectiveNonCash = nonCash > payableMinor ? payableMinor : nonCash;
   const cashNeeded = payableMinor - effectiveNonCash;
   const changeMinor = cash > cashNeeded ? cash - cashNeeded : 0n;
@@ -228,6 +229,7 @@ export function loyaltyRedeemCap(input: {
     input.online && input.lastSyncedBalance !== undefined
       ? input.lastSyncedBalance
       : input.offlineAllowance;
+  // biome-ignore lint/complexity/useMathMinMax: Math.min coerces to number and corrupts bigint points.
   const capped = input.requestedPoints < ceiling ? input.requestedPoints : ceiling;
   return capped > 0n ? capped : 0n;
 }
