@@ -19,6 +19,7 @@ export * from "./inventory.js";
 export * from "./modules.js";
 export * from "./pricing.js";
 export * from "./release.js";
+export * from "./sales.js";
 export * from "./sync.js";
 export * from "./tenancy.js";
 export * from "./users.js";

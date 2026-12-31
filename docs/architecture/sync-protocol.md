@@ -93,3 +93,17 @@ POST /push { terminal_id, protocol, commands: [ { command_id, terminal_seq, type
 | Kill power mid-sale (simulated) | On restart: sale either fully present or absent; journal cross-check consistent |
 | Revoked terminal | Pushes accepted, then wipe |
 | Command rejected | Quarantined; replay after fix applies once |
+
+### Implementation status — `sale.complete` ingestion (T23)
+
+The `sale.complete` and `card.tender_uncertain_resolve` handlers (`apps/api/src/modules/sales/ingest.ts`) now land the sale-side conflict rules, recomputing totals with `@comdigit/core` and flagging — never rewriting — any disagreement (§1.4):
+
+- **C2** — idempotent: a crash-resend (same `command_id`) returns `duplicate` at the sync layer; a defensive `ON CONFLICT (tenant_id, id)` on `sales` makes the handler itself a no-op on replay.
+- **C3** — a look-alike sale (same terminal, same total, < 60 s apart, different id) is flagged `possible_duplicate`; both stand.
+- **C5** — a serial already sold queues a serial conflict (`serial_conflict`).
+- **C6** — batch draws are posted as sent; server re-allocation of exhausted batches is a follow-up (below).
+- **C8** — a credit (`account`) tender above the customer's last-synced available credit is flagged `credit_over_limit`; the debit still posts to the append-only `customer_credit_ledger`.
+- **C9** — loyalty earn/redeem post to the append-only `loyalty_ledger`; the earn/redeem rules are recomputed by T32.
+- **C15** — the POS pay screen holds an approved card tender before finalise and blocks abandoning the sale; the terminal-side recovery screen is covered by T23's pay flow (ADR-0011).
+
+Covered by `apps/api/src/modules/sales/sales.integration.test.ts` (idempotency, total mismatch, C3, C8, receipt-gap, read API) against a real Postgres.

@@ -149,6 +149,34 @@ movement is flagged for the negative-stock report (sync C1). A **nightly worker 
 (`inventory.verify`) recomputes every level from the ledger and alerts on drift; it
 never self-heals.
 
+## Sales and payments (built T23)
+The `sale.complete` sync command (sync-protocol §5) lands a sale atomically with its
+lines, tenders, stock movements and ledger entries. Totals are **recomputed** with
+`@comdigit/core` on ingestion and any disagreement is **flagged, not rewritten** (the
+customer's declared amounts are kept; sync-protocol §1.4).
+
+- **`sales`** — the sale header: client-minted `id` (= sale id), `terminal_id`,
+  `location_id`, `receipt_no` + `receipt_seq`, `channel`, `status`
+  (`completed|voided|reversed`), `business_date`, `occurred_at`, `currency`,
+  `pricing_mode`, all money columns (`*_minor` `bigint`: subtotal, discounts, net,
+  tax, total, cash rounding, payable, change), `loyalty_earned/redeemed`,
+  `customer_id`/`customer_name` (no FK until T31), `reversal_of`, `command_id`, and a
+  `flags` jsonb (`total_mismatch`, `possible_duplicate`, `receipt_gap`,
+  `credit_over_limit`, `negative_stock`, `card_uncertain`, …). Unique on
+  `(tenant_id, id)` and `(tenant_id, terminal_id, receipt_no)`.
+- **`sale_lines`** — one row per line with the **server-recomputed** splits (net,
+  tax, gross, tax ppm, order-discount share) plus the terminal's price snapshot,
+  tax class, MRP, and the batch draws / captured serials as jsonb.
+- **`sale_tenders`** — one row per tender (`cash|card|qr|bank|account|loyalty`),
+  amount, points redeemed, customer.
+- **`card_tenders`** (payments) — the ADR-0011 safeguards per card tender: approval
+  code, last4, `state` (`approved|uncertain|voided`), void reference, authorising
+  manager, amount. `card.tender_uncertain_resolve` moves an `uncertain` row to
+  `approved`/`voided` (audited).
+- **`customer_credit_ledger`** / **`loyalty_ledger`** (payments, **append-only**) —
+  the sale-side debit (credit sale) and points earn/redeem; keyed by `customer_id`
+  with no FK (the customer/loyalty masters land in T31/T32, which own the balances).
+
 ## Ledgers and balances
 | Ledger | Balance derived | Maintained by |
 |---|---|---|

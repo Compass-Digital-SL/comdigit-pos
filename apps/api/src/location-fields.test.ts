@@ -13,6 +13,10 @@ const CHECKED_IN_SERVICE = [
   // `createTransfer` checks the source; the destination may be any location.
   "POST /inventory/transfers fromLocationId",
   "POST /inventory/transfers toLocationId",
+  // Sales reads (T23) are a terminal filter within the actor's permitted locations:
+  // `listSales` / `receiptGaps` scope every row by `permittedLocations(ctx)`.
+  "GET /sales terminalId",
+  "GET /sales/receipt-gaps terminalId",
   // Device sync endpoints (T20): the terminal is the device's own id. The device
   // routes reject a body terminal that is not the authenticated token's terminal;
   // the back-office routes assert the terminal's location is allowed for the actor.

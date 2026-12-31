@@ -10,8 +10,10 @@
  * anything.
  */
 
+import type { CashRoundingStep } from "@comdigit/core";
 import type { ReactNode } from "react";
 import { createContext, useContext } from "react";
+import type { SaleCompleteCommand } from "../pay/pay-store.js";
 import { ProductIndex } from "../scanner/product-index.js";
 import type { AvailableBatch } from "./batch-pick.js";
 import type { SellPricingContext } from "./cart-store.js";
@@ -51,6 +53,31 @@ export interface SellData {
   verifyManagerPin(pin: string): Promise<ManagerAuth | null>;
   /** Enqueue an `override.used` command (outbox) and write the audit log. */
   recordOverride(payload: OverridePayload): void;
+
+  // --- Payment & checkout seam (T23) ---------------------------------------
+  /** This terminal's id (sale header, receipt number). */
+  readonly terminalId: string;
+  /** This terminal's receipt-number prefix and short code. */
+  readonly receiptPrefix: string;
+  readonly terminalCode: string;
+  /** The selling location's id (stock movements, sale header). */
+  readonly locationId: string;
+  /** Cash-rounding step for the payable (ADR-0008); omitted = to the minor unit. */
+  readonly cashRoundingStep?: CashRoundingStep;
+  /** Points a cashier may redeem offline without a live balance (sync-protocol C9). */
+  readonly loyaltyOfflineAllowance: bigint;
+  /** The business date of the open shift (ISO calendar day). */
+  readonly businessDate: string;
+  /** Allocate the next receipt sequence for this terminal (monotonic, durable). */
+  nextReceiptSeq(): number;
+  /** Mint a UUIDv7 for a sale / command / tender id. */
+  newId(): string;
+  /**
+   * Durably commit a completed sale: persist the `sale.complete` command to the
+   * outbox in the same local transaction as any receipt/journal write (ADR-0006),
+   * so a crash after this call never loses the sale. Resolves once persisted.
+   */
+  commitSale(command: SaleCompleteCommand): Promise<void>;
 }
 
 /** Build a safe, empty default (no catalogue, permissive cashier, no manager). */
@@ -89,6 +116,16 @@ export function createDefaultSellData(over: Partial<SellData> = {}): SellData {
     serialStatus: over.serialStatus ?? (() => "unknown"),
     verifyManagerPin: over.verifyManagerPin ?? (async () => null),
     recordOverride: over.recordOverride ?? (() => {}),
+    terminalId: over.terminalId ?? "",
+    receiptPrefix: over.receiptPrefix ?? "MN",
+    terminalCode: over.terminalCode ?? "01",
+    locationId: over.locationId ?? "",
+    ...(over.cashRoundingStep !== undefined ? { cashRoundingStep: over.cashRoundingStep } : {}),
+    loyaltyOfflineAllowance: over.loyaltyOfflineAllowance ?? 0n,
+    businessDate: over.businessDate ?? new Date().toISOString().slice(0, 10),
+    nextReceiptSeq: over.nextReceiptSeq ?? (() => 1),
+    newId: over.newId ?? (() => crypto.randomUUID()),
+    commitSale: over.commitSale ?? (async () => {}),
   };
 }
 

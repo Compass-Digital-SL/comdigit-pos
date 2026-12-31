@@ -78,6 +78,7 @@ function perm(
 export const PERMISSIONS: readonly Permission[] = [
   // Sales
   perm("sales.sell", "sales", "Ring up a sale"),
+  perm("sales.read", "sales", "View sales, receipts and card tenders"),
   perm("sales.quote", "sales", "Create a quotation"),
   perm("sales.void", "sales", "Void a line or sale", { sensitive: true }),
   perm("sales.reverse", "sales", "Reverse a completed sale", { sensitive: true }),

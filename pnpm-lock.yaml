@@ -228,6 +228,9 @@ importers:
 
   apps/pos:
     dependencies:
+      '@comdigit/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
       '@comdigit/core':
         specifier: workspace:*
         version: link:../../packages/core

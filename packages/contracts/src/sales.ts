@@ -1,0 +1,302 @@
+import { z } from "zod";
+import { CashRoundingStep, PricingMode } from "./pricing.js";
+
+/**
+ * Sales & payments DTOs (T23), shared by the API, the SDK and the POS client:
+ * the `sale.complete` sync-command payload (sync-protocol §5), the back-office
+ * sales read models, receipt-gap detection, and the card-tender review/resolve
+ * surface (ADR-0011).
+ *
+ * Money is integer **minor units** and quantities integer **milli units** — never
+ * a float (the bigint domain maths lives in `@comdigit/core`; these are the
+ * JSON-safe wire integers). Times are ISO strings; `businessDate` is a yyyy-mm-dd
+ * calendar day. Command payloads are validated by the server-side handler against
+ * {@link SaleCompletePayload} before anything is written (sync-protocol C13).
+ */
+
+const uuid = z.string().uuid();
+const minorAmount = z.number().int();
+const nonNegMinor = z.number().int().nonnegative();
+const qtyMilli = z.number().int().positive();
+const currency = z.string().length(3);
+const isoTime = z.string().datetime({ offset: true });
+const businessDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "expected yyyy-mm-dd");
+
+// --- Enums ------------------------------------------------------------------
+
+export const TenderKind = z.enum(["cash", "card", "qr", "bank", "account", "loyalty"]);
+export type TenderKind = z.infer<typeof TenderKind>;
+
+export const CardTenderState = z.enum(["approved", "uncertain", "voided"]);
+export type CardTenderState = z.infer<typeof CardTenderState>;
+
+export const SaleChannel = z.enum(["pos", "phone", "backoffice", "online"]);
+export type SaleChannel = z.infer<typeof SaleChannel>;
+
+export const SaleStatus = z.enum(["completed", "voided", "reversed"]);
+export type SaleStatus = z.infer<typeof SaleStatus>;
+
+// PricingMode and CashRoundingStep are shared with the pricing DTOs (imported above).
+
+// --- sale.complete command payload (sync-protocol §5) -----------------------
+
+/** A discount on the wire: a percentage (ppm) or a fixed amount (minor units). */
+export const WireDiscount = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("percent"), ppm: z.number().int().nonnegative() }),
+  z.object({ kind: z.literal("amount"), amountMinor: nonNegMinor }),
+]);
+export type WireDiscount = z.infer<typeof WireDiscount>;
+
+export const BatchDrawInput = z.object({
+  batchId: uuid,
+  qtyMilli,
+  expiry: z.string().nullish(),
+  mrpOverrideMinor: minorAmount.nullish(),
+});
+export type BatchDrawInput = z.infer<typeof BatchDrawInput>;
+
+export const SerialCaptureInput = z.object({
+  value: z.string().min(1).max(128),
+  type: z.enum(["serial", "imei"]),
+});
+export type SerialCaptureInput = z.infer<typeof SerialCaptureInput>;
+
+export const SaleLineInput = z.object({
+  lineId: uuid.optional(),
+  variantId: uuid,
+  productId: uuid.nullish(),
+  categoryId: uuid.nullish(),
+  name: z.string().max(400).optional(),
+  unitId: uuid.nullish(),
+  qtyMilli,
+  /** The quantity in **base** selling units (milli), for the stock ledger. */
+  baseQtyMilli: z.number().int().positive().optional(),
+  /** The price snapshot the terminal sold at (sync-protocol C10). */
+  unitPriceMinor: nonNegMinor,
+  taxClassId: uuid.nullish(),
+  lineDiscount: WireDiscount.optional(),
+  /** Per-base-unit MRP ceiling (PH-2); null = no cap. */
+  mrpMinor: minorAmount.nullish(),
+  loyaltyEligible: z.boolean().optional(),
+  batch: z.array(BatchDrawInput).optional(),
+  serials: z.array(SerialCaptureInput).optional(),
+});
+export type SaleLineInput = z.infer<typeof SaleLineInput>;
+
+/** The ADR-0011 card safeguards carried on a card tender. */
+export const CardDetailInput = z.object({
+  approvalCode: z.string().max(64).optional(),
+  last4: z
+    .string()
+    .regex(/^\d{4}$/)
+    .optional(),
+  state: CardTenderState,
+  voidReference: z.string().max(128).optional(),
+  authorisedBy: z.string().max(128).optional(),
+});
+export type CardDetailInput = z.infer<typeof CardDetailInput>;
+
+export const SaleTenderInput = z.object({
+  kind: TenderKind,
+  amountMinor: nonNegMinor,
+  card: CardDetailInput.optional(),
+  pointsRedeemed: z.number().int().nonnegative().optional(),
+  customerId: uuid.optional(),
+});
+export type SaleTenderInput = z.infer<typeof SaleTenderInput>;
+
+/** A tax-rate snapshot so the server recomputes with the terminal's rates (C10). */
+export const TaxRateSnapshot = z.object({
+  taxClassId: uuid,
+  ppm: z.number().int().nonnegative(),
+  effectiveFrom: z.number().int(),
+  effectiveTo: z.number().int().nullable(),
+});
+export type TaxRateSnapshot = z.infer<typeof TaxRateSnapshot>;
+
+/** The totals the terminal computed; the server recompute is compared to these. */
+export const SaleTotals = z.object({
+  subtotalMinor: minorAmount,
+  lineDiscountMinor: minorAmount,
+  orderDiscountMinor: minorAmount,
+  netMinor: minorAmount,
+  taxTotalMinor: minorAmount,
+  totalMinor: minorAmount,
+  cashRoundingMinor: minorAmount,
+  payableMinor: minorAmount,
+  changeMinor: minorAmount,
+  loyaltyEarned: z.number().int(),
+  loyaltyRedeemed: z.number().int(),
+});
+export type SaleTotals = z.infer<typeof SaleTotals>;
+
+/** The `sale.complete` command payload (sync-protocol §5). */
+export const SaleCompletePayload = z.object({
+  saleId: uuid,
+  receiptNo: z.string().min(1).max(64),
+  receiptSeq: z.number().int().nonnegative(),
+  terminalId: uuid,
+  locationId: uuid,
+  channel: SaleChannel.default("pos"),
+  businessDate,
+  occurredAt: isoTime,
+  currency,
+  pricingMode: PricingMode,
+  cashRoundingStep: CashRoundingStep.optional(),
+  taxRates: z.array(TaxRateSnapshot).default([]),
+  lines: z.array(SaleLineInput).min(1),
+  orderDiscount: WireDiscount.optional(),
+  tenders: z.array(SaleTenderInput).min(1),
+  customerId: uuid.optional(),
+  customerName: z.string().max(400).optional(),
+  totals: SaleTotals,
+  /** C8 context: available credit at last sync, for the over-limit flag. */
+  availableCreditMinor: minorAmount.optional(),
+});
+export type SaleCompletePayload = z.infer<typeof SaleCompletePayload>;
+
+/** The `card.tender_uncertain_resolve` command payload (ADR-0011 §3). */
+export const CardResolvePayload = z.object({
+  saleId: uuid,
+  tenderSeq: z.number().int().nonnegative(),
+  /** approved (slip found), or voided-on-terminal with a reference. */
+  resolution: z.enum(["approved", "voided"]),
+  approvalCode: z.string().max(64).optional(),
+  last4: z
+    .string()
+    .regex(/^\d{4}$/)
+    .optional(),
+  voidReference: z.string().max(128).optional(),
+});
+export type CardResolvePayload = z.infer<typeof CardResolvePayload>;
+
+// --- Read models (back office; UI in T30) -----------------------------------
+
+export const SaleTenderRow = z.object({
+  seq: z.number().int(),
+  kind: TenderKind,
+  amountMinor: minorAmount,
+  currency,
+  pointsRedeemed: z.number().int().nullish(),
+  card: z
+    .object({
+      approvalCode: z.string().nullish(),
+      last4: z.string().nullish(),
+      state: CardTenderState,
+      voidReference: z.string().nullish(),
+      authorisedBy: z.string().nullish(),
+    })
+    .nullish(),
+});
+export type SaleTenderRow = z.infer<typeof SaleTenderRow>;
+
+export const SaleLineRow = z.object({
+  lineNo: z.number().int(),
+  variantId: uuid,
+  name: z.string().nullish(),
+  qtyMilli: z.number().int(),
+  unitPriceMinor: minorAmount,
+  lineDiscountMinor: minorAmount,
+  orderDiscountShareMinor: minorAmount,
+  taxPpm: z.number().int(),
+  netMinor: minorAmount,
+  taxMinor: minorAmount,
+  grossMinor: minorAmount,
+  mrpMinor: minorAmount.nullish(),
+});
+export type SaleLineRow = z.infer<typeof SaleLineRow>;
+
+export const SaleSummary = z.object({
+  id: uuid,
+  receiptNo: z.string(),
+  terminalId: uuid,
+  locationId: uuid,
+  channel: SaleChannel,
+  status: SaleStatus,
+  businessDate,
+  occurredAt: isoTime,
+  currency,
+  totalMinor: minorAmount,
+  payableMinor: minorAmount,
+  customerId: uuid.nullish(),
+  customerName: z.string().nullish(),
+  flags: z.array(z.string()),
+});
+export type SaleSummary = z.infer<typeof SaleSummary>;
+
+export const SaleDetail = SaleSummary.extend({
+  subtotalMinor: minorAmount,
+  lineDiscountMinor: minorAmount,
+  orderDiscountMinor: minorAmount,
+  netMinor: minorAmount,
+  taxTotalMinor: minorAmount,
+  cashRoundingMinor: minorAmount,
+  changeMinor: minorAmount,
+  loyaltyEarned: z.number().int(),
+  loyaltyRedeemed: z.number().int(),
+  lines: z.array(SaleLineRow),
+  tenders: z.array(SaleTenderRow),
+});
+export type SaleDetail = z.infer<typeof SaleDetail>;
+
+export const ListSalesQuery = z.object({
+  terminalId: uuid.optional(),
+  locationId: uuid.optional(),
+  businessDate: businessDate.optional(),
+  status: SaleStatus.optional(),
+  limit: z.coerce.number().int().min(1).max(500).optional(),
+  offset: z.coerce.number().int().nonnegative().optional(),
+});
+export type ListSalesQuery = z.infer<typeof ListSalesQuery>;
+
+export const ListSalesResponse = z.object({
+  sales: z.array(SaleSummary),
+  total: z.number().int().nonnegative(),
+});
+export type ListSalesResponse = z.infer<typeof ListSalesResponse>;
+
+export const SaleResponse = z.object({ sale: SaleDetail });
+export type SaleResponse = z.infer<typeof SaleResponse>;
+
+export const SaleParams = z.object({ id: uuid });
+export type SaleParams = z.infer<typeof SaleParams>;
+
+// --- Receipt gaps (server-side detection) -----------------------------------
+
+export const ReceiptGap = z.object({
+  terminalId: uuid,
+  /** The missing receipt sequence number for this terminal. */
+  missingSeq: z.number().int().nonnegative(),
+});
+export type ReceiptGap = z.infer<typeof ReceiptGap>;
+
+export const ListReceiptGapsQuery = z.object({ terminalId: uuid.optional() });
+export type ListReceiptGapsQuery = z.infer<typeof ListReceiptGapsQuery>;
+export const ListReceiptGapsResponse = z.object({ gaps: z.array(ReceiptGap) });
+export type ListReceiptGapsResponse = z.infer<typeof ListReceiptGapsResponse>;
+
+// --- Card-tender review (ADR-0011; EOD reconciliation feeds T25) -------------
+
+export const CardTenderRow = z.object({
+  id: uuid,
+  saleId: uuid,
+  tenderSeq: z.number().int(),
+  approvalCode: z.string().nullish(),
+  last4: z.string().nullish(),
+  state: CardTenderState,
+  voidReference: z.string().nullish(),
+  authorisedBy: z.string().nullish(),
+  amountMinor: minorAmount,
+  currency,
+  resolvedAt: isoTime.nullish(),
+});
+export type CardTenderRow = z.infer<typeof CardTenderRow>;
+
+export const ListCardTendersQuery = z.object({
+  state: CardTenderState.optional(),
+  limit: z.coerce.number().int().min(1).max(500).optional(),
+  offset: z.coerce.number().int().nonnegative().optional(),
+});
+export type ListCardTendersQuery = z.infer<typeof ListCardTendersQuery>;
+export const ListCardTendersResponse = z.object({ cardTenders: z.array(CardTenderRow) });
+export type ListCardTendersResponse = z.infer<typeof ListCardTendersResponse>;

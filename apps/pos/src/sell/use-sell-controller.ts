@@ -110,6 +110,10 @@ export interface SellController {
   heldList(): readonly HeldSale[];
   /** Drop a held sale without recalling it. */
   removeHeld(id: string): void;
+  /** True while the pay screen is open over the cart. */
+  readonly payOpen: boolean;
+  /** Leave the pay screen; `completed` true clears the draft for the next sale. */
+  closePay(completed: boolean): void;
 }
 
 export function useSellController(): SellController {
@@ -128,6 +132,7 @@ export function useSellController(): SellController {
   const holds = holdRef.current;
 
   const [dialog, setDialog] = useState<Dialog>({ kind: "none" });
+  const [payOpen, setPayOpen] = useState(false);
   const [flash, setFlash] = useState<Flash | null>(null);
   const [pendingQtyMilli, setPendingQty] = useState<bigint | null>(null);
   // The continuation to run once a manager override is authorised.
@@ -453,9 +458,25 @@ export function useSellController(): SellController {
       setFlash({ tone: "error", message: blockers });
       return;
     }
-    // Payment and completion are T23; surface readiness for now.
-    setFlash({ tone: "info", message: "pos.action.pay" });
-  }, [store, data.operator]);
+    if (totalsError) {
+      setFlash({ tone: "error", message: "pos.sell.mrp.blocked" });
+      return;
+    }
+    setFlash(null);
+    closeDialog();
+    setPayOpen(true);
+  }, [store, data.operator, totalsError, closeDialog]);
+
+  const closePay = useCallback(
+    (completed: boolean) => {
+      setPayOpen(false);
+      if (completed) {
+        store.clear();
+        setFlash({ tone: "ok", message: "pos.pay.completed" });
+      }
+    },
+    [store],
+  );
 
   const dispatch = useCallback(
     (actionId: string): void => {
@@ -537,6 +558,8 @@ export function useSellController(): SellController {
     totals,
     totalsError,
     dialog,
+    payOpen,
+    closePay,
     flash,
     pendingQtyMilli,
     store,
