@@ -26,6 +26,7 @@ import {
   validateCardTender,
 } from "@comdigit/core";
 import { useCallback, useMemo, useRef, useState } from "react";
+import { buildOverridePayload } from "../sell/overrides.js";
 import { type ManagerAuth, useSellData } from "../sell/sell-context.js";
 import type { SaleDraft } from "../sell/types.js";
 import {
@@ -99,6 +100,10 @@ export function usePayController({ draft, totals, onDone }: UsePayParams): PayCo
   const [dialog, setDialog] = useState<PayDialog>({ kind: "none" });
   const [flash, setFlash] = useState<PayFlash | null>(null);
   const [busy, setBusy] = useState(false);
+  // A synchronous guard against double-submit: `busy` state only updates on the
+  // next render, so two fast Enter presses would both pass `if (busy)` and mint
+  // two sales (each with its own saleId/commandId, so command dedup can't help).
+  const busyRef = useRef(false);
   // The continuation to run once a manager override is authorised.
   const overrideCont = useRef<((auth: ManagerAuth) => void) | null>(null);
 
@@ -233,10 +238,29 @@ export function usePayController({ draft, totals, onDone }: UsePayParams): PayCo
 
   const resolveOverride = useCallback(
     async (pin: string): Promise<boolean> => {
+      const current = dialog;
       const auth = await data.verifyManagerPin(pin);
       if (!auth) {
         setFlash({ tone: "error", message: "pos.pay.override.denied" });
         return false;
+      }
+      // The authorising manager must actually hold the override permission — a
+      // valid PIN alone is not enough.
+      if (current.kind === "override" && !auth.permissions.has(current.permission)) {
+        setFlash({ tone: "error", message: "pos.pay.override.denied" });
+        return false;
+      }
+      // Audit the sensitive override (security.md / CLAUDE.md §Security): a card
+      // authorised without evidence, or an over-limit credit sale taken offline.
+      if (current.kind === "override") {
+        data.recordOverride(
+          buildOverridePayload({
+            action: current.purpose === "card" ? "payments.card_override" : "credit.over_limit",
+            operatorId: data.operator.staffId,
+            authorisedBy: auth.staffId,
+            at: data.now(),
+          }),
+        );
       }
       const cont = overrideCont.current;
       overrideCont.current = null;
@@ -244,13 +268,13 @@ export function usePayController({ draft, totals, onDone }: UsePayParams): PayCo
       cont?.(auth);
       return true;
     },
-    [data, closeDialog],
+    [data, dialog, closeDialog],
   );
 
   // --- Completion & recovery ----------------------------------------------
 
   const complete = useCallback(async () => {
-    if (busy) return;
+    if (busyRef.current) return;
     if (tenders.some((t) => t.kind === "card" && t.card?.state === "uncertain")) {
       setFlash({ tone: "error", message: "pos.pay.card.unresolved" });
       return;
@@ -259,6 +283,7 @@ export function usePayController({ draft, totals, onDone }: UsePayParams): PayCo
       setFlash({ tone: "error", message: "pos.pay.notSettled" });
       return;
     }
+    busyRef.current = true;
     setBusy(true);
     try {
       const seq = data.nextReceiptSeq();
@@ -288,9 +313,10 @@ export function usePayController({ draft, totals, onDone }: UsePayParams): PayCo
       // The sale was not persisted — keep the tenders so the cashier can retry.
       setFlash({ tone: "error", message: "pos.pay.commitFailed" });
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
-  }, [busy, tenders, settlement, data, draft, totals]);
+  }, [tenders, settlement, data, draft, totals]);
 
   const requestBack = useCallback(() => {
     if (locked) {

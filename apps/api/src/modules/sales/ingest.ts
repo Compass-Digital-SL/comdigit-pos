@@ -126,8 +126,13 @@ export const saleCompleteHandler: CommandHandler = async (ctx, cmd) => {
   }
 
   // Flag (never rewrite) a disagreement between the terminal and the recompute.
+  // Compare the grand total (pre cash-rounding) and the tax — both tender-
+  // independent. The *payable* is total ± cash rounding, and the core applies cash
+  // rounding to `payable` unconditionally whereas the terminal rounds only when a
+  // cash tender is present (`settle`); comparing payable would false-flag every
+  // non-cash sale whenever a cash-rounding step is configured.
   if (
-    computed.payable.minor !== BigInt(p.totals.payableMinor) ||
+    computed.total.minor !== BigInt(p.totals.totalMinor) ||
     computed.taxTotal.minor !== BigInt(p.totals.taxTotalMinor)
   ) {
     flags.push("total_mismatch");
@@ -152,13 +157,17 @@ export const saleCompleteHandler: CommandHandler = async (ctx, cmd) => {
   if (maxSeq !== null && p.receiptSeq > maxSeq + 1) flags.push("receipt_gap");
 
   // Credit over-limit (C8): flagged after sync, never blocked here (the terminal
-  // decides offline; the server records the overage for the back office).
-  const creditTender = p.tenders.find((t) => t.kind === "account");
+  // decides offline; the server records the overage for the back office). Sum all
+  // `account` tenders — a sale may settle on account across more than one.
+  const creditMinor = p.tenders.reduce(
+    (acc, tend) => (tend.kind === "account" ? acc + BigInt(tend.amountMinor) : acc),
+    0n,
+  );
   if (
-    creditTender &&
+    creditMinor > 0n &&
     p.availableCreditMinor !== undefined &&
     !creditWithinLimit({
-      amountMinor: BigInt(creditTender.amountMinor),
+      amountMinor: creditMinor,
       availableCreditMinor: BigInt(p.availableCreditMinor),
     })
   ) {
@@ -253,8 +262,15 @@ export const saleCompleteHandler: CommandHandler = async (ctx, cmd) => {
     await ctx.tx`update sales set flags = ${ctx.tx.json(dedupe(flags))}, updated_at = now() where id = ${p.saleId}`;
   }
 
-  // Audit the sensitive outcomes (security.md): a flagged mismatch/overage.
-  if (flags.includes("total_mismatch") || flags.includes("credit_over_limit")) {
+  // Audit the sensitive outcomes (security.md): a flagged mismatch/overage, and
+  // any manager override that authorised a card tender without evidence (a
+  // sensitive override per CLAUDE.md §Security — recorded even if the terminal
+  // did not already log it).
+  if (
+    flags.includes("total_mismatch") ||
+    flags.includes("credit_over_limit") ||
+    flags.includes("card_override")
+  ) {
     await auditRecord(ctx.tx, ctx.tenantId, {
       action: "sales.ingest.flagged",
       entityType: "sale",
