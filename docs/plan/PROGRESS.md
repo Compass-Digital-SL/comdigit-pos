@@ -42,7 +42,7 @@ Status values: `todo` · `in-progress` · `in-review` (PR open) · `done` (merge
 | T22 | Desktop selling screen | done | #52 |
 | T23 | Checkout, payments and sale ingestion | in-review | |
 | T24 | Void, reverse sale, returns and refunds | in-review | #59 |
-| T25 | Shifts, cash and card reconciliation | todo | |
+| T25 | Shifts, cash and card reconciliation | in-progress | |
 | T26 | Printing engine | todo | |
 | T27 | Labels, device profiles and diagnostics | todo | |
 | T28 | Phone POS (Android app + PWA) | todo | |

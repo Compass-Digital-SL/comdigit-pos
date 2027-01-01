@@ -107,3 +107,13 @@ The `sale.complete` and `card.tender_uncertain_resolve` handlers (`apps/api/src/
 - **C15** — the POS pay screen holds an approved card tender before finalise and blocks abandoning the sale; the terminal-side recovery screen is covered by T23's pay flow (ADR-0011).
 
 Covered by `apps/api/src/modules/sales/sales.integration.test.ts` (idempotency, total mismatch, C3, C8, receipt-gap, read API) against a real Postgres.
+
+### Implementation status — `shift.*` (T25)
+
+Handlers are in `apps/api/src/modules/shifts/handlers.ts`.
+
+- **`shift.open`** — quarantined while another shift is open on the terminal.
+- **`shift.cash_movement`** — a missing permission is flagged `unauthorised`, not refused: the drawer was already opened. A movement after close is stored and flagged `shift_closed`; the Z does not change.
+- **`shift.close`** — the server recomputes the Z from its own ledger. It flags `z_mismatch` when the terminal declared something else, and also `cash_variance`, `card_not_reconciled`, `card_unmatched` and `settlement_total_mismatch`. It emits `shift.closed`, plus `shift.cash_variance` when over the limit (delivery: T36).
+- **C12** — the business date of a sale or return comes from its shift.
+- **N-1** — a sale without `shiftId` is linked to the terminal's open shift, if any.
