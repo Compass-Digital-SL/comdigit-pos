@@ -17,6 +17,9 @@ const CHECKED_IN_SERVICE = [
   // `listSales` / `receiptGaps` scope every row by `permittedLocations(ctx)`.
   "GET /sales terminalId",
   "GET /sales/receipt-gaps terminalId",
+  // Returns reads (T24): a terminal filter within the actor's permitted
+  // locations — `listReturns` scopes every row by `permittedLocations(ctx)`.
+  "GET /sale-returns terminalId",
   // Device sync endpoints (T20): the terminal is the device's own id. The device
   // routes reject a body terminal that is not the authenticated token's terminal;
   // the back-office routes assert the terminal's location is allowed for the actor.

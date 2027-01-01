@@ -25,6 +25,8 @@ export * from "./inventory.js";
 export * from "./loyalty.js";
 // T14 — pricing, tax, MRP, discount and loyalty-earn engine.
 export * from "./money.js";
+// T24 — refund / return / reversal arithmetic (return limits + refund proration).
+export * from "./payments/refund.js";
 // T23 — payment tenders, change/cash-rounding settlement, card safeguards and the
 // PaymentTerminal adapter (standalone implementation).
 export * from "./payments/tender.js";

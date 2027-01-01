@@ -18,6 +18,7 @@ import { ProductIndex } from "../scanner/product-index.js";
 import type { AvailableBatch } from "./batch-pick.js";
 import type { SellPricingContext } from "./cart-store.js";
 import type { Operator, OverridePayload } from "./overrides.js";
+import type { LoadedSale, ReturnCompleteCommand, SaleReverseCommand } from "./returns.js";
 import type { SerialLocalStatus } from "./serial.js";
 import type { CustomerRef } from "./types.js";
 
@@ -78,6 +79,22 @@ export interface SellData {
    * so a crash after this call never loses the sale. Resolves once persisted.
    */
   commitSale(command: SaleCompleteCommand): Promise<void>;
+
+  // --- Void / reverse / return seam (T24) ----------------------------------
+  /**
+   * Look up a completed sale to reverse or return against — by receipt number or by
+   * sale id. Returns `null` when it is unknown to this terminal (offline: only this
+   * terminal's own sales are reachable without a lookup; sync-protocol C11).
+   */
+  loadSaleForReturn(ref: { receiptNo?: string; saleId?: string }): Promise<LoadedSale | null>;
+  /**
+   * Durably commit a `sale.reverse` or `return.complete` command to the outbox in the
+   * same local transaction as any slip/journal write (ADR-0006), so a crash after
+   * this call never loses the correction.
+   */
+  commitReturn(command: SaleReverseCommand | ReturnCompleteCommand): Promise<void>;
+  /** Audit a void of a non-empty cart before payment (no sale was ever recorded). */
+  recordVoidAudit(detail: { lineCount: number; reason?: string }): void;
 }
 
 /** Build a safe, empty default (no catalogue, permissive cashier, no manager). */
@@ -126,6 +143,9 @@ export function createDefaultSellData(over: Partial<SellData> = {}): SellData {
     nextReceiptSeq: over.nextReceiptSeq ?? (() => 1),
     newId: over.newId ?? (() => crypto.randomUUID()),
     commitSale: over.commitSale ?? (async () => {}),
+    loadSaleForReturn: over.loadSaleForReturn ?? (async () => null),
+    commitReturn: over.commitReturn ?? (async () => {}),
+    recordVoidAudit: over.recordVoidAudit ?? (() => {}),
   };
 }
 

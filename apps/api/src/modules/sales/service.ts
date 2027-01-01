@@ -1,7 +1,10 @@
 import type {
   ReceiptGap,
+  RefundTenderRow,
   SaleDetail,
   SaleLineRow,
+  SaleReturnDetail,
+  SaleReturnSummary,
   SaleSummary,
   SaleTenderRow,
 } from "@comdigit/contracts";
@@ -207,4 +210,126 @@ export async function receiptGaps(
     limit 1000
   `) as unknown as { terminal_id: string; missing_seq: number }[];
   return rows.map((r) => ({ terminalId: r.terminal_id, missingSeq: Number(r.missing_seq) }));
+}
+
+// --- Returns / reversals read surface (T24; UI in T30) ----------------------
+
+type ReturnRow = {
+  id: string;
+  original_sale_id: string | null;
+  kind: SaleReturnSummary["kind"];
+  blind: boolean;
+  terminal_id: string;
+  location_id: string;
+  reason: string;
+  business_date: string | Date;
+  occurred_at: Date;
+  currency: string;
+  refund_total_minor: string;
+  loyalty_reversed: number;
+  credit_reversed_minor: string;
+  flags: string[];
+};
+
+const toReturnSummary = (r: ReturnRow): SaleReturnSummary => ({
+  id: r.id,
+  originalSaleId: r.original_sale_id,
+  kind: r.kind,
+  blind: r.blind,
+  terminalId: r.terminal_id,
+  locationId: r.location_id,
+  reason: r.reason,
+  businessDate: toDay(r.business_date),
+  occurredAt: new Date(r.occurred_at).toISOString(),
+  currency: r.currency,
+  refundTotalMinor: Number(r.refund_total_minor),
+  loyaltyReversed: Number(r.loyalty_reversed),
+  creditReversedMinor: Number(r.credit_reversed_minor),
+  flags: Array.isArray(r.flags) ? r.flags : [],
+});
+
+export interface ListReturnsArgs {
+  originalSaleId?: string | undefined;
+  terminalId?: string | undefined;
+  locationId?: string | undefined;
+  businessDate?: string | undefined;
+  kind?: SaleReturnSummary["kind"] | undefined;
+  limit: number;
+  offset: number;
+}
+
+export async function listReturns(
+  ctx: RouteContext,
+  args: ListReturnsArgs,
+): Promise<{ returns: SaleReturnSummary[]; total: number }> {
+  const original = args.originalSaleId ?? null;
+  const terminal = args.terminalId ?? null;
+  const loc = args.locationId ?? null;
+  const day = args.businessDate ?? null;
+  const kind = args.kind ?? null;
+  const locs = permittedLocations(ctx);
+  const where = ctx.tx`
+    where (${original}::uuid is null or original_sale_id = ${original})
+      and (${terminal}::uuid is null or terminal_id = ${terminal})
+      and (${loc}::uuid is null or location_id = ${loc})
+      and (${day}::date is null or business_date = ${day}::date)
+      and (${kind}::sale_return_kind is null or kind = ${kind})
+      and (${locs}::uuid[] is null or location_id = any(${locs}::uuid[]))
+  `;
+  const totalRows = (await ctx.tx`
+    select count(*)::int as n from sale_returns ${where}
+  `) as unknown as { n: number }[];
+  const rows = (await ctx.tx`
+    select id, original_sale_id, kind, blind, terminal_id, location_id, reason, business_date,
+      occurred_at, currency, refund_total_minor, loyalty_reversed, credit_reversed_minor, flags
+    from sale_returns ${where}
+    order by occurred_at desc, id desc
+    limit ${args.limit} offset ${args.offset}
+  `) as unknown as ReturnRow[];
+  return { returns: rows.map(toReturnSummary), total: totalRows[0]?.n ?? 0 };
+}
+
+export async function getSaleReturn(ctx: RouteContext, id: string): Promise<SaleReturnDetail> {
+  const rows = (await ctx.tx`
+    select id, original_sale_id, kind, blind, terminal_id, location_id, reason, business_date,
+      occurred_at, currency, refund_total_minor, loyalty_reversed, credit_reversed_minor, flags
+    from sale_returns where id = ${id}
+  `) as unknown as ReturnRow[];
+  const head = rows[0];
+  if (!head) throw new NotFoundError("Return not found.");
+  const locs = permittedLocations(ctx);
+  if (locs && !locs.includes(head.location_id.toLowerCase()))
+    throw new NotFoundError("Return not found.");
+
+  const lineRows = (await ctx.tx`
+    select sale_line_no, variant_id, name, (qty_milli * 1000)::bigint as qty_milli,
+      disposition, writeoff_reason, net_minor, tax_minor, gross_minor
+    from sale_return_lines where return_id = ${id} order by id asc
+  `) as unknown as Record<string, unknown>[];
+  const lines = lineRows.map((r) => ({
+    lineNo: r.sale_line_no === null ? 0 : Number(r.sale_line_no),
+    variantId: r.variant_id as string,
+    name: (r.name as string | null) ?? null,
+    qtyMilli: Number(r.qty_milli),
+    disposition: r.disposition as "restock" | "writeoff",
+    writeoffReason: (r.writeoff_reason as string | null) ?? null,
+    netMinor: Number(r.net_minor),
+    taxMinor: Number(r.tax_minor),
+    grossMinor: Number(r.gross_minor),
+  }));
+
+  const refundRows = (await ctx.tx`
+    select seq, kind, amount_minor, currency, card_reference, points_refunded
+    from sale_refund_tenders where return_id = ${id} order by seq asc
+  `) as unknown as Record<string, unknown>[];
+  const refunds: RefundTenderRow[] = refundRows.map((r) => ({
+    seq: Number(r.seq),
+    kind: r.kind as RefundTenderRow["kind"],
+    amountMinor: Number(r.amount_minor),
+    currency: r.currency as string,
+    cardReference: (r.card_reference as string | null) ?? null,
+    pointsRefunded: r.points_refunded === null ? null : Number(r.points_refunded),
+  }));
+
+  return { ...toReturnSummary(head), lines, refunds };
 }

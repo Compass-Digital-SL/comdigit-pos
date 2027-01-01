@@ -170,6 +170,179 @@ export const CardResolvePayload = z.object({
 });
 export type CardResolvePayload = z.infer<typeof CardResolvePayload>;
 
+// --- Void / reverse / return / refund (T24, sync-protocol C11) ---------------
+
+/** Whether a returned line goes back to sellable stock or is written off. */
+export const ReturnDisposition = z.enum(["restock", "writeoff"]);
+export type ReturnDisposition = z.infer<typeof ReturnDisposition>;
+
+/** A post-sale correction: a full reversal or a (possibly partial) return. */
+export const SaleReturnKind = z.enum(["reversal", "return"]);
+export type SaleReturnKind = z.infer<typeof SaleReturnKind>;
+
+/** How a returned serial is dispositioned (back to stock, RMA, or written off). */
+export const ReturnSerialDisposition = z.enum(["returned", "rma", "written_off"]);
+export type ReturnSerialDisposition = z.infer<typeof ReturnSerialDisposition>;
+
+/** A serial handed back on a return, with where it goes. */
+export const ReturnSerialInput = z.object({
+  value: z.string().min(1).max(128),
+  disposition: ReturnSerialDisposition,
+});
+export type ReturnSerialInput = z.infer<typeof ReturnSerialInput>;
+
+/** A refund paid out on a return/reversal. A card refund must carry its reference. */
+export const RefundTenderInput = z.object({
+  kind: TenderKind,
+  amountMinor: nonNegMinor,
+  /** The bank-machine refund reference (required for a `card` refund, C11). */
+  cardReference: z.string().max(128).optional(),
+  /** Points handed back on a `loyalty` refund (money value is `amountMinor`). */
+  pointsRefunded: z.number().int().nonnegative().optional(),
+  /** The customer a store-credit (`account`) / `loyalty` refund is paid to. */
+  customerId: uuid.optional(),
+});
+export type RefundTenderInput = z.infer<typeof RefundTenderInput>;
+
+/** One line being returned. `saleLineNo` is absent on a blind (no-receipt) return. */
+export const ReturnLineInput = z.object({
+  saleLineNo: z.number().int().positive().optional(),
+  variantId: uuid,
+  productId: uuid.nullish(),
+  name: z.string().max(400).optional(),
+  qtyMilli,
+  /** Quantity in base stock units (milli); falls back to {@link qtyMilli}. */
+  baseQtyMilli: z.number().int().positive().optional(),
+  disposition: ReturnDisposition.default("restock"),
+  writeoffReason: z.string().max(200).optional(),
+  /** Batch draws to restock (exact batches the line was sold from). */
+  batch: z.array(BatchDrawInput).optional(),
+  serials: z.array(ReturnSerialInput).optional(),
+});
+export type ReturnLineInput = z.infer<typeof ReturnLineInput>;
+
+/**
+ * The `sale.reverse` command payload (sync-protocol §5, C11). A full reversal of a
+ * completed sale: `saleId` is the **new** reversal transaction's own id (the sync
+ * dedup key — unique, never the original's), `originalSaleId` is the sale being
+ * reversed. `offlineReference` carries the manually-entered reference when reversing
+ * another terminal's sale offline (C11); `authorisedBy` is the manager staff id when
+ * the operator lacked `sales.reverse` (audited override).
+ */
+export const SaleReversePayload = z.object({
+  saleId: uuid,
+  originalSaleId: uuid,
+  terminalId: uuid,
+  locationId: uuid,
+  reason: z.string().min(1).max(200),
+  businessDate,
+  occurredAt: isoTime,
+  currency,
+  refunds: z.array(RefundTenderInput).default([]),
+  authorisedBy: z.string().max(128).optional(),
+  /** Manual reference for reversing a sale this terminal did not ring up (C11). */
+  offlineReference: z.string().max(128).optional(),
+});
+export type SaleReversePayload = z.infer<typeof SaleReversePayload>;
+
+/**
+ * The `return.complete` command payload (sync-protocol §5). A (possibly partial)
+ * return: `saleId` is the **new** return transaction's own id (the dedup key),
+ * `originalSaleId` the sale the goods came from (absent on a blind return, which
+ * needs `sales.refund` + a reason). Quantities are validated server-side against the
+ * sale and all prior returns so a line can never be over-returned.
+ */
+export const ReturnCompletePayload = z.object({
+  saleId: uuid,
+  originalSaleId: uuid.optional(),
+  blind: z.boolean().default(false),
+  terminalId: uuid,
+  locationId: uuid,
+  reason: z.string().min(1).max(200),
+  businessDate,
+  occurredAt: isoTime,
+  currency,
+  lines: z.array(ReturnLineInput).min(1),
+  refunds: z.array(RefundTenderInput).default([]),
+  customerId: uuid.optional(),
+  /** Loyalty points to reverse (earned on the original sale) — signed by the server. */
+  loyaltyReversed: z.number().int().nonnegative().default(0),
+  authorisedBy: z.string().max(128).optional(),
+});
+export type ReturnCompletePayload = z.infer<typeof ReturnCompletePayload>;
+
+// --- Return read models (back office; UI in T30) ----------------------------
+
+export const ReturnLineRow = z.object({
+  lineNo: z.number().int(),
+  variantId: uuid,
+  name: z.string().nullish(),
+  qtyMilli: z.number().int(),
+  disposition: ReturnDisposition,
+  writeoffReason: z.string().nullish(),
+  netMinor: minorAmount,
+  taxMinor: minorAmount,
+  grossMinor: minorAmount,
+});
+export type ReturnLineRow = z.infer<typeof ReturnLineRow>;
+
+export const RefundTenderRow = z.object({
+  seq: z.number().int(),
+  kind: TenderKind,
+  amountMinor: minorAmount,
+  currency,
+  cardReference: z.string().nullish(),
+  pointsRefunded: z.number().int().nullish(),
+});
+export type RefundTenderRow = z.infer<typeof RefundTenderRow>;
+
+export const SaleReturnSummary = z.object({
+  id: uuid,
+  originalSaleId: uuid.nullish(),
+  kind: SaleReturnKind,
+  blind: z.boolean(),
+  terminalId: uuid,
+  locationId: uuid,
+  reason: z.string(),
+  businessDate,
+  occurredAt: isoTime,
+  currency,
+  refundTotalMinor: minorAmount,
+  loyaltyReversed: z.number().int(),
+  creditReversedMinor: minorAmount,
+  flags: z.array(z.string()),
+});
+export type SaleReturnSummary = z.infer<typeof SaleReturnSummary>;
+
+export const SaleReturnDetail = SaleReturnSummary.extend({
+  lines: z.array(ReturnLineRow),
+  refunds: z.array(RefundTenderRow),
+});
+export type SaleReturnDetail = z.infer<typeof SaleReturnDetail>;
+
+export const ListReturnsQuery = z.object({
+  originalSaleId: uuid.optional(),
+  terminalId: uuid.optional(),
+  locationId: uuid.optional(),
+  businessDate: businessDate.optional(),
+  kind: SaleReturnKind.optional(),
+  limit: z.coerce.number().int().min(1).max(500).optional(),
+  offset: z.coerce.number().int().nonnegative().optional(),
+});
+export type ListReturnsQuery = z.infer<typeof ListReturnsQuery>;
+
+export const ListReturnsResponse = z.object({
+  returns: z.array(SaleReturnSummary),
+  total: z.number().int().nonnegative(),
+});
+export type ListReturnsResponse = z.infer<typeof ListReturnsResponse>;
+
+export const SaleReturnResponse = z.object({ saleReturn: SaleReturnDetail });
+export type SaleReturnResponse = z.infer<typeof SaleReturnResponse>;
+
+export const ReturnParams = z.object({ id: uuid });
+export type ReturnParams = z.infer<typeof ReturnParams>;
+
 // --- Read models (back office; UI in T30) -----------------------------------
 
 export const SaleTenderRow = z.object({

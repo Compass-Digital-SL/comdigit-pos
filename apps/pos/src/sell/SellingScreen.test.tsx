@@ -197,3 +197,95 @@ describe("SellingScreen — regulatory and override gates", () => {
     );
   });
 });
+
+describe("SellingScreen — void, reverse and return (T24, keyboard-only)", () => {
+  const loadedSale = {
+    saleId: "11111111-1111-7111-8111-111111111111",
+    terminalId: "term-a",
+    locationId: "loc-a",
+    currency: "LKR",
+    lines: [
+      {
+        lineNo: 1,
+        variantId: "cola",
+        name: "Coca-Cola 400ml",
+        qtyMilli: 3000,
+        netMinor: 45000,
+        taxMinor: 0,
+        grossMinor: 45000,
+      },
+    ],
+    tenders: [{ kind: "cash" as const, amountMinor: 45000 }],
+  };
+
+  it("voids a non-empty cart before payment and audits it (Ctrl+Shift+V)", async () => {
+    const recordVoidAudit = vi.fn();
+    const { user } = renderScreen({
+      operator: restrictedOperator(["sales.void"]),
+      recordVoidAudit,
+    });
+    await user.keyboard("4006381333931{Enter}");
+    await waitFor(() =>
+      expect(screen.getByTestId("grand-total").textContent ?? "").toContain("150.00"),
+    );
+    await user.keyboard("{Control>}{Shift>}v{/Shift}{/Control}");
+    await waitFor(() =>
+      expect(screen.getByTestId("grand-total").textContent ?? "").toContain("0.00"),
+    );
+    expect(recordVoidAudit).toHaveBeenCalledWith({ lineCount: 1 });
+  });
+
+  it("reverses a looked-up sale through the F11 dialog", async () => {
+    const commitReturn = vi.fn().mockResolvedValue(undefined);
+    const loadSaleForReturn = vi.fn().mockResolvedValue(loadedSale);
+    const { user } = renderScreen({
+      operator: restrictedOperator(["sales.reverse"]),
+      terminalId: "term-a",
+      locationId: "loc-a",
+      businessDate: "2026-12-30",
+      loadSaleForReturn,
+      commitReturn,
+    });
+    await user.keyboard("{F11}");
+    const receipt = await screen.findByLabelText("Receipt number");
+    await user.type(receipt, "MN-01-1{Enter}");
+    await waitFor(() => expect(loadSaleForReturn).toHaveBeenCalled());
+    await user.type(screen.getByLabelText("Reason for reversal"), "customer changed mind");
+    await user.click(screen.getByRole("button", { name: "Reverse sale" }));
+    await waitFor(() => expect(commitReturn).toHaveBeenCalled());
+    const cmd = commitReturn.mock.calls[0]?.[0];
+    if (!cmd) throw new Error("commitReturn not called");
+    expect(cmd.type).toBe("sale.reverse");
+    expect(cmd.payload.originalSaleId).toBe(loadedSale.saleId);
+    expect(cmd.payload.refunds).toEqual([{ kind: "cash", amountMinor: 45000 }]);
+  });
+
+  it("completes a partial return through the F7 dialog with a cash refund", async () => {
+    const commitReturn = vi.fn().mockResolvedValue(undefined);
+    const loadSaleForReturn = vi.fn().mockResolvedValue(loadedSale);
+    const { user } = renderScreen({
+      operator: restrictedOperator(["sales.refund"]),
+      terminalId: "term-a",
+      locationId: "loc-a",
+      businessDate: "2026-12-30",
+      loadSaleForReturn,
+      commitReturn,
+    });
+    await user.keyboard("{F7}");
+    const receipt = await screen.findByLabelText("Receipt number");
+    await user.type(receipt, "MN-01-1{Enter}");
+    const qty = await screen.findByLabelText(/Return qty Coca-Cola/);
+    await user.clear(qty);
+    await user.type(qty, "1");
+    await user.type(screen.getByLabelText("Reason for return"), "one damaged");
+    await user.click(screen.getByRole("button", { name: "Complete return" }));
+    await waitFor(() => expect(commitReturn).toHaveBeenCalled());
+    const cmd = commitReturn.mock.calls[0]?.[0];
+    if (!cmd) throw new Error("commitReturn not called");
+    expect(cmd.type).toBe("return.complete");
+    expect(cmd.payload.lines).toHaveLength(1);
+    expect(cmd.payload.lines[0].qtyMilli).toBe(1000);
+    // One of three units of a 45000 line → 15000 refunded in cash.
+    expect(cmd.payload.refunds[0]).toEqual({ kind: "cash", amountMinor: 15000 });
+  });
+});
