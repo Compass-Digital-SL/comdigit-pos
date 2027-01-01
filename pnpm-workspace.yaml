@@ -50,9 +50,22 @@ allowBuilds:
 # rehype-raw > hast-util-raw), so this satisfies minimumReleaseAge and keeps a
 # single parse5 version. parse5 8's public parse API is compatible with jsdom's
 # usage; the test suites are green under it.
+#
+# Force a non-vulnerable ws everywhere. The transitive ws 8.23.1 is affected by
+# GHSA-25qv-j4h4-x525, GHSA-8862-65x6-997w, GHSA-rx28-c24h-x234 and
+# GHSA-w7p6-25gg-jppr (all High, fixed in 8.23.4). 8.23.4 (published 2026-12-18)
+# is the 8.x line in use, so this stays on the same major and satisfies
+# minimumReleaseAge.
+#
+# Force a non-vulnerable js-yaml everywhere. The dev-only js-yaml 4.3.2 is
+# affected by GHSA-2xrw-5p2q-h55j (High, fixed in 4.3.3, published 2026-12-06),
+# which satisfies minimumReleaseAge. Pinned to the 4.x line so consumers that
+# declare a `^4` peer stay on the compatible major (js-yaml 5 is ESM-only).
 overrides:
   esbuild: ">=0.25.0"
   parse5: ">=8.1.1"
+  ws: ">=8.23.4"
+  js-yaml: ">=4.3.3 <5"
 
 # --- Peer dependency rules ---
 # Narrow, dev-only exceptions to `strictPeerDependencies` (ADR-0016). Scoped to a

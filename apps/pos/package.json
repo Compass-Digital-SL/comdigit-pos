@@ -12,6 +12,7 @@
     "build": "vite build"
   },
   "dependencies": {
+    "@comdigit/contracts": "workspace:*",
     "@comdigit/core": "workspace:*",
     "@comdigit/i18n": "workspace:*",
     "@comdigit/ui": "workspace:*",

@@ -127,6 +127,43 @@ and date (and an optional photo). You must hold the dispensing permission (or ge
 a manager override), and the sale cannot be paid until the prescription is
 recorded.
 
+### Taking payment (F12)
+
+Press **F12** to open the pay screen. It shows the **payable** (cash-rounded when
+cash is involved), the **remaining** balance and any **change** due. Add one or
+more tenders with single keys:
+
+- **C** cash · **K** card · **Q** QR · **B** bank transfer · **A** on account ·
+  **L** loyalty points · **X** exact (tenders the remaining amount in cash).
+- **Backspace** removes the last tender; **Esc** goes back to the sale;
+  **Enter** completes the payment once the balance is covered.
+
+Change is only ever given in **cash**, and only from over-tendered cash — a card
+or QR overpayment never shows as change. A **split payment** (e.g. part card,
+part cash) is just several tenders.
+
+**Card machine procedure.** Card payments go through your **standalone bank
+machine**, not the POS. After the bank machine approves, enter the **approval
+code** and the card's **last 4 digits** so the sale carries proof of the payment.
+If those are missing, a **manager override** is required to accept the card. If
+the machine's result is unclear, choose **Result unknown**: the sale records the
+card as *uncertain* and it is settled at end-of-day review — the payment cannot be
+completed while a card tender is still uncertain.
+
+**On account / loyalty.** Charging **on account** or redeeming **loyalty points**
+needs a customer attached (F2). Offline, credit over the customer's last-synced
+limit needs a manager override, and point redemption is capped by your shop's
+offline allowance.
+
+**If the terminal crashes after a card was approved.** The approved card is saved
+before the sale is finalised, so the sale **cannot be abandoned** — on return you
+must either **complete** it or **void** the card on the bank machine and enter the
+void reference. This prevents a customer being charged for a sale that never
+recorded.
+
+When you complete, the sale is saved on the terminal immediately (so a crash never
+loses it) and uploads with the next sync.
+
 ### Everything works offline
 
 Scanning, searching, totals, discounts, serials, batches and Rx capture all run

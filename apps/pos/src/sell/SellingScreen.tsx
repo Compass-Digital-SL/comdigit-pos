@@ -19,6 +19,7 @@ import { t } from "@comdigit/i18n";
 import { useCallback, useEffect, useRef } from "react";
 import { useRuntime } from "../app/runtime-context.js";
 import { chordFromEvent } from "../keymap/index.js";
+import { PayScreen } from "../pay/index.js";
 import { HidScannerDetector } from "../scanner/hid.js";
 import { CartView, ScanBox, ShortcutHints, TotalsPanel } from "./components.js";
 import { DialogHost } from "./dialogs.js";
@@ -42,15 +43,16 @@ export function SellingScreen(): React.JSX.Element {
 
   const dialogOpen = controller.dialog.kind !== "none";
 
-  // Keep the scan box focused whenever no dialog is open.
+  // Keep the scan box focused whenever no dialog is open and we are not paying.
   useEffect(() => {
-    if (!dialogOpen) scanRef.current?.focus();
-  }, [dialogOpen]);
+    if (!dialogOpen && !controller.payOpen) scanRef.current?.focus();
+  }, [dialogOpen, controller.payOpen]);
 
   // --- Action handler ------------------------------------------------------
   const onAction = useCallback(
     (event: KeyboardEvent) => {
       if (event.defaultPrevented) return; // the scan box / a dialog handled it
+      if (controller.payOpen) return; // the pay screen owns the keyboard (pay scope)
       if (controller.dialog.kind !== "none") return; // dialogs own their keys
       const actionId = runtime.keymap.resolve("selling", chordFromEvent(event));
       if (!actionId || SHELL_OWNED.has(actionId) || BOX_OWNED.has(actionId)) return;
@@ -88,6 +90,16 @@ export function SellingScreen(): React.JSX.Element {
   }, [onScanKey, onAction]);
 
   const flash = controller.flash;
+
+  if (controller.payOpen && controller.totals) {
+    return (
+      <PayScreen
+        draft={controller.state.draft}
+        totals={controller.totals}
+        onDone={(completed) => controller.closePay(completed)}
+      />
+    );
+  }
 
   return (
     <div className="pos-sell">
