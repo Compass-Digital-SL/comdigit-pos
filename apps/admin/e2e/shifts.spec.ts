@@ -1,9 +1,4 @@
-import type {
-  CardSettlement,
-  CardSettlementItem,
-  CashMovement,
-  ShiftDetail,
-} from "@comdigit/contracts";
+import type { CardSettlementItem, CashMovement, ShiftDetail } from "@comdigit/contracts";
 import { expect, type Page, test } from "@playwright/test";
 
 /**
