@@ -115,7 +115,15 @@ const licensable: ModuleDefinition[] = [
   defineModule({
     id: "pos-core",
     label: "Point of sale",
-    permissions: ["sales.sell", "sales.quote", "sales.void", "sales.reverse", "sales.refund"],
+    permissions: [
+      "sales.sell",
+      "sales.quote",
+      "sales.void",
+      "sales.reverse",
+      "sales.refund",
+      "shift.open",
+      "shift.read",
+    ],
     settings: z.object({
       /** Allow selling below available stock. */
       oversellAllow: z.boolean().default(false),
@@ -123,6 +131,8 @@ const licensable: ModuleDefinition[] = [
       oversellFlag: z.boolean().default(true),
       /** Cash rounding to the nearest N minor units (0 = no rounding). */
       cashRoundingMinor: z.coerce.number().int().min(0).default(0),
+      /** A shift whose cash is out by more than this raises an alert (minor units). */
+      cashVarianceAlertMinor: z.coerce.number().int().min(0).default(10_000),
     }),
     posFeatures: ["tender.cash", "tender.card", "tender.qr", "tender.bank", "shift", "receipt"],
   }),

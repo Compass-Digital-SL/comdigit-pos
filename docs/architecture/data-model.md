@@ -177,6 +177,21 @@ customer's declared amounts are kept; sync-protocol §1.4).
   the sale-side debit (credit sale) and points earn/redeem; keyed by `customer_id`
   with no FK (the customer/loyalty masters land in T31/T32, which own the balances).
 
+## Shifts and cash (built T25)
+- **`shifts`** — one cashier shift on one terminal; a partial unique index allows one
+  `open` shift per terminal. It owns the **business date**. Close freezes the
+  server-computed Z in `z_report`; a trigger refuses any later change or delete.
+- **`cash_movements`** (**append-only**) — signed amounts, so expected cash is their sum.
+  Unique on `(tenant_id, command_id, kind)`, so a replay cannot post twice.
+  `authorised = false` marks a movement neither the actor nor the approver had the
+  permission for.
+- **`shift_counts`** — the blind count, one row per denomination.
+- **`card_settlements`** / **`card_settlement_items`** — the bank report and the match
+  result, one row per pair or unmatched item, with its resolution. A shift closed without
+  a bank report still gets an item per `uncertain` tender, with no settlement.
+- `sales.shift_id` and `sale_returns.shift_id` are nullable (N-1 clients) and have no
+  foreign key: a sale must land even if its `shift.open` is quarantined.
+
 ## Ledgers and balances
 | Ledger | Balance derived | Maintained by |
 |---|---|---|

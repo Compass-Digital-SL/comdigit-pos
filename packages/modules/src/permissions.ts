@@ -91,6 +91,10 @@ export const PERMISSIONS: readonly Permission[] = [
   perm("cash.no_sale", "cash", "Open the drawer with no sale", { sensitive: true }),
   perm("cash.movement", "cash", "Record a cash movement (pay-in / pay-out)", { sensitive: true }),
   perm("cash.reconcile", "cash", "Reconcile a shift / drawer"),
+  // Shifts (T25). Opening and closing one's own till is a cashier task; reading
+  // expected cash is not, or a blind count would mean nothing.
+  perm("shift.open", "cash", "Open and close a shift"),
+  perm("shift.read", "cash", "View shifts, X/Z reports and cash movements"),
   // Customer credit
   perm("credit.manage", "credit", "Manage customer credit accounts"),
   perm("credit.over_limit", "credit", "Authorise a sale over the credit limit", {

@@ -4,11 +4,12 @@ import type {
   SaleReversePayload as SaleReversePayloadT,
 } from "@comdigit/contracts";
 import { ReturnCompletePayload, SaleReversePayload } from "@comdigit/contracts";
-import { checkReturnQty, prorateRefund, validateRefundTender } from "@comdigit/core";
+import { cashMovement, checkReturnQty, prorateRefund, validateRefundTender } from "@comdigit/core";
 import { enqueueOutbox } from "../../outbox.js";
 import type { RouteContext } from "../../registry/define-route.js";
 import { record as auditRecord } from "../audit/index.js";
 import { recordMovements } from "../inventory/index.js";
+import { linkToShift, postCash, type ShiftLink } from "../shifts/index.js";
 import {
   type CommandHandler,
   type HandlerCtx,
@@ -118,6 +119,36 @@ async function writeRefunds(
   return total;
 }
 
+/** Take a cash refund out of the drawer of the shift that paid it (T25). */
+async function postCashRefund(
+  ctx: HandlerCtx,
+  commandId: string,
+  shift: ShiftLink,
+  p: ReturnCompletePayloadT | SaleReversePayloadT,
+): Promise<void> {
+  const cash = p.refunds.reduce(
+    (acc, r) => (r.kind === "cash" ? acc + BigInt(r.amountMinor) : acc),
+    0n,
+  );
+  if (cash === 0n) return;
+  await postCash(
+    ctx.tx,
+    {
+      shiftId: shift.shiftId,
+      terminalId: p.terminalId,
+      locationId: p.locationId,
+      businessDate: shift.businessDate,
+      currency: p.currency,
+      commandId,
+      occurredAt: p.occurredAt,
+      returnId: p.saleId,
+      reason: p.reason,
+      authorisedBy: p.authorisedBy,
+    },
+    [cashMovement("refund", cash)],
+  );
+}
+
 /** Restock (or write off) one returned line and apply its serial dispositions. */
 async function restockLine(
   ctx: HandlerCtx,
@@ -213,14 +244,17 @@ export const saleReverseHandler: CommandHandler = async (ctx, cmd) => {
   }
   if (head.status === "reversed") flags.push("already_reversed");
 
+  const shift = await linkToShift(ctx.tx, p);
+  flags.push(...shift.flags);
+
   // Idempotent insert of the reversal header (C2). A conflict = already reversed.
   const inserted = (await ctx.tx`
     insert into sale_returns (
       id, tenant_id, original_sale_id, kind, blind, terminal_id, location_id, reason,
-      business_date, occurred_at, currency, authorised_by, command_id, offline_reference, flags
+      business_date, shift_id, occurred_at, currency, authorised_by, command_id, offline_reference, flags
     ) values (
       ${p.saleId}, nullif(current_setting('app.tenant_id', true), '')::uuid, ${p.originalSaleId}, 'reversal', false,
-      ${p.terminalId}, ${p.locationId}, ${p.reason}, ${p.businessDate}, ${p.occurredAt}, ${p.currency},
+      ${p.terminalId}, ${p.locationId}, ${p.reason}, ${shift.businessDate}, ${shift.shiftId}, ${p.occurredAt}, ${p.currency},
       ${p.authorisedBy ?? null}, ${cmd.commandId}, ${p.offlineReference ?? null}, ${ctx.tx.json(flags)}
     )
     on conflict (tenant_id, id) do nothing
@@ -279,6 +313,7 @@ export const saleReverseHandler: CommandHandler = async (ctx, cmd) => {
 
   // Refund the money back (cash out of drawer; card refund needs a reference).
   const refundTotal = await writeRefunds(ctx, p.saleId, p.currency, p.refunds);
+  await postCashRefund(ctx, cmd.commandId, shift, p);
 
   await ctx.tx`
     update sale_returns set refund_total_minor = ${refundTotal.toString()}, loyalty_reversed = ${head.loyalty_earned},
@@ -396,14 +431,17 @@ export const returnCompleteHandler: CommandHandler = async (ctx, cmd) => {
   }
   validateRefunds(p.refunds);
 
+  const shift = await linkToShift(ctx.tx, p);
+  flags.push(...shift.flags);
+
   // --- Write: idempotent header first (conflict = already applied, C2) --------
   const inserted = (await ctx.tx`
     insert into sale_returns (
       id, tenant_id, original_sale_id, kind, blind, terminal_id, location_id, reason,
-      business_date, occurred_at, currency, authorised_by, command_id, flags
+      business_date, shift_id, occurred_at, currency, authorised_by, command_id, flags
     ) values (
       ${p.saleId}, nullif(current_setting('app.tenant_id', true), '')::uuid, ${p.originalSaleId ?? null}, 'return', ${p.blind},
-      ${p.terminalId}, ${p.locationId}, ${p.reason}, ${p.businessDate}, ${p.occurredAt}, ${p.currency},
+      ${p.terminalId}, ${p.locationId}, ${p.reason}, ${shift.businessDate}, ${shift.shiftId}, ${p.occurredAt}, ${p.currency},
       ${p.authorisedBy ?? null}, ${cmd.commandId}, ${ctx.tx.json(flags)}
     )
     on conflict (tenant_id, id) do nothing
@@ -445,6 +483,7 @@ export const returnCompleteHandler: CommandHandler = async (ctx, cmd) => {
   }
 
   const refundTotal = await writeRefunds(ctx, p.saleId, p.currency, p.refunds);
+  await postCashRefund(ctx, cmd.commandId, shift, p);
   await ctx.tx`
     update sale_returns set refund_total_minor = ${refundTotal.toString()}, loyalty_reversed = ${p.loyaltyReversed},
       flags = ${ctx.tx.json(dedupe(flags))}, updated_at = now()

@@ -20,6 +20,8 @@ const CHECKED_IN_SERVICE = [
   // Returns reads (T24): a terminal filter within the actor's permitted
   // locations — `listReturns` scopes every row by `permittedLocations(ctx)`.
   "GET /sale-returns terminalId",
+  // Shifts (T25): `listShifts` scopes every row by `permittedLocations(ctx)`.
+  "GET /shifts terminalId",
   // Device sync endpoints (T20): the terminal is the device's own id. The device
   // routes reject a body terminal that is not the authenticated token's terminal;
   // the back-office routes assert the terminal's location is allowed for the actor.

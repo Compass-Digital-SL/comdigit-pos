@@ -454,3 +454,106 @@ kbd {
   color: var(--color-warn-fg, #7a4a00);
   border-bottom: 1px solid var(--color-warn-border, #f0c27a);
 }
+
+/* Shifts (T25) */
+.pos-shift__menu {
+  display: grid;
+  gap: 0.5rem;
+}
+.pos-shift__menu .pos-btn {
+  text-align: left;
+  min-height: 2.75rem;
+}
+.pos-shift__counts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+  gap: 0.5rem 1.5rem;
+}
+.pos-shift__counts label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+}
+.pos-shift__total {
+  display: flex;
+  justify-content: space-between;
+  font-size: 1.25rem;
+}
+.pos-shift__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.5rem;
+  margin-bottom: 0.6rem;
+}
+.pos-shift__line .pos-field {
+  flex: 1 1 7rem;
+  margin: 0;
+}
+.pos-shift__line .pos-input--sm {
+  width: 100%;
+}
+.pos-shift__lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 14rem;
+  overflow: auto;
+}
+.pos-shift__lines li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.25rem 0;
+  border-bottom: 1px solid var(--pos-border);
+}
+.pos-shift__check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.pos-report table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 0.75rem;
+}
+.pos-report tbody + tbody {
+  border-top: 2px solid var(--pos-border);
+}
+.pos-report th {
+  text-align: left;
+  font-weight: normal;
+}
+.pos-report td {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.pos-report__strong :is(th, td) {
+  font-weight: 700;
+}
+
+/* Print only the report (also "save as PDF") until the print service, T26. */
+@media print {
+  body:has(.pos-report) * {
+    visibility: hidden;
+  }
+  body:has(.pos-report) .pos-report,
+  body:has(.pos-report) .pos-report * {
+    visibility: visible;
+    color: #000;
+  }
+  .pos-overlay,
+  .pos-overlay__panel {
+    position: static;
+    max-height: none;
+    overflow: visible;
+  }
+  .pos-report {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+  }
+}

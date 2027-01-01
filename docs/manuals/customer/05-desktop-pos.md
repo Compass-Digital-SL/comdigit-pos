@@ -53,8 +53,8 @@ The top-right badge shows the connection and how much is waiting to sync:
 
 The desktop POS is keyboard-first. Press **F1** at any time for the live list of
 shortcuts (it always matches your terminal, including any custom keys). Common
-ones: **F12** pay, **F7** return, **F11** reverse a sale, **Ctrl + P** reprint,
-**Ctrl + L** lock.
+ones: **F12** pay, **F7** return, **F11** reverse a sale, **Alt + S** shift menu,
+**Ctrl + D** no sale, **Ctrl + P** reprint, **Ctrl + L** lock.
 
 To change a key, open **Keyboard shortcuts** in the header, press **Change** next
 to an action, then press the new key. A key already used by another action is
@@ -217,6 +217,78 @@ needs permission).
 An exchange is simply a **return followed by a new sale** in the same flow: take
 the goods back with **F7**, then ring up the replacement items and take payment (or
 refund the difference) as usual.
+
+## Shifts and cash
+
+Every sale belongs to a **shift** on one terminal. Open a shift before the first
+sale of the day and close it when you count the drawer. Press **Alt + S** for the
+shift menu.
+
+### Open a shift
+
+Press **Alt + S** and enter the **opening float** (the cash already in the drawer)
+and the **business date**. Every sale, return and cash movement in the shift takes
+that business date, even if the shift runs past midnight or the terminal clock is
+wrong. You cannot take payment, reverse a sale or make a return without an open
+shift.
+
+### Paid in, paid out and no sale
+
+- **Paid in / Paid out** (shift menu): record cash you add to or take from the
+  drawer that is not a sale. A **reason** is required.
+- **No sale** (**Ctrl + D**): records that the drawer was opened without a sale.
+
+Each needs its own permission. Without it, a manager enters their PIN. All of them
+are written to the audit log.
+
+### X report
+
+The **X report** in the shift menu shows the shift so far: sales, tax, discounts,
+each tender, refunds, voids, no-sales and the **expected cash**. Because it shows
+the expected cash, it needs the **Reconcile a shift** permission or a manager's PIN.
+
+### Close a shift
+
+1. Finish, hold or void the current sale, then choose **Close shift**.
+2. **Count the drawer.** Enter how many of each note and coin you have. The POS
+   does not show the expected amount at this point.
+3. **Check the cards** (below). This step appears before the result.
+4. The **Z report** shows expected cash, counted cash and the difference. Print it
+   or save it as a PDF. It cannot be changed afterwards.
+
+Expected cash is the float, plus cash taken, less change, less cash refunds, plus
+paid in, less paid out.
+
+### End-of-day card check
+
+Print the settlement report on the bank machine. Then, for each transaction on it,
+enter the **approval code**, **amount** and **last 4 digits**, or import the bank's
+**CSV** file. Enter the **total** printed on the report as well.
+
+The POS pairs each line with a card payment that has the same approval code, amount
+and last 4 digits. It then lists what is left:
+
+- **Not on the bank report:** the POS has a card payment the bank does not.
+- **Not on the POS:** the bank has a transaction the POS does not.
+
+If you have no report, tick **No bank report**. The shift still closes, and the
+back office shows that its cards were not checked.
+
+### Review shifts in the back office
+
+Open **Sales → Shifts**. Use **Show** to list only shifts with **cash differences**
+over your limit, with **card items to resolve**, or with **cards not checked**. Open a shift to see or print its
+Z report, and to **resolve** each open card item:
+
+- **Result unknown:** choose *Approved by the bank* or *Voided on the card machine*.
+- **Not on the bank report / Not on the POS:** write what you found.
+
+A note is always required, and the decision is written to the audit log.
+
+**Sales → Cash movements** opens on the **no-sale** list. An entry marked **Not
+authorised** was recorded by someone without the permission.
+
+The cash difference limit is a setting of the POS module (LKR 100.00 by default).
 
 ### Everything works offline
 

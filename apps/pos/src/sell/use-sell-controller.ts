@@ -12,6 +12,11 @@
 import { type CartTotals, type Discount, money, multiplyMoney } from "@comdigit/core";
 import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { IndexMatch } from "../scanner/product-index.js";
+import {
+  type ShiftActions,
+  type ShiftDialog,
+  useShiftActions,
+} from "../shift/use-shift-actions.js";
 import { planFefo } from "./batch-pick.js";
 import {
   addOverride,
@@ -37,7 +42,7 @@ import {
 } from "./overrides.js";
 import { buildReturn, buildReverse, type LoadedSale, type ReturnSelection } from "./returns.js";
 import { canDispenseRx, rxBlocked } from "./rx.js";
-import { type ManagerAuth, useSellData } from "./sell-context.js";
+import { type ManagerAuth, type SellData, useSellData } from "./sell-context.js";
 import { serialsComplete } from "./serial.js";
 import type { CustomerRef, HeldSale, RxRecord, SaleLine, SerialCapture } from "./types.js";
 
@@ -57,6 +62,7 @@ export type Dialog =
   | { readonly kind: "palette" }
   | { readonly kind: "reverse" }
   | { readonly kind: "return" }
+  | ShiftDialog
   | {
       readonly kind: "override";
       readonly action: string;
@@ -125,6 +131,9 @@ export interface SellController {
   submitReverse(form: ReverseForm): Promise<boolean>;
   /** Commit a (partial) return of the looked-up sale, or a blind return (F7). */
   submitReturn(form: ReturnForm): Promise<boolean>;
+
+  /** Shift, cash and close actions (T25). */
+  readonly shift: ShiftActions;
 }
 
 /** The reverse dialog's submitted values. */
@@ -255,6 +264,42 @@ export function useSellController(): SellController {
     },
     [data, closeDialog],
   );
+
+  /** Run with null if the operator may, else after an audited manager override. */
+  const authorise = useCallback(
+    (permission: string, run: (authorisedBy: string | null) => void): void => {
+      if (!actionNeedsOverride(data.operator, permission)) {
+        run(null);
+        return;
+      }
+      overrideCont.current = (auth) => {
+        if (!auth.permissions.has(permission)) {
+          setFlash({ tone: "error", message: "pos.sell.override.denied" });
+          return;
+        }
+        data.recordOverride(
+          buildOverridePayload({
+            action: permission,
+            operatorId: data.operator.staffId,
+            authorisedBy: auth.staffId,
+            at: data.now(),
+          }),
+        );
+        setFlash({ tone: "ok", message: "pos.sell.override.recorded" });
+        run(auth.staffId);
+      };
+      setDialog({ kind: "override", action: permission, permission });
+    },
+    [data],
+  );
+
+  const shift = useShiftActions({
+    data,
+    authorise,
+    setDialog,
+    setFlash,
+    cartIsEmpty: useCallback(() => store.getState().draft.lines.length === 0, [store]),
+  });
 
   // --- Add / scan ----------------------------------------------------------
 
@@ -501,10 +546,11 @@ export function useSellController(): SellController {
       setFlash({ tone: "error", message: "pos.sell.mrp.blocked" });
       return;
     }
+    if (!shift.require()) return;
     setFlash(null);
     closeDialog();
     setPayOpen(true);
-  }, [store, data.operator, totalsError, closeDialog]);
+  }, [store, data.operator, totalsError, closeDialog, shift]);
 
   const closePay = useCallback(
     (completed: boolean) => {
@@ -532,6 +578,7 @@ export function useSellController(): SellController {
     }
     const run = () => {
       data.recordVoidAudit({ lineCount: draft.lines.length });
+      data.shift.apply({ type: "cart.voided" });
       store.clear();
       closeDialog();
       setFlash({ tone: "ok", message: "pos.sell.void.done" });
@@ -539,36 +586,17 @@ export function useSellController(): SellController {
     gate("sales.void", "sales.void", run);
   }, [store, data, gate, closeDialog]);
 
-  /** Start a reverse/return: run the override gate, capturing who authorised it. */
+  /** Open a reverse/return, keeping who authorised it. Refunds leave the open shift. */
   const startCorrection = useCallback(
     (permission: string, dialogKind: "reverse" | "return") => {
-      const open = (authorisedBy: string | null) => {
+      if (!shift.require()) return;
+      authorise(permission, (authorisedBy) => {
         correctionAuth.current = authorisedBy;
-        setFlash(null);
+        if (authorisedBy === null) setFlash(null);
         setDialog({ kind: dialogKind });
-      };
-      if (!actionNeedsOverride(data.operator, permission)) {
-        open(null);
-        return;
-      }
-      overrideCont.current = (auth) => {
-        if (!auth.permissions.has(permission)) {
-          setFlash({ tone: "error", message: "pos.sell.override.denied" });
-          return;
-        }
-        const payload = buildOverridePayload({
-          action: permission,
-          operatorId: data.operator.staffId,
-          authorisedBy: auth.staffId,
-          at: data.now(),
-        });
-        data.recordOverride(payload);
-        open(auth.staffId);
-        setFlash({ tone: "ok", message: "pos.sell.override.recorded" });
-      };
-      setDialog({ kind: "override", action: permission, permission });
+      });
     },
-    [data],
+    [shift, authorise],
   );
 
   const lookupForReturn = useCallback(
@@ -585,7 +613,7 @@ export function useSellController(): SellController {
         reason: form.reason,
         terminalId: data.terminalId,
         locationId: data.locationId,
-        businessDate: data.businessDate,
+        ...shiftContext(data),
         occurredAt: data.now(),
         ...(form.cardReference ? { cardReference: form.cardReference } : {}),
         ...(form.offlineReference ? { offlineReference: form.offlineReference } : {}),
@@ -596,6 +624,7 @@ export function useSellController(): SellController {
         return false;
       }
       await data.commitReturn(built.command);
+      data.shift.apply(built.command);
       correctionAuth.current = null;
       closeDialog();
       setFlash({ tone: "ok", message: "pos.sell.reverse.done" });
@@ -616,7 +645,7 @@ export function useSellController(): SellController {
         terminalId: data.terminalId,
         locationId: data.locationId,
         currency: data.currency,
-        businessDate: data.businessDate,
+        ...shiftContext(data),
         occurredAt: data.now(),
         refund: form.refund,
         ...(correctionAuth.current ? { authorisedBy: correctionAuth.current } : {}),
@@ -626,6 +655,7 @@ export function useSellController(): SellController {
         return false;
       }
       await data.commitReturn(built.command);
+      data.shift.apply(built.command);
       correctionAuth.current = null;
       closeDialog();
       setFlash({ tone: "ok", message: "pos.sell.return.done" });
@@ -711,11 +741,17 @@ export function useSellController(): SellController {
         case "sale.return":
           startCorrection("sales.refund", "return");
           return;
+        case "shift.menu":
+          shift.openMenu();
+          return;
+        case "cash.noSale":
+          shift.noSale();
+          return;
         default:
           return;
       }
     },
-    [store, gate, proceedToPay, voidAll, startCorrection],
+    [store, gate, proceedToPay, voidAll, startCorrection, shift],
   );
 
   return {
@@ -751,7 +787,16 @@ export function useSellController(): SellController {
     lookupForReturn,
     submitReverse,
     submitReturn,
+    shift,
   };
+}
+
+/** The shift a refund is paid from, and its business date (never the clock's, C12). */
+function shiftContext(data: SellData): { businessDate: string; shiftId?: string } {
+  const open = data.shift.getState().open;
+  return open
+    ? { businessDate: open.businessDate, shiftId: open.shiftId }
+    : { businessDate: data.businessDate };
 }
 
 /** Parse a decimal quantity string to milli, or null if malformed / non-positive. */

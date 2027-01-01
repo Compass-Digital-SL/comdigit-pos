@@ -45,6 +45,8 @@ export interface LoadedSale {
   readonly currency: string;
   readonly lines: readonly LoadedSaleLine[];
   readonly tenders: readonly LoadedSaleTender[];
+  /** Cash handed back as change: the drawer kept the cash tendered less this. */
+  readonly changeMinor: number;
   readonly customerId?: string | null;
   readonly loyaltyEarned?: number;
 }
@@ -76,6 +78,8 @@ export interface ReverseArgs {
   readonly terminalId: string;
   readonly locationId: string;
   readonly businessDate: string;
+  /** The open shift the refund is paid from. */
+  readonly shiftId?: string;
   readonly occurredAt: string;
   /** Bank-machine refund reference, required when the sale had a card tender. */
   readonly cardReference?: string;
@@ -94,9 +98,9 @@ export type ReverseBuild =
 
 /**
  * Assemble a full {@link SaleReverseCommand}. The refund mirrors the sale's own
- * money-back tenders (cash out, card refund with its reference); credit and loyalty
- * are reversed server-side from the original sale, so they are not refund tenders
- * here. Reversing another terminal's sale offline needs a manual reference (C11).
+ * money-back tenders (cash less the change given, card refund with its reference);
+ * credit and loyalty are reversed server-side from the original sale, so they are not
+ * refund tenders here. Reversing another terminal's sale offline needs a manual reference (C11).
  */
 export function buildReverse(args: ReverseArgs): ReverseBuild {
   const sameTerminal = args.sale.terminalId === args.terminalId;
@@ -104,18 +108,24 @@ export function buildReverse(args: ReverseArgs): ReverseBuild {
     return { ok: false, reason: "cross_terminal_reference_required" };
   }
   const refunds: SaleReversePayload["refunds"] = [];
+  let change = args.sale.changeMinor;
   for (const t of args.sale.tenders) {
-    if (!REFUNDABLE_TENDERS.has(t.kind) || t.amountMinor <= 0) continue;
+    if (!REFUNDABLE_TENDERS.has(t.kind)) continue;
+    // Change only ever comes out of cash, possibly out of more than one cash tender.
+    const given = t.kind === "cash" ? Math.min(change, t.amountMinor) : 0;
+    change -= given;
+    const amountMinor = t.amountMinor - given;
+    if (amountMinor <= 0) continue;
     const cardReference = t.kind === "card" ? args.cardReference : undefined;
     const check = validateRefundTender({
       kind: t.kind,
-      amountMinor: BigInt(t.amountMinor),
+      amountMinor: BigInt(amountMinor),
       cardReference,
     });
     if (!check.ok) return { ok: false, reason: "card_reference_required" };
     refunds.push({
       kind: t.kind,
-      amountMinor: t.amountMinor,
+      amountMinor,
       ...(cardReference ? { cardReference } : {}),
     });
   }
@@ -126,6 +136,7 @@ export function buildReverse(args: ReverseArgs): ReverseBuild {
     locationId: args.locationId,
     reason: args.reason,
     businessDate: args.businessDate,
+    ...(args.shiftId ? { shiftId: args.shiftId } : {}),
     occurredAt: args.occurredAt,
     currency: args.sale.currency,
     refunds,
@@ -172,6 +183,8 @@ export interface ReturnArgs {
   readonly locationId: string;
   readonly currency: string;
   readonly businessDate: string;
+  /** The open shift the refund is paid from. */
+  readonly shiftId?: string;
   readonly occurredAt: string;
   /** The refund method chosen by the cashier (one payout for the whole return). */
   readonly refund: { kind: TenderKind; cardReference?: string; customerId?: string };
@@ -283,6 +296,7 @@ export function buildReturn(args: ReturnArgs): ReturnBuild {
     locationId: args.locationId,
     reason: args.reason,
     businessDate: args.businessDate,
+    ...(args.shiftId ? { shiftId: args.shiftId } : {}),
     occurredAt: args.occurredAt,
     currency: args.currency,
     lines,

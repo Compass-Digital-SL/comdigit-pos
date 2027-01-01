@@ -12,6 +12,7 @@ describe("settings resolution", () => {
     expect(platformDefaults("pos-core")).toEqual({
       oversellAllow: false,
       oversellFlag: true,
+      cashVarianceAlertMinor: 10_000,
       cashRoundingMinor: 0,
     });
     expect(resolveModuleSettings("pos-core")).toEqual(platformDefaults("pos-core"));
@@ -26,6 +27,7 @@ describe("settings resolution", () => {
     expect(resolved).toEqual({
       oversellAllow: false, // terminal wins
       oversellFlag: true, // nobody set → default
+      cashVarianceAlertMinor: 10_000,
       cashRoundingMinor: 50, // location wins over tenant
     });
   });

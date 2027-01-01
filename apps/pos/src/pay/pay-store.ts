@@ -146,6 +146,8 @@ export interface BuildSaleArgs {
   readonly receiptNo: string;
   readonly receiptSeq: number;
   readonly businessDate: string;
+  /** The open shift the sale is rung up in. */
+  readonly shiftId?: string;
   readonly occurredAt: string;
   readonly pricingMode: "inclusive" | "exclusive";
   readonly cashRoundingStep?: CashRoundingStep;
@@ -173,6 +175,7 @@ export function buildSaleComplete(args: BuildSaleArgs): SaleCompleteCommand {
     locationId: args.locationId,
     channel: "pos",
     businessDate: args.businessDate,
+    ...(args.shiftId ? { shiftId: args.shiftId } : {}),
     occurredAt: args.occurredAt,
     currency: draft.currency,
     pricingMode: args.pricingMode,

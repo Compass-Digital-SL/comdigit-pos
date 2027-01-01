@@ -9,62 +9,20 @@
 
 import { t } from "@comdigit/i18n";
 import { parseToMinorUnits } from "@comdigit/ui";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRuntime } from "../app/runtime-context.js";
+import { ShiftDialogHost } from "../shift/shift-dialogs.js";
 import type { AvailableBatch } from "./batch-pick.js";
 import { drawTotalMilli, planFefo, planManual } from "./batch-pick.js";
 import { lineMrpMinor } from "./cart-store.js";
 import { ReturnDialog, ReverseDialog } from "./corrections-dialogs.js";
 import { formatMinor, formatQtyMilli } from "./format.js";
+import { Modal } from "./modal.js";
 import { validateRx } from "./rx.js";
 import { useSellData } from "./sell-context.js";
 import { checkSerial } from "./serial.js";
 import type { BatchDraw, CustomerRef, SaleLine, SerialCapture } from "./types.js";
 import { type Dialog, parseQtyMilli, type SellController } from "./use-sell-controller.js";
-
-/** A plain modal shell: dimmed backdrop, focus-holding panel, Escape to close. */
-function Modal({
-  title,
-  onClose,
-  children,
-}: {
-  title: string;
-  onClose: () => void;
-  children: ReactNode;
-}): React.JSX.Element | null {
-  return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: modal backdrop closes on click/Escape.
-    <div
-      className="pos-overlay"
-      onKeyDown={(e) => {
-        if (e.key === "Escape") {
-          e.stopPropagation();
-          onClose();
-        }
-      }}
-    >
-      <div
-        className="pos-overlay__panel pos-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-      >
-        <div className="pos-overlay__head">
-          <h2>{title}</h2>
-          <button
-            type="button"
-            className="pos-btn"
-            onClick={onClose}
-            aria-label={t("pos.sell.close")}
-          >
-            ✕
-          </button>
-        </div>
-        {children}
-      </div>
-    </div>
-  );
-}
 
 function DialogActions({
   onApply,
@@ -818,6 +776,12 @@ export function DialogHost({
     case "return":
       return <ReturnDialog controller={controller} />;
     default:
-      return null;
+      return (
+        <ShiftDialogHost
+          dialog={dialog}
+          shift={controller.shift}
+          onClose={controller.closeDialog}
+        />
+      );
   }
 }

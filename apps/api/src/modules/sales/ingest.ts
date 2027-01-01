@@ -14,12 +14,14 @@ import {
   type Discount,
   MrpExceededError,
   money,
+  saleCashMovements,
   type TaxRate,
 } from "@comdigit/core";
 import { enqueueOutbox } from "../../outbox.js";
 import type { RouteContext } from "../../registry/define-route.js";
 import { record as auditRecord } from "../audit/index.js";
 import { queueSerialConflict, recordMovements } from "../inventory/index.js";
+import { linkToShift, postCash } from "../shifts/index.js";
 import {
   type CommandHandler,
   type HandlerCtx,
@@ -174,6 +176,10 @@ export const saleCompleteHandler: CommandHandler = async (ctx, cmd) => {
     flags.push("credit_over_limit");
   }
 
+  // The shift, and with it the business date (C12: never the terminal's clock).
+  const shift = await linkToShift(ctx.tx, p);
+  flags.push(...shift.flags);
+
   // Idempotent insert of the sale header with the terminal's declared totals
   // (what the customer paid — never silently changed). A conflict means the sale
   // was already ingested: return the original reference and do nothing (C2).
@@ -181,14 +187,14 @@ export const saleCompleteHandler: CommandHandler = async (ctx, cmd) => {
   const inserted = (await ctx.tx`
     insert into sales (
       id, tenant_id, terminal_id, location_id, receipt_no, receipt_seq, channel, status,
-      business_date, occurred_at, currency, pricing_mode,
+      business_date, shift_id, occurred_at, currency, pricing_mode,
       subtotal_minor, line_discount_minor, order_discount_minor, net_minor, tax_total_minor,
       total_minor, cash_rounding_minor, payable_minor, change_minor, loyalty_earned, loyalty_redeemed,
       customer_id, customer_name, command_id, flags
     ) values (
       ${p.saleId}, nullif(current_setting('app.tenant_id', true), '')::uuid, ${p.terminalId}, ${p.locationId},
       ${p.receiptNo}, ${p.receiptSeq}, ${p.channel}, 'completed',
-      ${p.businessDate}, ${p.occurredAt}, ${p.currency}, ${p.pricingMode},
+      ${shift.businessDate}, ${shift.shiftId}, ${p.occurredAt}, ${p.currency}, ${p.pricingMode},
       ${t.subtotalMinor}, ${t.lineDiscountMinor}, ${t.orderDiscountMinor}, ${t.netMinor}, ${t.taxTotalMinor},
       ${t.totalMinor}, ${t.cashRoundingMinor}, ${t.payableMinor}, ${t.changeMinor}, ${t.loyaltyEarned}, ${t.loyaltyRedeemed},
       ${p.customerId ?? null}, ${p.customerName ?? null}, ${cmd.commandId}, ${ctx.tx.json(flags)}
@@ -223,6 +229,26 @@ export const saleCompleteHandler: CommandHandler = async (ctx, cmd) => {
 
   // Tenders (+ card safeguards, + credit/loyalty ledgers).
   await writeTenders(ctx, p, flags);
+
+  // Drawer cash (T25): everything tendered in cash, less the change handed back.
+  const cashTendered = p.tenders.reduce(
+    (acc, tend) => (tend.kind === "cash" ? acc + BigInt(tend.amountMinor) : acc),
+    0n,
+  );
+  await postCash(
+    ctx.tx,
+    {
+      shiftId: shift.shiftId,
+      terminalId: p.terminalId,
+      locationId: p.locationId,
+      businessDate: shift.businessDate,
+      currency: p.currency,
+      commandId: cmd.commandId,
+      occurredAt: p.occurredAt,
+      saleId: p.saleId,
+    },
+    saleCashMovements(cashTendered, BigInt(Math.max(0, t.changeMinor))),
+  );
 
   // Stock movements (sale → negative), one per batch draw where batched (C6 FEFO is
   // recorded as sent; server re-allocation of exhausted batches is a later follow-up).

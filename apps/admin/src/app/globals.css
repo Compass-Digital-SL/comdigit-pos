@@ -28,3 +28,20 @@ body {
     transition-duration: 0.001ms !important;
   }
 }
+
+/* A page that marks an element with `data-print` prints only that element. */
+@media print {
+  body:has([data-print]) * {
+    visibility: hidden;
+  }
+  body:has([data-print]) [data-print],
+  body:has([data-print]) [data-print] * {
+    visibility: visible;
+    color: #000;
+  }
+  [data-print] {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+  }
+}

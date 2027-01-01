@@ -19,6 +19,7 @@ export * from "./pricing.js";
 export * from "./returns.js";
 export * from "./rls.js";
 export * from "./sales.js";
+export * from "./shifts.js";
 export * from "./sync.js";
 export * from "./tenancy.js";
 export * from "./user-management.js";

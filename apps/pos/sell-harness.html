@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>POS selling harness</title>
+  </head>
+  <body>
+    <!--
+      Dev/test-only harness (T25): the real selling screen with seeded data, so
+      Playwright (apps/pos/e2e-sell) can drive a whole shift. Not referenced from
+      index.html, so it is never part of the production build.
+    -->
+    <div id="root"></div>
+    <script type="module" src="/sell-harness.tsx"></script>
+  </body>
+</html>

@@ -205,7 +205,7 @@ describe("push: idempotency and ordering (§5)", () => {
     const batch = {
       terminalId,
       protocol: 1,
-      commands: [command(0, "shift.open"), command(1, "shift.cash_movement")],
+      commands: [command(0, "customer.upsert"), command(1, "customer.upsert")],
     };
 
     const first = await req("POST", "/sync/v1/push", { token: accessToken, payload: batch });
@@ -236,14 +236,14 @@ describe("push: idempotency and ordering (§5)", () => {
     await withTenant((ctx) =>
       svc.processPush(
         ctx,
-        { terminalId, protocol: 1, commands: [command(1, "shift.open")] },
+        { terminalId, protocol: 1, commands: [command(1, "customer.upsert")] },
         { windowMs: 60_000 },
       ),
     );
     const heldState = await withTenant((ctx) =>
       svc.processPush(
         ctx,
-        { terminalId, protocol: 1, commands: [command(0, "shift.open")] },
+        { terminalId, protocol: 1, commands: [command(0, "customer.upsert")] },
         { windowMs: 60_000 },
       ),
     );
@@ -267,7 +267,7 @@ describe("push: idempotency and ordering (§5)", () => {
     await withTenant((ctx) =>
       svc.processPush(
         ctx,
-        { terminalId, protocol: 1, commands: [command(1, "shift.open")] },
+        { terminalId, protocol: 1, commands: [command(1, "customer.upsert")] },
         { windowMs: 1 },
       ),
     );
@@ -301,7 +301,7 @@ describe("revoke and wipe (§2.4)", () => {
     // One final push is accepted (so pending commands are not lost).
     const finalPush = await req("POST", "/sync/v1/push", {
       token: accessToken,
-      payload: { terminalId, protocol: 1, commands: [command(0, "shift.open")] },
+      payload: { terminalId, protocol: 1, commands: [command(0, "customer.upsert")] },
     });
     expect(finalPush.statusCode).toBe(200);
 
@@ -315,7 +315,7 @@ describe("revoke and wipe (§2.4)", () => {
     // Further pushes and pulls are gone.
     const again = await req("POST", "/sync/v1/push", {
       token: accessToken,
-      payload: { terminalId, protocol: 1, commands: [command(1, "shift.open")] },
+      payload: { terminalId, protocol: 1, commands: [command(1, "customer.upsert")] },
     });
     expect(again.statusCode).toBe(410);
     const pull = await req("GET", "/sync/v1/pull?scope=catalog", { token: accessToken });

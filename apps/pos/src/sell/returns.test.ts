@@ -7,6 +7,7 @@ const sale: LoadedSale = {
   locationId: "loc-a",
   currency: "LKR",
   customerId: "cust-1",
+  changeMinor: 0,
   loyaltyEarned: 10,
   lines: [
     {
@@ -58,6 +59,23 @@ describe("buildReverse", () => {
       { kind: "card", amountMinor: 1_776, cardReference: "RRN-42" },
     ]);
     expect(r.command.payload.originalSaleId).toBe(sale.saleId);
+  });
+
+  it("refunds the cash the drawer kept, not the cash tendered", () => {
+    const refundsOf = (amounts: number[], changeMinor: number) => {
+      const tenders = amounts.map((amountMinor) => ({ kind: "cash" as const, amountMinor }));
+      const r = buildReverse({
+        reverseId: "rev-1",
+        commandId: "cmd-1",
+        sale: { ...sale, tenders, changeMinor },
+        reason: "x",
+        ...base,
+      });
+      return r.ok ? r.command.payload.refunds : null;
+    };
+    expect(refundsOf([100_000], 15_000)).toEqual([{ kind: "cash", amountMinor: 85_000 }]);
+    // Change larger than the first of two cash tenders.
+    expect(refundsOf([10_000, 50_000], 15_000)).toEqual([{ kind: "cash", amountMinor: 45_000 }]);
   });
 
   it("refuses a card-settled reversal with no reference", () => {

@@ -21,13 +21,13 @@ test("dashboard shell shows capability-driven nav", async ({ page }, testInfo) =
   await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
 
   // Enabled modules appear; non-enabled modules do not (mock enables
-  // catalog/inventory/settings only; the member holds settings.read).
+  // catalog/inventory/pos-core/settings only; the member holds settings.read).
   const nav = page.getByRole("navigation");
   await expect(nav.getByRole("link", { name: "Dashboard" })).toBeVisible();
   await expect(nav.getByRole("link", { name: "Catalog" })).toBeVisible();
   await expect(nav.getByRole("link", { name: "Inventory" })).toBeVisible();
   await expect(nav.getByRole("link", { name: "Settings" })).toBeVisible();
-  await expect(nav.getByRole("link", { name: "Sales" })).toHaveCount(0);
+  await expect(nav.getByRole("link", { name: "Sales" })).toBeVisible();
   await expect(nav.getByRole("link", { name: "Customers" })).toHaveCount(0);
   await expect(nav.getByRole("link", { name: "Reports" })).toHaveCount(0);
 

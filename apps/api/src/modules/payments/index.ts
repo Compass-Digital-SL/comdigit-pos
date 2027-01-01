@@ -7,4 +7,9 @@
  */
 
 export { paymentsRoutes } from "./routes.js";
-export { listCardTenders } from "./service.js";
+export {
+  listCardTenders,
+  type ShiftCardTransaction,
+  settleUncertainCardTender,
+  shiftCardTransactions,
+} from "./service.js";

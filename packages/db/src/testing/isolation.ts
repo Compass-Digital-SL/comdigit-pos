@@ -140,7 +140,8 @@ function dummyFor(dataType: string, column: string): unknown {
   // Unique per row so repeated probe inserts never collide on a (tenant_id, …)
   // unique index — e.g. a location's code / receipt_prefix across probe runs.
   if (/char|text/.test(dataType)) return `probe_${uuidv7()}`;
-  if (/int|numeric|bigint|decimal|double|real/.test(dataType)) return 0;
+  // 1, not 0: it also satisfies a `> 0` CHECK.
+  if (/int|numeric|bigint|decimal|double|real/.test(dataType)) return 1;
   if (/timestamp|date/.test(dataType)) return new Date();
   return `probe_${uuidv7()}`;
 }

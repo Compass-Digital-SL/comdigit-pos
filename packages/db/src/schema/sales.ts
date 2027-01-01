@@ -56,6 +56,8 @@ export const sales = tenantTable(
     status: saleStatus("status").notNull().default("completed"),
     /** Business date from the open shift (sync-protocol C12), tenant tz. */
     businessDate: date("business_date").notNull(),
+    /** The shift it was rung up in (T25); null from an N-1 terminal with no shift. */
+    shiftId: uuid("shift_id"),
     occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
     currency: currency(),
     /** Pricing mode at sale time: `inclusive` or `exclusive` (tax.ts). */

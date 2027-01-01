@@ -7,6 +7,8 @@
 #     Windows — no frontend/icons needed (pos-store is Tauri-free);
 #   - opfs-contract: the PWA OPFS driver against the shared storage-seam
 #     contract, in headless Chromium on Linux (OPFS works there);
+#   - sell-e2e: a whole shift on the selling screen (T25), in headless Chromium at
+#     desktop, tablet and phone sizes;
 #   - app-e2e: full Tauri build + WebDriver shell/cold-start + signed-updater
 #     E2E. Costly and GUI-bound, so manual dispatch / tag only.
 name: POS native
@@ -19,6 +21,11 @@ on:
       - "apps/pos/e2e-opfs/**"
       - "apps/pos/opfs-contract.*"
       - "apps/pos/src/storage/**"
+      - "apps/pos/e2e-sell/**"
+      - "apps/pos/sell-harness.*"
+      - "apps/pos/src/sell/**"
+      - "apps/pos/src/pay/**"
+      - "apps/pos/src/shift/**"
       - "scripts/pos-crash-loop.ps1"
       - "scripts/pos-updater-e2e.ps1"
       - "scripts/pos-coldstart-bench.ps1"
@@ -63,6 +70,24 @@ jobs:
         run: pnpm dlx @playwright/test@1 install --with-deps chromium
       - name: Run the OPFS driver contract
         run: pnpm dlx @playwright/test@1 test -c apps/pos/e2e-opfs/playwright.config.cjs
+
+  sell-e2e:
+    name: Selling screen E2E (Chromium)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # The page imports the workspace packages from their dist output.
+      - run: pnpm exec turbo run build --filter='@comdigit/pos^...'
+      - name: Install Chromium for Playwright
+        run: pnpm dlx @playwright/test@1 install --with-deps chromium
+      - name: Run a shift end to end
+        run: pnpm dlx @playwright/test@1 test -c apps/pos/e2e-sell/playwright.config.cjs
 
   app-e2e:
     name: Shell WebDriver + signed-updater + cold-start (Windows)

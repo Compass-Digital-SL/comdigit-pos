@@ -1,4 +1,6 @@
 import type { CardTenderRow } from "@comdigit/contracts";
+import type { PosCardTransaction } from "@comdigit/core";
+import type { TenantTx } from "../../db.js";
 import { permittedLocations } from "../../location-scope.js";
 import type { RouteContext } from "../../registry/define-route.js";
 
@@ -62,4 +64,68 @@ export async function listCardTenders(
     limit ${args.limit} offset ${args.offset}
   `) as unknown as CardTenderDbRow[];
   return rows.map(toRow);
+}
+
+/** A card sale or card refund of a shift, as the reconciliation sees it (T25). */
+export interface ShiftCardTransaction extends PosCardTransaction {
+  readonly source: "sale" | "refund";
+}
+
+/** Every card transaction a shift took. Refunds are negative, as on a bank report. */
+export async function shiftCardTransactions(
+  tx: TenantTx,
+  shiftId: string,
+): Promise<ShiftCardTransaction[]> {
+  const rows = (await tx`
+    select 'sale' as source, c.id, c.approval_code, c.last4, c.amount_minor::text as amount,
+      c.state::text as state
+    from card_tenders c
+    join sales s on s.tenant_id = c.tenant_id and s.id = c.sale_id
+    where s.shift_id = ${shiftId}
+    union all
+    select 'refund', t.id, t.card_reference, null, (-t.amount_minor)::text, 'approved'
+    from sale_refund_tenders t
+    join sale_returns r on r.tenant_id = t.tenant_id and r.id = t.return_id
+    where r.shift_id = ${shiftId} and t.kind = 'card'
+    order by 2
+  `) as unknown as {
+    source: "sale" | "refund";
+    id: string;
+    approval_code: string | null;
+    last4: string | null;
+    amount: string;
+    state: PosCardTransaction["state"];
+  }[];
+  return rows.map((r) => ({
+    source: r.source,
+    ref: r.id,
+    approvalCode: r.approval_code,
+    last4: r.last4,
+    amountMinor: BigInt(r.amount),
+    state: r.state,
+  }));
+}
+
+/**
+ * Decide an `uncertain` tender from the back office (ADR-0011 §3). Returns false when
+ * the terminal has already resolved it the other way; the tender is then unchanged.
+ * The caller writes the audit entry.
+ */
+export async function settleUncertainCardTender(
+  ctx: RouteContext,
+  args: { cardTenderId: string; state: "approved" | "voided"; note: string },
+): Promise<boolean> {
+  const updated = (await ctx.tx`
+    update card_tenders set state = ${args.state}, resolved_at = now(),
+      resolved_by_user_id = ${ctx.userId ?? null},
+      void_reference = case when ${args.state} = 'voided'
+        then coalesce(void_reference, ${args.note}) else void_reference end
+    where id = ${args.cardTenderId} and state = 'uncertain'
+    returning id
+  `) as unknown as unknown[];
+  if (updated.length > 0) return true;
+  const same = (await ctx.tx`
+    select 1 from card_tenders where id = ${args.cardTenderId} and state = ${args.state}
+  `) as unknown as unknown[];
+  return same.length > 0;
 }

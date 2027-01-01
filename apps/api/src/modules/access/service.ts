@@ -235,3 +235,25 @@ export async function consumeOverride(
 
   return { ok: true, action: body.action };
 }
+
+/**
+ * Does a staff member hold `permission` at a location? For commands a terminal
+ * pushes: they carry no user session, so the guard cannot check the person named in
+ * the payload (T25). Active members only.
+ */
+export async function staffHolds(
+  tx: RouteContext["tx"],
+  staffId: string,
+  permission: string,
+  locationId: string,
+): Promise<boolean> {
+  const rows = (await tx`
+    select 1 from role_assignments ra
+    join role_permissions rp on rp.tenant_id = ra.tenant_id and rp.role_id = ra.role_id
+    join memberships m on m.tenant_id = ra.tenant_id and m.user_id = ra.user_id
+    where ra.user_id = ${staffId} and m.status = 'active' and rp.permission = ${permission}
+      and (ra.location_id is null or ra.location_id = ${locationId})
+    limit 1
+  `) as unknown as unknown[];
+  return rows.length > 0;
+}
