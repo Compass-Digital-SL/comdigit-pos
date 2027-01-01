@@ -8,17 +8,25 @@
  */
 
 import { defaultRegistry } from "../sync/index.js";
+import { registerCorrectionHandlers } from "./corrections.js";
 import { registerSalesHandlers } from "./ingest.js";
 
+export {
+  registerCorrectionHandlers,
+  returnCompleteHandler,
+  saleReverseHandler,
+} from "./corrections.js";
 export {
   cardResolveHandler,
   registerSalesHandlers,
   saleCompleteHandler,
 } from "./ingest.js";
 export { salesRoutes } from "./routes.js";
-export { getSale, listSales, receiptGaps } from "./service.js";
+export { getSale, getSaleReturn, listReturns, listSales, receiptGaps } from "./service.js";
 
-// Wire the live server: the sale.complete + card-resolve handlers replace their
-// absence (which would quarantine the command) as soon as the module is loaded by
-// routes.ts → app.ts. Idempotent: registering twice just overwrites the same entry.
+// Wire the live server: the sale.complete + card-resolve handlers (T23) and the
+// sale.reverse + return.complete handlers (T24) replace their absence (which would
+// quarantine the command) as soon as the module is loaded by routes.ts → app.ts.
+// Idempotent: registering twice just overwrites the same entry.
 registerSalesHandlers(defaultRegistry);
+registerCorrectionHandlers(defaultRegistry);

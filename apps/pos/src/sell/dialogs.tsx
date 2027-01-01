@@ -14,6 +14,7 @@ import { useRuntime } from "../app/runtime-context.js";
 import type { AvailableBatch } from "./batch-pick.js";
 import { drawTotalMilli, planFefo, planManual } from "./batch-pick.js";
 import { lineMrpMinor } from "./cart-store.js";
+import { ReturnDialog, ReverseDialog } from "./corrections-dialogs.js";
 import { formatMinor, formatQtyMilli } from "./format.js";
 import { validateRx } from "./rx.js";
 import { useSellData } from "./sell-context.js";
@@ -812,6 +813,10 @@ export function DialogHost({
       return <PaletteDialog controller={controller} />;
     case "override":
       return <OverrideDialog controller={controller} action={dialog.action} />;
+    case "reverse":
+      return <ReverseDialog controller={controller} />;
+    case "return":
+      return <ReturnDialog controller={controller} />;
     default:
       return null;
   }

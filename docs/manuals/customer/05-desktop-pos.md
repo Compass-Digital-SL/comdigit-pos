@@ -53,7 +53,8 @@ The top-right badge shows the connection and how much is waiting to sync:
 
 The desktop POS is keyboard-first. Press **F1** at any time for the live list of
 shortcuts (it always matches your terminal, including any custom keys). Common
-ones: **F12** pay, **F7** return, **Ctrl + P** reprint, **Ctrl + L** lock.
+ones: **F12** pay, **F7** return, **F11** reverse a sale, **Ctrl + P** reprint,
+**Ctrl + L** lock.
 
 To change a key, open **Keyboard shortcuts** in the header, press **Change** next
 to an action, then press the new key. A key already used by another action is
@@ -163,6 +164,59 @@ recorded.
 
 When you complete, the sale is saved on the terminal immediately (so a crash never
 loses it) and uploads with the next sync.
+
+## Undoing a sale
+
+Every way to undo a sale is a **new, linked transaction** — the original sale is
+never erased or edited. Each undo is permission-checked and written to the audit
+log, and each reverses stock, serials, batches, loyalty and credit correctly,
+online or offline.
+
+### Void a sale in progress (Ctrl + Shift + V)
+
+Before payment, press **Ctrl + Shift + V** to clear the whole cart and start
+again. If items had already been scanned, the void is recorded for the audit log;
+an empty cart clears silently.
+
+### Reverse a completed sale (F11)
+
+Use **Reverse** to undo an entire finished sale — for example a mistaken
+transaction. Press **F11**, then find the sale by scanning its receipt, typing the
+receipt number, or picking it from the recent list.
+
+- Reversing needs the **Reverse sale** permission and a **reason**. Without the
+  permission, a manager enters their PIN to authorise it once (recorded for the
+  audit log).
+- The reversal puts **stock back** on the exact batches and serials, reverses the
+  **tenders** (cash back out of the drawer; a **card void reference** is required
+  for a card sale), and reverses any **loyalty** earned/redeemed and **account
+  credit**.
+- The original sale is marked **Reversed** and a reversal slip is produced.
+- **Offline:** reversing a sale that was rung up on **another terminal** follows
+  your shop's offline rule — it is either blocked until you are online, or allowed
+  with a manager override and a manually entered reference.
+
+### Return and refund (F7)
+
+Use **Return** for a customer bringing goods back. Press **F7**, then scan the
+original **receipt barcode**, or do a **blind return** without a receipt (this
+needs permission).
+
+- Return **part** of a sale — choose the quantity per line. You can never return
+  more than was sold, counting every earlier return of that receipt.
+- For each returned line choose **restock** (goods go back into sellable stock) or
+  **write-off** (damaged goods — no stock is added back).
+- Choose the **refund method**: cash, **card refund** (a reference is required),
+  **store credit** to the customer's account, or **loyalty points**. You can split
+  a refund across methods.
+- A returned **serial / IMEI** item is either returned to stock or marked for
+  **RMA**.
+
+### Exchanges
+
+An exchange is simply a **return followed by a new sale** in the same flow: take
+the goods back with **F7**, then ring up the replacement items and take payment (or
+refund the difference) as usual.
 
 ### Everything works offline
 

@@ -1,10 +1,14 @@
 import {
   ListReceiptGapsQuery,
   ListReceiptGapsResponse,
+  ListReturnsQuery,
+  ListReturnsResponse,
   ListSalesQuery,
   ListSalesResponse,
+  ReturnParams,
   SaleParams,
   SaleResponse,
+  SaleReturnResponse,
 } from "@comdigit/contracts";
 import { type AnyRouteDef, defineRoute } from "../../registry/define-route.js";
 import * as svc from "./service.js";
@@ -42,6 +46,31 @@ const routes: AnyRouteDef[] = [
     summary: "Receipt-number gaps per terminal (server-side detection; data-model Numbering).",
     schema: { query: ListReceiptGapsQuery, response: ListReceiptGapsResponse },
     handler: async (ctx, i) => ({ gaps: await svc.receiptGaps(ctx, i.query.terminalId) }),
+  }),
+  defineRoute({
+    method: "GET",
+    url: "/sale-returns",
+    ...READ,
+    summary: "List returns/reversals (by original sale, terminal, location, date, kind).",
+    schema: { query: ListReturnsQuery, response: ListReturnsResponse },
+    handler: async (ctx, i) =>
+      svc.listReturns(ctx, {
+        originalSaleId: i.query.originalSaleId,
+        terminalId: i.query.terminalId,
+        locationId: i.query.locationId,
+        businessDate: i.query.businessDate,
+        kind: i.query.kind,
+        limit: i.query.limit ?? 50,
+        offset: i.query.offset ?? 0,
+      }),
+  }),
+  defineRoute({
+    method: "GET",
+    url: "/sale-returns/:id",
+    ...READ,
+    summary: "A return/reversal with its lines and refund tenders.",
+    schema: { params: ReturnParams, response: SaleReturnResponse },
+    handler: async (ctx, i) => ({ saleReturn: await svc.getSaleReturn(ctx, i.params.id) }),
   }),
   defineRoute({
     method: "GET",

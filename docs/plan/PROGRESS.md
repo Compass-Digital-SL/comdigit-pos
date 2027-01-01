@@ -41,7 +41,7 @@ Status values: `todo` · `in-progress` · `in-review` (PR open) · `done` (merge
 | T21b | Desktop POS native runtime (storage, durability, updater, installer) | in-review | #47 |
 | T22 | Desktop selling screen | done | #52 |
 | T23 | Checkout, payments and sale ingestion | in-review | |
-| T24 | Void, reverse sale, returns and refunds | todo | |
+| T24 | Void, reverse sale, returns and refunds | in-review | |
 | T25 | Shifts, cash and card reconciliation | todo | |
 | T26 | Printing engine | todo | |
 | T27 | Labels, device profiles and diagnostics | todo | |

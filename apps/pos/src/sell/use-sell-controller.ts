@@ -35,6 +35,7 @@ import {
   discountNeedsOverride,
   grantFromPayload,
 } from "./overrides.js";
+import { buildReturn, buildReverse, type LoadedSale, type ReturnSelection } from "./returns.js";
 import { canDispenseRx, rxBlocked } from "./rx.js";
 import { type ManagerAuth, useSellData } from "./sell-context.js";
 import { serialsComplete } from "./serial.js";
@@ -54,6 +55,8 @@ export type Dialog =
   | { readonly kind: "hold" }
   | { readonly kind: "priceCheck" }
   | { readonly kind: "palette" }
+  | { readonly kind: "reverse" }
+  | { readonly kind: "return" }
   | {
       readonly kind: "override";
       readonly action: string;
@@ -114,6 +117,42 @@ export interface SellController {
   readonly payOpen: boolean;
   /** Leave the pay screen; `completed` true clears the draft for the next sale. */
   closePay(completed: boolean): void;
+
+  // --- Void / reverse / return (T24) ---------------------------------------
+  /** Look up a completed sale for the reverse/return dialog (by receipt or id). */
+  lookupForReturn(ref: { receiptNo?: string; saleId?: string }): Promise<LoadedSale | null>;
+  /** Commit a full reversal of the looked-up sale (F11). */
+  submitReverse(form: ReverseForm): Promise<boolean>;
+  /** Commit a (partial) return of the looked-up sale, or a blind return (F7). */
+  submitReturn(form: ReturnForm): Promise<boolean>;
+}
+
+/** The reverse dialog's submitted values. */
+export interface ReverseForm {
+  readonly sale: LoadedSale;
+  readonly reason: string;
+  readonly cardReference?: string;
+  readonly offlineReference?: string;
+}
+
+/** The return dialog's submitted values. */
+export interface ReturnForm {
+  readonly sale?: LoadedSale;
+  readonly blind?: boolean;
+  readonly blindLines?: {
+    variantId: string;
+    name?: string;
+    qtyMilli: number;
+    grossMinor: number;
+    disposition: "restock" | "writeoff";
+    writeoffReason?: string;
+  }[];
+  readonly selections?: readonly ReturnSelection[];
+  readonly reason: string;
+  readonly refund: {
+    kind: Parameters<typeof buildReturn>[0]["refund"]["kind"];
+    cardReference?: string;
+  };
 }
 
 export function useSellController(): SellController {
@@ -478,6 +517,123 @@ export function useSellController(): SellController {
     [store],
   );
 
+  // --- Void / reverse / return --------------------------------------------
+
+  // The manager staff id that authorised the current correction via override, if
+  // any — threaded into the command so the server records the audited override.
+  const correctionAuth = useRef<string | null>(null);
+
+  /** Void the current cart before payment; audits when lines had been scanned. */
+  const voidAll = useCallback(() => {
+    const draft = store.getState().draft;
+    if (draft.lines.length === 0) {
+      setFlash({ tone: "info", message: "pos.sell.empty" });
+      return;
+    }
+    const run = () => {
+      data.recordVoidAudit({ lineCount: draft.lines.length });
+      store.clear();
+      closeDialog();
+      setFlash({ tone: "ok", message: "pos.sell.void.done" });
+    };
+    gate("sales.void", "sales.void", run);
+  }, [store, data, gate, closeDialog]);
+
+  /** Start a reverse/return: run the override gate, capturing who authorised it. */
+  const startCorrection = useCallback(
+    (permission: string, dialogKind: "reverse" | "return") => {
+      const open = (authorisedBy: string | null) => {
+        correctionAuth.current = authorisedBy;
+        setFlash(null);
+        setDialog({ kind: dialogKind });
+      };
+      if (!actionNeedsOverride(data.operator, permission)) {
+        open(null);
+        return;
+      }
+      overrideCont.current = (auth) => {
+        if (!auth.permissions.has(permission)) {
+          setFlash({ tone: "error", message: "pos.sell.override.denied" });
+          return;
+        }
+        const payload = buildOverridePayload({
+          action: permission,
+          operatorId: data.operator.staffId,
+          authorisedBy: auth.staffId,
+          at: data.now(),
+        });
+        data.recordOverride(payload);
+        open(auth.staffId);
+        setFlash({ tone: "ok", message: "pos.sell.override.recorded" });
+      };
+      setDialog({ kind: "override", action: permission, permission });
+    },
+    [data],
+  );
+
+  const lookupForReturn = useCallback(
+    (ref: { receiptNo?: string; saleId?: string }) => data.loadSaleForReturn(ref),
+    [data],
+  );
+
+  const submitReverse = useCallback(
+    async (form: ReverseForm): Promise<boolean> => {
+      const built = buildReverse({
+        reverseId: data.newId(),
+        commandId: data.newId(),
+        sale: form.sale,
+        reason: form.reason,
+        terminalId: data.terminalId,
+        locationId: data.locationId,
+        businessDate: data.businessDate,
+        occurredAt: data.now(),
+        ...(form.cardReference ? { cardReference: form.cardReference } : {}),
+        ...(form.offlineReference ? { offlineReference: form.offlineReference } : {}),
+        ...(correctionAuth.current ? { authorisedBy: correctionAuth.current } : {}),
+      });
+      if (!built.ok) {
+        setFlash({ tone: "error", message: `pos.sell.reverse.${built.reason}` });
+        return false;
+      }
+      await data.commitReturn(built.command);
+      correctionAuth.current = null;
+      closeDialog();
+      setFlash({ tone: "ok", message: "pos.sell.reverse.done" });
+      return true;
+    },
+    [data, closeDialog],
+  );
+
+  const submitReturn = useCallback(
+    async (form: ReturnForm): Promise<boolean> => {
+      const built = buildReturn({
+        returnId: data.newId(),
+        commandId: data.newId(),
+        ...(form.sale ? { sale: form.sale } : {}),
+        ...(form.blind ? { blind: true, blindLines: form.blindLines ?? [] } : {}),
+        ...(form.selections ? { selections: form.selections } : {}),
+        reason: form.reason,
+        terminalId: data.terminalId,
+        locationId: data.locationId,
+        currency: data.currency,
+        businessDate: data.businessDate,
+        occurredAt: data.now(),
+        refund: form.refund,
+        ...(correctionAuth.current ? { authorisedBy: correctionAuth.current } : {}),
+      });
+      if (!built.ok) {
+        setFlash({ tone: "error", message: `pos.sell.return.${built.reason}` });
+        return false;
+      }
+      await data.commitReturn(built.command);
+      correctionAuth.current = null;
+      closeDialog();
+      setFlash({ tone: "ok", message: "pos.sell.return.done" });
+      return true;
+    },
+    [data, closeDialog],
+  );
+
   const dispatch = useCallback(
     (actionId: string): void => {
       const selected = store.selectedLine();
@@ -546,11 +702,20 @@ export function useSellController(): SellController {
         case "sale.pay":
           proceedToPay();
           return;
+        case "sale.voidAll":
+          voidAll();
+          return;
+        case "sale.reverse":
+          startCorrection("sales.reverse", "reverse");
+          return;
+        case "sale.return":
+          startCorrection("sales.refund", "return");
+          return;
         default:
           return;
       }
     },
-    [store, gate, proceedToPay],
+    [store, gate, proceedToPay, voidAll, startCorrection],
   );
 
   return {
@@ -583,6 +748,9 @@ export function useSellController(): SellController {
     recallHeld,
     heldList,
     removeHeld,
+    lookupForReturn,
+    submitReverse,
+    submitReturn,
   };
 }
 
