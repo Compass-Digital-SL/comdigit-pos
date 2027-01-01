@@ -78,6 +78,8 @@ export const SYSTEM_ROLES: readonly SystemRole[] = [
       "price.override",
       "discount.line",
       "discount.order",
+      "shift.open",
+      "shift.read",
       "cash.no_sale",
       "cash.movement",
       "cash.reconcile",
@@ -111,6 +113,7 @@ export const SYSTEM_ROLES: readonly SystemRole[] = [
     permissions: [
       "sales.sell",
       "sales.quote",
+      "shift.open",
       "discount.line",
       "loyalty.view",
       "catalog.read",
@@ -140,6 +143,7 @@ export const SYSTEM_ROLES: readonly SystemRole[] = [
     description: "Reconciles cash, manages credit and reads reports.",
     permissions: [
       "reports.view",
+      "shift.read",
       "cash.reconcile",
       "credit.manage",
       "customers.read",
@@ -154,6 +158,7 @@ export const SYSTEM_ROLES: readonly SystemRole[] = [
     permissions: [
       "sales.sell",
       "sales.quote",
+      "shift.open",
       "discount.line",
       "pharmacy.dispense_rx",
       "catalog.read",

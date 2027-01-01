@@ -9,6 +9,7 @@ import { paymentsRoutes } from "./modules/payments/index.js";
 import { pricingRoutes } from "./modules/pricing/index.js";
 import { salesRoutes } from "./modules/sales/index.js";
 import { settingsRoutes } from "./modules/settings/index.js";
+import { shiftsRoutes } from "./modules/shifts/index.js";
 import { syncRoutes } from "./modules/sync/index.js";
 import { tenancyRoutes } from "./modules/tenancy/index.js";
 import { usersRoutes } from "./modules/users/index.js";
@@ -33,6 +34,7 @@ export const allRoutes: AnyRouteDef[] = [
   ...inventoryRoutes,
   ...salesRoutes,
   ...paymentsRoutes,
+  ...shiftsRoutes,
   ...pricingRoutes,
   ...dataRoutes,
   ...usersRoutes,

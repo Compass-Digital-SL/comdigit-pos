@@ -7,9 +7,11 @@
  * tests register them on their own registry with {@link registerSalesHandlers}.
  */
 
+import { registerSalesTotalsSource } from "../shifts/index.js";
 import { defaultRegistry } from "../sync/index.js";
 import { registerCorrectionHandlers } from "./corrections.js";
 import { registerSalesHandlers } from "./ingest.js";
+import { shiftSalesTotals } from "./shift-totals.js";
 
 export {
   registerCorrectionHandlers,
@@ -30,3 +32,5 @@ export { getSale, getSaleReturn, listReturns, listSales, receiptGaps } from "./s
 // Idempotent: registering twice just overwrites the same entry.
 registerSalesHandlers(defaultRegistry);
 registerCorrectionHandlers(defaultRegistry);
+// X/Z reports (T25) read a shift's sales totals through this source.
+registerSalesTotalsSource(shiftSalesTotals);

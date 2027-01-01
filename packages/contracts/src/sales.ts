@@ -139,6 +139,8 @@ export const SaleCompletePayload = z.object({
   locationId: uuid,
   channel: SaleChannel.default("pos"),
   businessDate,
+  /** The open shift (T25). Optional: an N-1 terminal does not send it. */
+  shiftId: uuid.optional(),
   occurredAt: isoTime,
   currency,
   pricingMode: PricingMode,
@@ -236,6 +238,8 @@ export const SaleReversePayload = z.object({
   locationId: uuid,
   reason: z.string().min(1).max(200),
   businessDate,
+  /** The open shift (T25). Optional: an N-1 terminal does not send it. */
+  shiftId: uuid.optional(),
   occurredAt: isoTime,
   currency,
   refunds: z.array(RefundTenderInput).default([]),
@@ -260,6 +264,8 @@ export const ReturnCompletePayload = z.object({
   locationId: uuid,
   reason: z.string().min(1).max(200),
   businessDate,
+  /** The open shift (T25). Optional: an N-1 terminal does not send it. */
+  shiftId: uuid.optional(),
   occurredAt: isoTime,
   currency,
   lines: z.array(ReturnLineInput).min(1),

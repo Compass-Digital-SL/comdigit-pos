@@ -8,9 +8,9 @@ import { QuarantineError } from "./errors.js";
  * registered) quarantines it. This task ships the framework plus the handlers
  * whose data model exists now:
  *
- *  - `customer.upsert` and `shift.*` are registered as **stubs** — they record
- *    the command idempotently and flag that the side-effecting handler lands with
- *    its owning task (customers → T31, shifts/cash → T25). Registering them now
+ *  - `customer.upsert` is registered as a **stub** — it records the command
+ *    idempotently and flags that the side-effecting handler lands with its owning
+ *    task (customers → T31; `shift.*` did so in T25). Registering it now
  *    means a terminal's push of these types is accepted and deduplicated rather
  *    than quarantined; the real handler replaces the stub in place.
  *  - Sales/returns/credit/loyalty/rx/override handlers (T23–T25, T31, T32, T34)
@@ -82,10 +82,6 @@ export function registerDefaultHandlers(registry: HandlerRegistry): HandlerRegis
   // Customer upsert (C7 automatic merge) lands with the customers table in T31;
   // registered as a stub so terminals can push it today without quarantine.
   registry.register("customer.upsert", stub("t31-customers"));
-  // Shift lifecycle lands with T25 (shifts, cash & card reconciliation).
-  registry.register("shift.open", stub("t25-shifts"));
-  registry.register("shift.cash_movement", stub("t25-shifts"));
-  registry.register("shift.close", stub("t25-shifts"));
   return registry;
 }
 

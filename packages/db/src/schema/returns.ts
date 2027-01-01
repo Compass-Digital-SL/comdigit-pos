@@ -41,6 +41,8 @@ export const saleReturns = tenantTable(
     locationId: uuid("location_id").notNull(),
     reason: text("reason").notNull(),
     businessDate: date("business_date").notNull(),
+    /** The shift that paid the refund (T25), which may differ from the sale's. */
+    shiftId: uuid("shift_id"),
     occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
     currency: currency(),
     refundTotalMinor: money("refund_total_minor").notNull().default(0n),

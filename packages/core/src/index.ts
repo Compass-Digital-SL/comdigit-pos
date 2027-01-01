@@ -35,6 +35,10 @@ export * from "./pricing.js";
 export * from "./qty.js";
 export * from "./rates.js";
 export * from "./rounding.js";
+// T25 — shift cash ledger maths, X/Z report figures and card settlement matching.
+export * from "./shifts/cash.js";
+export * from "./shifts/report.js";
+export * from "./shifts/settlement.js";
 // T19 — stock-take variance and multi-counter merge (pure).
 export * from "./stock-count.js";
 // T20 — pure sync-protocol logic: batch ordering, gap window, cursor, dedup keys.
