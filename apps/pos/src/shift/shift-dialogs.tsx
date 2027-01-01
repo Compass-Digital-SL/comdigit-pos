@@ -412,7 +412,7 @@ function SettlementStep({
     // An unreadable file reads as empty.
     const parsed = parseSettlementCsv(await file.text().catch(() => ""));
     if (!parsed.ok) {
-      setError(t(`pos.shift.cards.import.${parsed.reason}`, { row: parsed.row ?? 0 }));
+      setError(t(`pos.shift.cards.importError.${parsed.reason}`, { row: parsed.row ?? 0 }));
       return;
     }
     const total = parsed.lines.reduce((acc, l) => acc + l.amountMinor, 0n);

@@ -30,10 +30,13 @@ const CAPABILITIES = {
     "inventory.read",
     "inventory.manage",
     "inventory.approve_variance",
+    "shift.read",
+    "cash.reconcile",
   ],
   discountLimits: { maxLinePpm: 0, maxOrderPpm: 0, maxLineAmountMinor: null },
   canSetDefaultPrices: true,
   modules: [
+    "pos-core",
     "catalog",
     "inventory",
     "settings",
