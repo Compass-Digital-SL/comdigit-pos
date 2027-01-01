@@ -114,6 +114,6 @@ Handlers are in `apps/api/src/modules/shifts/handlers.ts`.
 
 - **`shift.open`** — quarantined while another shift is open on the terminal.
 - **`shift.cash_movement`** — a missing permission is flagged `unauthorised`, not refused: the drawer was already opened. A movement after close is stored and flagged `shift_closed`; the Z does not change.
-- **`shift.close`** — the server recomputes the Z from its own ledger. It flags `z_mismatch` when the terminal declared something else, and also `cash_variance`, `card_not_reconciled`, `card_unmatched` and `settlement_total_mismatch`. It emits `shift.closed`, plus `shift.cash_variance` when over the limit (delivery: T36).
+- **`shift.close`** — the server recomputes the Z from its own ledger. It flags `z_mismatch` when the terminal declared something else, and also `cash_variance`, `card_not_reconciled`, `card_unmatched`, `settlement_total_mismatch` and `unauthorised` (neither the closer nor the approver holds `shift.open`). It emits `shift.closed`, plus `shift.cash_variance` when over the limit (delivery: T36).
 - **C12** — the business date of a sale or return comes from its shift.
 - **N-1** — a sale without `shiftId` is linked to the terminal's open shift, if any.

@@ -561,16 +561,15 @@ describe("card reconciliation", () => {
     expect(closed.status).toBe("applied");
     expect(closed.flags).toEqual(["card_unmatched"]);
 
-    const { settlement, openCardItems } = await getShift(till.shiftId);
-    const by = (s: string) =>
-      (settlement?.items ?? []).filter((i) => i.status === s).map((i) => i.approvalCode);
+    const { cardItems, openCardItems } = await getShift(till.shiftId);
+    const by = (s: string) => cardItems.filter((i) => i.status === s).map((i) => i.approvalCode);
     expect(by("matched").sort()).toEqual(["A100", "A200"]);
     expect(by("unmatched_pos")).toEqual(["A300"]);
     expect(by("unmatched_bank")).toEqual(["B999"]);
     expect(by("uncertain")).toEqual(["A400"]);
     expect(openCardItems).toBe(3);
 
-    const item = (s: string) => settlement?.items.find((i) => i.status === s)?.id as string;
+    const item = (s: string) => cardItems.find((i) => i.status === s)?.id as string;
     const resolve = (id: string, resolution: string, user = manager) =>
       req("POST", `/shifts/card-items/${id}/resolve`, {
         user,
@@ -596,6 +595,50 @@ describe("card reconciliation", () => {
       `,
     );
     expect(audit[0]?.n).toBe(3);
+  });
+
+  it("keeps an uncertain card open for review without a bank report, and never contradicts it", async () => {
+    const till = await Till.create("CR4");
+    await till.open();
+    const unsure = await till.card("D1", "1111", "uncertain");
+    await till.card("D2", "2222");
+    expect((await till.close(100_000)).flags).toEqual(["card_not_reconciled"]);
+
+    const shift = await getShift(till.shiftId);
+    expect(shift.settlement).toBeNull();
+    expect(shift.cardItems).toMatchObject([{ status: "uncertain", approvalCode: "D1" }]);
+    const listed = async (review: string) => {
+      const res = await req("GET", `/shifts?review=${review}&limit=200`, { user: owner });
+      return (res.json().shifts as { id: string }[]).some((s) => s.id === till.shiftId);
+    };
+    expect(await listed("cards")).toBe(true);
+    expect(await listed("no_report")).toBe(true);
+    expect(await listed("variance")).toBe(false);
+
+    // The terminal resolves it first; the back office may only agree.
+    await rows(
+      (ctx) => ctx.tx`update card_tenders set state = 'voided' where sale_id = ${unsure.saleId}`,
+    );
+    const resolve = (resolution: string) =>
+      req("POST", `/shifts/card-items/${shift.cardItems[0]?.id}/resolve`, {
+        user: manager,
+        payload: { resolution, note: "checked with the bank" },
+      });
+    expect((await resolve("approved")).statusCode).toBe(409);
+    expect((await getShift(till.shiftId)).openCardItems).toBe(1);
+    expect((await resolve("voided")).statusCode).toBe(200);
+    expect(await listed("cards")).toBe(false);
+  });
+
+  it("flags a close by someone without the permission, unless a manager approved", async () => {
+    const alone = await Till.create("CR5");
+    await alone.open();
+    const over = { closedBy: "nobody" };
+    expect((await alone.close(100_000, { over })).flags).toEqual(["unauthorised"]);
+    const approved = await Till.create("CR6");
+    await approved.open();
+    const withManager = { over: { ...over, authorisedBy: manager } };
+    expect((await approved.close(100_000, withManager)).flags).toEqual([]);
   });
 
   it("flags card sales closed without a bank report, and a total that disagrees", async () => {

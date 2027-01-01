@@ -91,6 +91,7 @@ export async function listShifts(
               where i.shift_id = s.id and i.status <> 'matched' and i.resolution is null)`
           : tx``
       }
+      ${q.review === "no_report" ? tx`and s.flags @> '["card_not_reconciled"]'::jsonb` : tx``}
   `;
   const totals = (await tx`select count(*)::int as n from shifts s ${where}`) as unknown as {
     n: number;
@@ -131,6 +132,7 @@ export async function getShift(ctx: RouteContext, id: string): Promise<ShiftDeta
       quantity: num(c.quantity),
     })),
     settlement: await loadSettlement(ctx, id),
+    cardItems: await loadCardItems(ctx, id),
   };
 }
 
@@ -141,13 +143,6 @@ async function loadSettlement(ctx: RouteContext, shiftId: string): Promise<CardS
   `) as unknown as Row[];
   const head = heads[0];
   if (!head) return null;
-  // Bounded: the close command carries at most 2,000 bank lines. Open items first.
-  const items = (await ctx.tx`
-    select id, shift_id, status, approval_code, last4, pos_amount_minor, bank_amount_minor,
-      resolution, resolution_note, resolved_at
-    from card_settlement_items where shift_id = ${shiftId}
-    order by (status <> 'matched' and resolution is null) desc, status desc, id
-  `) as unknown as Row[];
   return {
     id: head.id as string,
     source: head.source as CardSettlement["source"],
@@ -155,8 +150,18 @@ async function loadSettlement(ctx: RouteContext, shiftId: string): Promise<CardS
     reportedMinor: num(head.reported_minor),
     bankTotalMinor: num(head.bank_total_minor),
     posTotalMinor: num(head.pos_total_minor),
-    items: items.map(toItem),
   };
+}
+
+async function loadCardItems(ctx: RouteContext, shiftId: string): Promise<CardSettlementItem[]> {
+  // Bounded: the close command carries at most 2,000 bank lines. Open items first.
+  const items = (await ctx.tx`
+    select id, shift_id, status, approval_code, last4, pos_amount_minor, bank_amount_minor,
+      resolution, resolution_note, resolved_at
+    from card_settlement_items where shift_id = ${shiftId}
+    order by (status <> 'matched' and resolution is null) desc, status desc, id
+  `) as unknown as Row[];
+  return items.map(toItem);
 }
 
 export async function listCashMovements(
@@ -241,11 +246,15 @@ export async function resolveCardItem(
       resolution, resolution_note, resolved_at
   `) as unknown as Row[];
   if (item.card_tender_id && body.resolution !== "explained") {
-    await settleUncertainCardTender(ctx, {
+    const settled = await settleUncertainCardTender(ctx, {
       cardTenderId: item.card_tender_id,
       state: body.resolution,
       note: body.note,
     });
+    // Throwing rolls the item back: it must never contradict the tender.
+    if (!settled) {
+      throw new ConflictError("The terminal has already resolved this card payment the other way.");
+    }
   }
   await auditRecord(ctx.tx, ctx.tenantId, {
     action: "shift.card_item.resolved",

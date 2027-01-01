@@ -17,7 +17,7 @@ import {
 
 export const dynamic = "force-dynamic";
 
-const REVIEWS = ["", "variance", "cards"] as const;
+const REVIEWS = ["", "variance", "cards", "no_report"] as const;
 
 /** Shifts, newest first, narrowed to those needing review (T25). */
 export default function ShiftsPage() {

@@ -187,7 +187,8 @@ customer's declared amounts are kept; sync-protocol §1.4).
   permission for.
 - **`shift_counts`** — the blind count, one row per denomination.
 - **`card_settlements`** / **`card_settlement_items`** — the bank report and the match
-  result, one row per pair or unmatched item, with its resolution.
+  result, one row per pair or unmatched item, with its resolution. A shift closed without
+  a bank report still gets an item per `uncertain` tender, with no settlement.
 - `sales.shift_id` and `sale_returns.shift_id` are nullable (N-1 clients) and have no
   foreign key: a sale must land even if its `shift.open` is quarantined.
 

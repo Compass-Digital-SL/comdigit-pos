@@ -33,7 +33,7 @@ const cardItem = (
   resolutionNote: null,
   resolvedAt: null,
 });
-const makeShift = (): ShiftDetail & { settlement: CardSettlement } => ({
+const makeShift = (): ShiftDetail => ({
   id: SHIFT_ID,
   terminalId: TERMINAL_ID,
   locationId: LOCATION_ID,
@@ -89,12 +89,12 @@ const makeShift = (): ShiftDetail & { settlement: CardSettlement } => ({
     reportedMinor: 300000,
     bankTotalMinor: 300000,
     posTotalMinor: 500000,
-    items: [
-      cardItem(1, "uncertain", "A400", 200000, null),
-      cardItem(2, "unmatched_bank", "B999", null, 100000),
-      cardItem(3, "matched", "A100", 200000, 200000),
-    ],
   },
+  cardItems: [
+    cardItem(1, "uncertain", "A400", 200000, null),
+    cardItem(2, "unmatched_bank", "B999", null, 100000),
+    cardItem(3, "matched", "A100", 200000, 200000),
+  ],
 });
 const NO_SALE: CashMovement = {
   id: "64000000-0000-0000-0000-000000000001",
@@ -133,7 +133,7 @@ async function stubShiftApi(page: Page): Promise<void> {
       return route.fulfill({ json: { shifts: shown ? [shift] : [], total: shown ? 1 : 0 } });
     }
     if (path === `/shifts/${SHIFT_ID}`) return route.fulfill({ json: { shift } });
-    const item = shift.settlement.items.find((i) => path === `/shifts/card-items/${i.id}/resolve`);
+    const item = shift.cardItems.find((i) => path === `/shifts/card-items/${i.id}/resolve`);
     if (!item) return route.fulfill({ status: 404, json: { title: "Not found" } });
     const body = route.request().postDataJSON();
     Object.assign(item, { resolution: body.resolution, resolutionNote: body.note });

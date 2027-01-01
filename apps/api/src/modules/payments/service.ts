@@ -107,18 +107,25 @@ export async function shiftCardTransactions(
 }
 
 /**
- * Decide an `uncertain` tender from the back office (ADR-0011 §3). A no-op when the
- * terminal has already resolved it. The caller writes the audit entry.
+ * Decide an `uncertain` tender from the back office (ADR-0011 §3). Returns false when
+ * the terminal has already resolved it the other way; the tender is then unchanged.
+ * The caller writes the audit entry.
  */
 export async function settleUncertainCardTender(
   ctx: RouteContext,
   args: { cardTenderId: string; state: "approved" | "voided"; note: string },
-): Promise<void> {
-  await ctx.tx`
+): Promise<boolean> {
+  const updated = (await ctx.tx`
     update card_tenders set state = ${args.state}, resolved_at = now(),
       resolved_by_user_id = ${ctx.userId ?? null},
       void_reference = case when ${args.state} = 'voided'
         then coalesce(void_reference, ${args.note}) else void_reference end
     where id = ${args.cardTenderId} and state = 'uncertain'
-  `;
+    returning id
+  `) as unknown as unknown[];
+  if (updated.length > 0) return true;
+  const same = (await ctx.tx`
+    select 1 from card_tenders where id = ${args.cardTenderId} and state = ${args.state}
+  `) as unknown as unknown[];
+  return same.length > 0;
 }

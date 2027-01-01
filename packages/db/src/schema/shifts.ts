@@ -141,7 +141,8 @@ export const cardSettlements = tenantTable(
 export const cardSettlementItems = tenantTable(
   "card_settlement_items",
   {
-    settlementId: uuid("settlement_id").notNull(),
+    /** Null for an uncertain tender of a shift closed without a bank report. */
+    settlementId: uuid("settlement_id"),
     shiftId: uuid("shift_id").notNull(),
     locationId: uuid("location_id").notNull(),
     status: cardMatchStatus("status").notNull(),

@@ -277,7 +277,7 @@ back office shows that its cards were not checked.
 ### Review shifts in the back office
 
 Open **Sales → Shifts**. Use **Show** to list only shifts with **cash differences**
-over your limit, or with **card items to resolve**. Open a shift to see or print its
+over your limit, with **card items to resolve**, or with **cards not checked**. Open a shift to see or print its
 Z report, and to **resolve** each open card item:
 
 - **Result unknown:** choose *Approved by the bank* or *Voided on the card machine*.

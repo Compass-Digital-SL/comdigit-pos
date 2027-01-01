@@ -175,8 +175,11 @@ export const ListShiftsQuery = z.object({
   locationId: uuid.optional(),
   businessDate: businessDate.optional(),
   status: ShiftStatus.optional(),
-  /** `variance`: cash variance over the limit. `cards`: unresolved card items. */
-  review: z.enum(["variance", "cards"]).optional(),
+  /**
+   * `variance`: cash variance over the limit. `cards`: unresolved card items.
+   * `no_report`: took cards but closed without a bank report.
+   */
+  review: z.enum(["variance", "cards", "no_report"]).optional(),
   limit: z.coerce.number().int().min(1).max(200).optional(),
   offset: z.coerce.number().int().nonnegative().optional(),
 });
@@ -211,7 +214,6 @@ export const CardSettlement = z.object({
   reportedMinor: minor,
   bankTotalMinor: minor,
   posTotalMinor: minor,
-  items: z.array(CardSettlementItem),
 });
 export type CardSettlement = z.infer<typeof CardSettlement>;
 
@@ -221,7 +223,10 @@ export const ShiftDetail = ShiftSummary.extend({
   /** Cash posted after the close (a late sync). It never alters the Z. */
   lateCashMinor: minor,
   counts: z.array(DenominationCount),
+  /** Null when the cashier had no bank report. */
   settlement: CardSettlement.nullable(),
+  /** The match result; without a bank report, only the uncertain tenders. */
+  cardItems: z.array(CardSettlementItem),
 });
 export type ShiftDetail = z.infer<typeof ShiftDetail>;
 

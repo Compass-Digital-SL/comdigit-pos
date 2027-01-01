@@ -729,6 +729,7 @@ export const en = {
   "shifts.review.all": "All shifts",
   "shifts.review.variance": "Cash differences",
   "shifts.review.cards": "Card items to resolve",
+  "shifts.review.no_report": "Cards not checked",
   "shifts.date": "Business date",
   "shifts.terminal": "Terminal",
   "shifts.openedBy": "Opened by",
@@ -784,6 +785,7 @@ export const en = {
   "shifts.flag.cash_variance": "cash difference over the limit",
   "shifts.flag.z_mismatch": "the terminal's Z differs from the server's",
   "shifts.flag.card_not_reconciled": "cards not checked against the bank",
+  "shifts.flag.unauthorised": "closed without permission",
   "shifts.flag.card_unmatched": "unmatched card items",
   "shifts.flag.settlement_total_mismatch": "bank lines do not add up to the reported total",
 

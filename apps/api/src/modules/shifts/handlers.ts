@@ -6,10 +6,11 @@ import {
   type ShiftReport as WireReport,
 } from "@comdigit/contracts";
 import {
+  type BankSettlementLine,
+  type CardReconciliation,
   cashMovement,
   cashVariance,
   countedCash,
-  type PosCardTransaction,
   reconcileCards,
   shiftReportToWire,
   varianceExceeds,
@@ -83,6 +84,20 @@ async function lockShift(tx: TenantTx, cmd: HandlerCommand, shiftId: string): Pr
   return shift;
 }
 
+/** Does the person who acted, or the manager who approved, hold the permission? */
+async function isAuthorised(
+  tx: TenantTx,
+  permission: string,
+  locationId: string,
+  actorId: string,
+  approverId: string | undefined,
+): Promise<boolean> {
+  return (
+    (await staffHolds(tx, actorId, permission, locationId)) ||
+    (approverId !== undefined && (await staffHolds(tx, approverId, permission, locationId)))
+  );
+}
+
 export const shiftOpenHandler: CommandHandler = async (ctx, cmd) => {
   const p = parse(ShiftOpenPayload, cmd);
 
@@ -135,10 +150,13 @@ export const cashMovementHandler: CommandHandler = async (ctx, cmd) => {
   // The drawer has already been opened, so a missing permission is recorded and
   // flagged for loss prevention, not refused.
   const permission = p.kind === "no_sale" ? "cash.no_sale" : "cash.movement";
-  const authorised =
-    (await staffHolds(ctx.tx, p.actorId, permission, shift.location_id)) ||
-    (p.authorisedBy !== undefined &&
-      (await staffHolds(ctx.tx, p.authorisedBy, permission, shift.location_id)));
+  const authorised = await isAuthorised(
+    ctx.tx,
+    permission,
+    shift.location_id,
+    p.actorId,
+    p.authorisedBy,
+  );
   const flags: string[] = [];
   if (!authorised) flags.push("unauthorised");
   if (shift.status === "closed") flags.push("shift_closed");
@@ -199,6 +217,10 @@ export const shiftCloseHandler: CommandHandler = async (ctx, cmd) => {
   if (overLimit) flags.push("cash_variance");
   if (disagrees(p.declared, z)) flags.push("z_mismatch");
   if (!p.settlement && cards.some((c) => c.state !== "voided")) flags.push("card_not_reconciled");
+  // The drawer is counted and the till shut, so this is flagged, not refused.
+  if (!(await isAuthorised(ctx.tx, "shift.open", shift.location_id, p.closedBy, p.authorisedBy))) {
+    flags.push("unauthorised");
+  }
 
   for (const c of p.counts) {
     await ctx.tx`
@@ -207,7 +229,12 @@ export const shiftCloseHandler: CommandHandler = async (ctx, cmd) => {
         ${c.denominationMinor}, ${c.quantity})
     `;
   }
-  if (p.settlement) flags.push(...(await writeSettlement(ctx.tx, shift, p.settlement, cards)));
+  if (p.settlement) {
+    flags.push(...(await writeSettlement(ctx.tx, shift, p.settlement, cards)));
+  } else {
+    // Without a bank report the cards go unchecked, but an uncertain one still needs deciding.
+    await writeCardItems(ctx.tx, shift, null, { uncertain: reconcileCards(cards, []).uncertain });
+  }
 
   await ctx.tx`
     update shifts set
@@ -283,13 +310,26 @@ async function writeSettlement(
       ${result.bankTotalMinor.toString()}, ${result.posTotalMinor.toString()}
     ) returning id
   `) as unknown as { id: string }[];
-  const settlementId = headers[0]?.id as string;
+  const open = await writeCardItems(tx, shift, headers[0]?.id as string, result);
 
-  type Bank = (typeof bank)[number];
+  const flags: string[] = [];
+  if (open > 0) flags.push("card_unmatched");
+  if (result.bankTotalMinor !== BigInt(input.reportedMinor))
+    flags.push("settlement_total_mismatch");
+  return flags;
+}
+
+/** Store the match result, one row per pair or open item. Returns how many are open. */
+async function writeCardItems(
+  tx: TenantTx,
+  shift: ShiftRow,
+  settlementId: string | null,
+  result: Partial<CardReconciliation<ShiftCardTransaction, BankSettlementLine>>,
+): Promise<number> {
   const row = (
     status: "matched" | "unmatched_pos" | "unmatched_bank" | "uncertain",
-    pos: (PosCardTransaction & ShiftCardTransaction) | null,
-    line: Bank | null,
+    pos: ShiftCardTransaction | null,
+    line: BankSettlementLine | null,
   ) => ({
     settlement_id: settlementId,
     shift_id: shift.id,
@@ -303,11 +343,12 @@ async function writeSettlement(
     last4: pos?.last4 ?? line?.last4 ?? null,
   });
   const items = [
-    ...result.matched.map((m) => row("matched", m.pos, m.bank)),
-    ...result.unmatchedPos.map((p) => row("unmatched_pos", p, null)),
-    ...result.unmatchedBank.map((b) => row("unmatched_bank", null, b)),
-    ...result.uncertain.map((u) => row("uncertain", u.pos, u.bank)),
+    ...(result.matched ?? []).map((m) => row("matched", m.pos, m.bank)),
+    ...(result.unmatchedPos ?? []).map((p) => row("unmatched_pos", p, null)),
+    ...(result.unmatchedBank ?? []).map((b) => row("unmatched_bank", null, b)),
+    ...(result.uncertain ?? []).map((u) => row("uncertain", u.pos, u.bank)),
   ];
+  if (items.length === 0) return 0;
   // One statement: a busy till settles hundreds of card sales.
   await tx`
     insert into card_settlement_items (
@@ -321,12 +362,7 @@ async function writeSettlement(
       bank_amount_minor bigint, approval_code text, last4 char(4)
     )
   `;
-
-  const flags: string[] = [];
-  if (items.some((i) => i.status !== "matched")) flags.push("card_unmatched");
-  if (result.bankTotalMinor !== BigInt(input.reportedMinor))
-    flags.push("settlement_total_mismatch");
-  return flags;
+  return items.filter((i) => i.status !== "matched").length;
 }
 
 export function registerShiftHandlers(registry: HandlerRegistry): HandlerRegistry {

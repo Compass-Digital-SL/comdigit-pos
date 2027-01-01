@@ -202,40 +202,40 @@ function Settlement({ shift }: { shift: ShiftDetail }) {
   const [resolving, setResolving] = useState<CardSettlementItem | null>(null);
   const mayResolve = useCapabilities().can("cash.reconcile");
   if (shift.status === "open") return null;
-  const { settlement, currency } = shift;
+  const { settlement, cardItems, currency } = shift;
   return (
     <section className="space-y-3">
       <h2 className="text-lg font-semibold">{t("settlement")}</h2>
       {settlement ? (
-        <>
-          <SettlementTotals settlement={settlement} currency={currency} />
-          <div className="overflow-x-auto rounded-md border border-border">
-            <table className="w-full text-sm">
-              <thead className="bg-muted/50 text-left">
-                <tr>
-                  <th className="px-3 py-2">{t("status")}</th>
-                  <th className="px-3 py-2">{t("approvalCode")}</th>
-                  <th className="px-3 py-2 text-right">{t("posAmount")}</th>
-                  <th className="px-3 py-2 text-right">{t("bankAmount")}</th>
-                  <th className="px-3 py-2" />
-                </tr>
-              </thead>
-              <tbody>
-                {settlement.items.map((item) => (
-                  <ItemRow
-                    key={item.id}
-                    item={item}
-                    currency={currency}
-                    onResolve={mayResolve ? () => setResolving(item) : null}
-                  />
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </>
+        <SettlementTotals settlement={settlement} currency={currency} />
       ) : (
         <p className="text-muted-foreground">{t("noSettlement")}</p>
       )}
+      {cardItems.length > 0 ? (
+        <div className="overflow-x-auto rounded-md border border-border">
+          <table className="w-full text-sm">
+            <thead className="bg-muted/50 text-left">
+              <tr>
+                <th className="px-3 py-2">{t("status")}</th>
+                <th className="px-3 py-2">{t("approvalCode")}</th>
+                <th className="px-3 py-2 text-right">{t("posAmount")}</th>
+                <th className="px-3 py-2 text-right">{t("bankAmount")}</th>
+                <th className="px-3 py-2" />
+              </tr>
+            </thead>
+            <tbody>
+              {cardItems.map((item) => (
+                <ItemRow
+                  key={item.id}
+                  item={item}
+                  currency={currency}
+                  onResolve={mayResolve ? () => setResolving(item) : null}
+                />
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
       {resolving ? <ResolveDialog item={resolving} onClose={() => setResolving(null)} /> : null}
     </section>
   );
