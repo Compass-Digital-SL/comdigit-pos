@@ -196,6 +196,21 @@ export const saleReverseHandler: CommandHandler = async (ctx, cmd) => {
     throw new QuarantineError("sale.reverse: cross-terminal reversal needs a reference (C11)");
   }
   validateRefunds(p.refunds);
+  // A reversal restocks and un-reverses the whole sale, so it may only undo a clean
+  // completed sale: if the sale already has a return against it, reversing would
+  // double-restock and double-reverse loyalty/credit. Block it (the return must be
+  // undone/handled first). Exclude this reversal's own id for idempotent replays.
+  const priorReturns = (await ctx.tx`
+    select 1 from sale_return_lines rl
+    join sale_returns r on r.id = rl.return_id
+    where r.original_sale_id = ${p.originalSaleId} and r.id <> ${p.saleId}
+    limit 1
+  `) as unknown as { "?column?": number }[];
+  if (priorReturns.length > 0) {
+    throw new QuarantineError(
+      `sale.reverse: sale ${p.originalSaleId} already has a return; reverse is blocked`,
+    );
+  }
   if (head.status === "reversed") flags.push("already_reversed");
 
   // Idempotent insert of the reversal header (C2). A conflict = already reversed.

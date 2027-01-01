@@ -235,6 +235,13 @@ export function buildReturn(args: ReturnArgs): ReturnBuild {
         requestedQtyMilli: BigInt(sel.qtyMilli),
         currency: args.currency,
       });
+      // The stored batch allocation is for the whole sold quantity, so it may be
+      // attached only when this return takes the entire untouched line — otherwise
+      // the server would restock the full sold quantity for a partial return. For a
+      // partial (or already-partly-returned) line we omit the batch and the server
+      // restocks the returned quantity without batch attribution (FEFO restore to
+      // the exact batch is a full-line / reversal guarantee, not a partial one).
+      const fullUntouchedLine = returnedQtyMilli === 0n && BigInt(sel.qtyMilli) === soldQtyMilli;
       lines.push({
         saleLineNo: sel.saleLineNo,
         variantId: orig.variantId,
@@ -243,7 +250,7 @@ export function buildReturn(args: ReturnArgs): ReturnBuild {
         qtyMilli: sel.qtyMilli,
         disposition: sel.disposition,
         ...(sel.writeoffReason ? { writeoffReason: sel.writeoffReason } : {}),
-        ...(orig.batch && orig.batch.length > 0
+        ...(fullUntouchedLine && orig.batch && orig.batch.length > 0
           ? { batch: orig.batch.map((b) => ({ ...b })) }
           : {}),
         ...(sel.serials && sel.serials.length > 0

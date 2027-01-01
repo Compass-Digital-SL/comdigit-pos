@@ -316,6 +316,57 @@ describe("sale.reverse ingestion (C11)", () => {
     expect(replay.json().results[0].status).toBe("duplicate");
     expect(await onHand(variant)).toBe(10_000);
   });
+
+  it("refuses to reverse a sale that already has a return (would double-restock)", async () => {
+    const variant = await makeVariant("REV-2", "Reversed-after-return item");
+    await stock(variant, 10_000);
+    const terminal = await makeTerminal("REV2");
+    const token = await enrol(terminal);
+    const sale = buildSale({
+      terminalId: terminal,
+      variantId: variant,
+      receiptSeq: 1,
+      qtyMilli: 3000,
+    });
+    expect((await pushCommand(token, terminal, 0, "sale.complete", sale)).statusCode).toBe(200);
+    expect(await onHand(variant)).toBe(7_000);
+
+    // Return 1 of 3 first.
+    const ret: ReturnCompletePayload = {
+      saleId: uuidv7(),
+      originalSaleId: sale.saleId,
+      blind: false,
+      terminalId: terminal,
+      locationId,
+      reason: "one back",
+      businessDate: "2026-12-31",
+      occurredAt: new Date().toISOString(),
+      currency: "LKR",
+      lines: [{ saleLineNo: 1, variantId: variant, qtyMilli: 1000, disposition: "restock" }],
+      refunds: [{ kind: "cash", amountMinor: 50_000 }],
+      loyaltyReversed: 0,
+    };
+    expect(
+      (await pushCommand(token, terminal, 1, "return.complete", ret)).json().results[0].status,
+    ).toBe("applied");
+    expect(await onHand(variant)).toBe(8_000);
+
+    // Now a full reversal must be refused (quarantined), leaving stock untouched.
+    const reverse: SaleReversePayload = {
+      saleId: uuidv7(),
+      originalSaleId: sale.saleId,
+      terminalId: terminal,
+      locationId,
+      reason: "too late, already returned against",
+      businessDate: "2026-12-31",
+      occurredAt: new Date().toISOString(),
+      currency: "LKR",
+      refunds: [],
+    };
+    const res = await pushCommand(token, terminal, 2, "sale.reverse", reverse);
+    expect(res.json().results[0].status).toBe("quarantined");
+    expect(await onHand(variant)).toBe(8_000);
+  });
 });
 
 describe("return.complete ingestion (AC #1, #5)", () => {

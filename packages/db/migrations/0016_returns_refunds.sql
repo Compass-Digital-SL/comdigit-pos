@@ -4,8 +4,8 @@
 -- "Sales and payments"; MASTER-PLAN §7 sale actions; sync-protocol §5 `sale.reverse`
 -- and `return.complete`, C11). A reversal undoes a whole sale; a return undoes part
 -- of it and may repeat. The original sale is never rewritten: a full reversal only
--- flips its `status` to `reversed` and links back via `sales.reversal_of`; the money
--- and stock movement is carried by the rows here and by new append-only ledger
+-- flips its `status` to `reversed`; the link back lives on `sale_returns.original_sale_id`.
+-- The money and stock movement is carried by the rows here and by new append-only ledger
 -- entries (stock_movements reason `return`/`reversal`, credit/loyalty `reversal`).
 --
 -- Expand/contract: adds new enums and tables only; the one change to an existing

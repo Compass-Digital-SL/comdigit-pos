@@ -125,6 +125,56 @@ describe("buildReturn", () => {
     expect(r).toEqual({ ok: false, reason: "card_reference_required" });
   });
 
+  const batchedSale: LoadedSale = {
+    ...sale,
+    lines: [
+      {
+        lineNo: 1,
+        variantId: "var-b",
+        name: "Paracetamol",
+        qtyMilli: 5_000,
+        netMinor: 5_000,
+        taxMinor: 0,
+        grossMinor: 5_000,
+        batch: [{ batchId: "batch-x", qtyMilli: 5_000 }],
+      },
+    ],
+    tenders: [{ kind: "cash", amountMinor: 5_000 }],
+  };
+
+  it("omits the batch on a partial return (server restocks only the returned qty, no over-restock)", () => {
+    const r = buildReturn({
+      returnId: "ret-3",
+      commandId: "cmd-3",
+      sale: batchedSale,
+      selections: [{ saleLineNo: 1, qtyMilli: 2_000, disposition: "restock" }],
+      reason: "two strips damaged",
+      currency: "LKR",
+      refund: { kind: "cash" },
+      ...base,
+    });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.command.payload.lines[0]?.qtyMilli).toBe(2_000);
+    expect(r.command.payload.lines[0]?.batch).toBeUndefined();
+  });
+
+  it("keeps the batch when the whole untouched line is returned", () => {
+    const r = buildReturn({
+      returnId: "ret-4",
+      commandId: "cmd-4",
+      sale: batchedSale,
+      selections: [{ saleLineNo: 1, qtyMilli: 5_000, disposition: "restock" }],
+      reason: "full return",
+      currency: "LKR",
+      refund: { kind: "cash" },
+      ...base,
+    });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.command.payload.lines[0]?.batch).toEqual([{ batchId: "batch-x", qtyMilli: 5_000 }]);
+  });
+
   it("builds a blind return from supplied lines", () => {
     const r = buildReturn({
       returnId: "ret-1",
