@@ -65,6 +65,12 @@ Status values: `todo` · `in-progress` · `in-review` (PR open) · `done` (merge
 | T45 | Documentation site and manuals | todo | |
 | T46 | v1.0 release and pilot | todo | |
 
+## In flight (remove once merged)
+- **T05 bug fix: rate limit returned 500, now 429** — PR #58, branch `fix/T05-rate-limit-429`, waiting for owner review and merge; no code work left.
+  - Change: `RateLimitedError` in `apps/api/src/errors.ts`, thrown by `apps/api/src/plugins/rate-limit.ts`.
+  - Tests (2027-01-01, commit `660c0e8`): `plugins/rate-limit.test.ts` fails with 500 without the fix and passes with it; `pnpm verify:quiet` passed locally (Node 22; repo asks for 26); CI passed `verify`, `integration` (Postgres), `semgrep`, `gitleaks`, `trivy`, `osv-scanner`, `branch-name`; `actionlint` and `web-perf` skipped. `/code-review` (low): no findings.
+  - Next: check CI on the latest commit, then review and squash-merge #58.
+
 ## Open decisions (management)
 - **Hosting-fee lapse policy.** Proposed: reminders at 30/7/1 days → 30-day grace → back office read-only (the POS keeps selling and syncing) → after a further 90 days with notice, hand over a full data export and archive the instance.
 - **Update eligibility.** Proposed: security fixes go to all instances; feature updates only to instances with active support.
