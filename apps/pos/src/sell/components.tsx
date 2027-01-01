@@ -228,6 +228,7 @@ export function TotalsPanel({ controller }: { controller: SellController }): Rea
   const totals = controller.totals;
   const draft = controller.state.draft;
   const c = data.currency;
+  const openShift = controller.shift.state.open;
 
   return (
     <aside className="pos-sell__totals" aria-label={t("pos.sell.total")}>
@@ -286,6 +287,11 @@ export function TotalsPanel({ controller }: { controller: SellController }): Rea
       <div className="pos-muted pos-sell__count">
         {t("pos.sell.items", { count: draft.lines.length })}
       </div>
+      <button type="button" className="pos-btn" onClick={controller.shift.openMenu}>
+        {openShift
+          ? t("pos.shift.status.open", { date: openShift.businessDate })
+          : t("pos.shift.status.none")}
+      </button>
     </aside>
   );
 }
@@ -328,6 +334,7 @@ export function ShortcutHints(): React.JSX.Element {
     "sale.priceCheck",
     "line.void",
     "order.discount",
+    "shift.menu",
     "sale.pay",
   ]);
   const hints = runtime.keymap.list("selling").filter((b) => show.has(b.actionId));

@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createPosRuntime } from "../app/runtime.js";
 import { RuntimeProvider } from "../app/runtime-context.js";
 import { type IndexVariant, ProductIndex } from "../scanner/product-index.js";
+import { openShiftStore, TEST_SHIFT_ID } from "../shift/test-fixtures.js";
 import type { Operator } from "./overrides.js";
 import { SellingScreen } from "./SellingScreen.js";
 import { createDefaultSellData, type SellData, SellDataProvider } from "./sell-context.js";
@@ -67,7 +68,12 @@ function renderScreen(over: Partial<SellData> = {}): {
   user: ReturnType<typeof userEvent.setup>;
 } {
   const runtime = createPosRuntime();
-  const data = createDefaultSellData({ index: buildIndex(), asOf: "2026-12-30", ...over });
+  const data = createDefaultSellData({
+    index: buildIndex(),
+    asOf: "2026-12-30",
+    shift: openShiftStore(),
+    ...over,
+  });
   render(
     <RuntimeProvider value={runtime}>
       <SellDataProvider value={data}>
@@ -258,6 +264,8 @@ describe("SellingScreen — void, reverse and return (T24, keyboard-only)", () =
     expect(cmd.type).toBe("sale.reverse");
     expect(cmd.payload.originalSaleId).toBe(loadedSale.saleId);
     expect(cmd.payload.refunds).toEqual([{ kind: "cash", amountMinor: 45000 }]);
+    // Paid from the open shift, on its business date (C12).
+    expect(cmd.payload).toMatchObject({ shiftId: TEST_SHIFT_ID, businessDate: "2026-12-31" });
   });
 
   it("completes a partial return through the F7 dialog with a cash refund", async () => {

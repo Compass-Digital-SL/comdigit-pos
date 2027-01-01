@@ -15,6 +15,7 @@ import type { ReactNode } from "react";
 import { createContext, useContext } from "react";
 import type { SaleCompleteCommand } from "../pay/pay-store.js";
 import { ProductIndex } from "../scanner/product-index.js";
+import { type ShiftCommand, ShiftStore } from "../shift/shift-store.js";
 import type { AvailableBatch } from "./batch-pick.js";
 import type { SellPricingContext } from "./cart-store.js";
 import type { Operator, OverridePayload } from "./overrides.js";
@@ -67,7 +68,7 @@ export interface SellData {
   readonly cashRoundingStep?: CashRoundingStep;
   /** Points a cashier may redeem offline without a live balance (sync-protocol C9). */
   readonly loyaltyOfflineAllowance: bigint;
-  /** The business date of the open shift (ISO calendar day). */
+  /** Today in the tenant time zone: the default date of a new shift (C12). */
   readonly businessDate: string;
   /** Allocate the next receipt sequence for this terminal (monotonic, durable). */
   nextReceiptSeq(): number;
@@ -95,6 +96,12 @@ export interface SellData {
   commitReturn(command: SaleReverseCommand | ReturnCompleteCommand): Promise<void>;
   /** Audit a void of a non-empty cart before payment (no sale was ever recorded). */
   recordVoidAudit(detail: { lineCount: number; reason?: string }): void;
+
+  // --- Shift seam (T25) ----------------------------------------------------
+  /** The open shift, built from the committed commands. */
+  readonly shift: ShiftStore;
+  /** Durably commit a `shift.*` command to the outbox (ADR-0006). */
+  commitShift(command: ShiftCommand): Promise<void>;
 }
 
 /** Build a safe, empty default (no catalogue, permissive cashier, no manager). */
@@ -107,6 +114,7 @@ export function createDefaultSellData(over: Partial<SellData> = {}): SellData {
       "discount.order",
       "sales.void_line",
       "pharmacy.dispense_rx",
+      "shift.open",
     ]),
     discountCeiling: { maxLinePpm: 1_000_000, maxOrderPpm: 1_000_000 },
   };
@@ -146,6 +154,8 @@ export function createDefaultSellData(over: Partial<SellData> = {}): SellData {
     loadSaleForReturn: over.loadSaleForReturn ?? (async () => null),
     commitReturn: over.commitReturn ?? (async () => {}),
     recordVoidAudit: over.recordVoidAudit ?? (() => {}),
+    shift: over.shift ?? new ShiftStore(),
+    commitShift: over.commitShift ?? (async () => {}),
   };
 }
 

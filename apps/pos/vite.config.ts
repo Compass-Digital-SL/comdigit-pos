@@ -21,7 +21,12 @@ export default defineConfig({
   // `tauri://localhost` origin, not just an HTTP root.
   base: "./",
   // SQLite-WASM ships its own `.wasm`; let Vite serve it rather than pre-bundle.
-  optimizeDeps: { exclude: ["@sqlite.org/sqlite-wasm"] },
+  // The target matches `build.target`: the pinned esbuild cannot lower destructuring
+  // to Vite's older dev default, which stops the dev server on the first page load.
+  optimizeDeps: {
+    exclude: ["@sqlite.org/sqlite-wasm"],
+    esbuildOptions: { target: "es2023" },
+  },
   worker: { format: "es" },
   build: {
     target: "es2023",

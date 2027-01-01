@@ -76,6 +76,8 @@ export interface ReverseArgs {
   readonly terminalId: string;
   readonly locationId: string;
   readonly businessDate: string;
+  /** The open shift the refund is paid from. */
+  readonly shiftId?: string;
   readonly occurredAt: string;
   /** Bank-machine refund reference, required when the sale had a card tender. */
   readonly cardReference?: string;
@@ -126,6 +128,7 @@ export function buildReverse(args: ReverseArgs): ReverseBuild {
     locationId: args.locationId,
     reason: args.reason,
     businessDate: args.businessDate,
+    ...(args.shiftId ? { shiftId: args.shiftId } : {}),
     occurredAt: args.occurredAt,
     currency: args.sale.currency,
     refunds,
@@ -172,6 +175,8 @@ export interface ReturnArgs {
   readonly locationId: string;
   readonly currency: string;
   readonly businessDate: string;
+  /** The open shift the refund is paid from. */
+  readonly shiftId?: string;
   readonly occurredAt: string;
   /** The refund method chosen by the cashier (one payout for the whole return). */
   readonly refund: { kind: TenderKind; cardReference?: string; customerId?: string };
@@ -283,6 +288,7 @@ export function buildReturn(args: ReturnArgs): ReturnBuild {
     locationId: args.locationId,
     reason: args.reason,
     businessDate: args.businessDate,
+    ...(args.shiftId ? { shiftId: args.shiftId } : {}),
     occurredAt: args.occurredAt,
     currency: args.currency,
     lines,

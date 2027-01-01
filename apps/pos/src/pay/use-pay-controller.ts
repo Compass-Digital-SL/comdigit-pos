@@ -287,6 +287,7 @@ export function usePayController({ draft, totals, onDone }: UsePayParams): PayCo
     setBusy(true);
     try {
       const seq = data.nextReceiptSeq();
+      const shift = data.shift.getState().open;
       const command = buildSaleComplete({
         saleId: data.newId(),
         commandId: data.newId(),
@@ -298,7 +299,9 @@ export function usePayController({ draft, totals, onDone }: UsePayParams): PayCo
         locationId: data.locationId,
         receiptNo: receiptNumber(data.receiptPrefix, data.terminalCode, seq),
         receiptSeq: seq,
-        businessDate: data.businessDate,
+        // The shift sets the business date, never the clock (C12).
+        businessDate: shift?.businessDate ?? data.businessDate,
+        ...(shift ? { shiftId: shift.shiftId } : {}),
         occurredAt: data.now(),
         pricingMode: data.pricing.pricingMode,
         ...(data.cashRoundingStep ? { cashRoundingStep: data.cashRoundingStep } : {}),
@@ -307,6 +310,7 @@ export function usePayController({ draft, totals, onDone }: UsePayParams): PayCo
           : {}),
       });
       await data.commitSale(command);
+      data.shift.apply(command);
       setDialog({ kind: "done", changeMinor: settlement.changeMinor, flags: [] });
       setFlash({ tone: "ok", message: "pos.pay.completed" });
     } catch {
