@@ -1,7 +1,7 @@
 import rateLimit from "@fastify/rate-limit";
 import type { FastifyInstance } from "fastify";
 import fp from "fastify-plugin";
-import { PROBLEM_CONTENT_TYPE, type ProblemDocument } from "../errors.js";
+import { PROBLEM_CONTENT_TYPE, RateLimitedError } from "../errors.js";
 import { RATE_CLASSES, type RateClass } from "../registry/rate-classes.js";
 
 /**
@@ -14,13 +14,10 @@ export const rateLimitPlugin = fp(
   async (app: FastifyInstance) => {
     await app.register(rateLimit, {
       global: false,
-      errorResponseBuilder: (_req, context): ProblemDocument => ({
-        type: "https://errors.comdigit.pos/rate-limited",
-        title: "Too Many Requests",
-        status: 429,
-        code: "rate-limited",
-        detail: `Rate limit exceeded; retry after ${context.after}.`,
-      }),
+      // The plugin throws whatever this returns, so it must be an `ApiError` for
+      // the error handler to map it to a 429 rather than a generic 500.
+      errorResponseBuilder: (_req, context) =>
+        new RateLimitedError(`Rate limit exceeded; retry after ${context.after}.`),
     });
 
     // Ensure the 429 carries the problem+json content type.

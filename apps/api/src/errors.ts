@@ -113,6 +113,12 @@ export class ConflictError extends ApiError {
   }
 }
 
+export class RateLimitedError extends ApiError {
+  constructor(detail = "Rate limit exceeded.") {
+    super({ status: 429, code: "rate-limited", title: "Too Many Requests", detail });
+  }
+}
+
 /**
  * Install the RFC 9457 error handler and 404 handler. In production the `detail`
  * of an unexpected (non-`ApiError`) error is replaced by a generic message and
